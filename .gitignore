@@ -1,11 +1,15 @@
+# ==========================================
+# Environment Variables
+# ==========================================
 
-
-# Environment files: real credentials stay local. Only *.example files are committed.
 .env
 .env.*
 !*.example
 
-# Dependencies and build output
+# ==========================================
+# Application Dependencies and Build Output
+# ==========================================
+
 node_modules/
 dist/
 build/
@@ -15,7 +19,107 @@ coverage/
 # Prisma generated client
 backend/src/generated/
 
-# Logs and OS/editor noise
+# ==========================================
+# Terraform
+# ==========================================
+
+# Terraform working directories
+**/.terraform/
+
+# State files and backups
+*.tfstate
+*.tfstate.*
+
+# Execution plan files
+*.tfplan
+tfplan
+
+# Local variable values
+*.tfvars
+*.tfvars.json
+
+# Local backend configurations
+*.tfbackend
+
+# Crash logs
+crash.log
+crash.*.log
+
+# Local override configurations
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Terraform CLI configuration
+.terraformrc
+terraform.rc
+
+# Keep provider dependency lock files
+!.terraform.lock.hcl
+
+# Keep example configurations
+!*.tfvars.example
+!*.tfbackend.example
+
+# ==========================================
+# AWS Credentials and Private Keys
+# ==========================================
+
+.aws/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ==========================================
+# HashiCorp Vault
+# ==========================================
+
+.vault-token
+*.vault-token
+vault-config/
+vault-secrets/
+role-id
+secret-id
+role-id.txt
+secret-id.txt
+vault-agent-token
+
+# ==========================================
+# Kubernetes
+# ==========================================
+
+.kube/
+kubeconfig
+kubeconfig.yaml
+kubeconfig.yml
+
+# Local Kubernetes secret manifests
+/kubernetes/**/secret.local.yaml
+/kubernetes/**/secret.local.yml
+/kubernetes/**/secrets.local.yaml
+/kubernetes/**/secrets.local.yml
+
+# ==========================================
+# Lambda Build Artifacts
+# ==========================================
+
+/lambda/**/*.zip
+/terraform/**/*.zip
+
+# ==========================================
+# Security Scanning Reports
+# ==========================================
+
+security-reports/
+.checkov.cache/
+.trivycache/
+
+# ==========================================
+# Logs and OS/Editor Files
+# ==========================================
+
 *.log
 npm-debug.log*
 .DS_Store
@@ -24,3 +128,5 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
+# Claude Code local permission overrides
+.claude/settings.local.json
