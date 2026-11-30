@@ -732,3 +732,19 @@ Never require separate human approval for routine checkbox updates.
 Never bypass approval requirements for actual development, database operations, infrastructure changes, or authoritative plan reconciliation.
 
 Apply these rules in EVERY future Claude Code session.
+
+### Terraform and Infrastructure Ownership — Strict Boundary
+
+The root-level `terraform/` directory is exclusively managed by the human developer.
+
+- Do not create, modify, delete, rename, move, format, or refactor any file or directory inside `terraform/`.
+- Do not generate or implement Terraform configurations, modules, IAM policies, backend configurations, or infrastructure resources.
+- Do not execute any Terraform commands, including `init`, `plan`, `apply`, `destroy`, `import`, `fmt`, `validate`, or state-related commands.
+- Do not provision, modify, or delete AWS infrastructure through AWS CLI, SDKs, or any other infrastructure management tool.
+- Do not modify Terraform-related `.gitignore` rules without explicit human approval.
+- Terraform files may be inspected in read-only mode only after explicit human approval.
+- If an application feature requires infrastructure changes, explain the required resources, IAM permissions, environment variables, and integration requirements. Wait for the human developer to implement them.
+- Application integration must use the AWS SDK default credential provider chain where appropriate. Never hardcode AWS credentials.
+- All infrastructure provisioning, Terraform implementation, state management, and infrastructure security verification are human-owned responsibilities.
+
+These restrictions remain applicable across all implementation phases, debugging sessions, refactoring tasks, and future development sessions.

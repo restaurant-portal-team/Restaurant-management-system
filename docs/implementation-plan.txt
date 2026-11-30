@@ -350,3 +350,820 @@ FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Blockers/limitations: unresolved items
 - Status: COMPLETED only after acceptance criteria are verified
 - Commit suggestion: short professional message only; human runs all git commands
+
+
+# Additional Mandatory Implementation Requirements
+
+## 1. Implementation Plan Integration
+
+Integrate the following requirements into the existing implementation plan at the appropriate phases.
+
+- Inspect the existing repository, architecture, implementation plan, and completed features before proposing any changes.
+- Do not unnecessarily modify, replace, or break previously completed functionality.
+- Update the relevant implementation phases, dependencies, acceptance criteria, and testing requirements.
+- Present the proposed implementation approach and wait for human approval before starting each feature.
+- Do not begin implementation merely because these requirements have been added to the plan.
+
+## 2. AWS Lambda Functions
+
+The application must include two independent, production-oriented AWS Lambda functions with genuine business value:
+
+1. `restaurant-image-optimizer`
+2. `restaurant-report-generator`
+
+Both functions must be fully implemented, properly integrated with the application, independently testable, secure, and ready for manual AWS deployment by the human.
+
+Do not implement placeholder functions, simulated processing, or incomplete integrations as final solutions.
+
+### 2.1. Lambda Function 1 — Automatic Image Optimization
+
+Implement an event-driven image optimization function that processes successfully uploaded and backend-verified restaurant images.
+
+The function must support:
+
+- Restaurant logo images.
+- Menu and dish images.
+- Staff profile images.
+- Automatic image resizing.
+- Image compression without unacceptable quality loss.
+- WebP conversion where appropriate.
+- Removal of unnecessary and sensitive image metadata.
+- Preservation of aspect ratio and transparency where applicable.
+- Appropriate image dimensions for different application requirements.
+- Efficient image delivery for mobile and desktop users.
+
+Use an appropriate image-processing library, such as Sharp, after evaluating runtime and deployment compatibility.
+
+**Expected workflow:**
+
+1. An authorized user uploads an image through the application.
+2. The existing secure S3 upload, validation, and promotion workflow completes.
+3. Only successfully verified and promoted images become eligible for optimization.
+4. An image-processing event is delivered through the configured S3/SQS integration.
+5. The image optimizer Lambda retrieves and processes the original image.
+6. Optimized images are stored in the appropriate existing S3 bucket.
+7. The application receives or securely determines the processing result.
+8. NestJS updates the relevant image metadata.
+9. The frontend displays the optimized image.
+
+**Mandatory requirements:**
+
+- Preserve the existing public/private bucket separation.
+- Public dish and logo images must remain public according to the existing access model.
+- Private staff images must never become publicly accessible.
+- Do not process unverified staging uploads.
+- Prevent recursive Lambda invocation caused by optimized image uploads.
+- Implement idempotency to safely handle duplicate events.
+- Handle image replacement and deletion correctly, including associated optimized variants.
+- Prevent delayed processing events from restoring deleted or outdated images.
+- Validate image types, dimensions, file sizes, and processing limits.
+- Protect against malformed images, decompression bombs, and excessive resource consumption.
+- Provide proper retry handling, failure states, and recovery mechanisms.
+- Do not delete an original image prematurely or replace a working image with a failed optimization result.
+- Ensure the frontend handles pending, completed, and failed optimization states appropriately.
+
+The existing application must remain functional if image optimization is temporarily unavailable.
+
+### 2.2. Lambda Function 2 — Report Generation and Export
+
+Implement a dedicated Lambda function responsible for generating downloadable reports from the Owner Dashboard.
+
+The Owner must be able to export authorized reports using an Export or Download button.
+
+Support the following file formats:
+
+- PDF (`.pdf`)
+- Microsoft Excel (`.xlsx`)
+- CSV (`.csv`)
+
+Report categories should include, where supported by the implemented business features:
+
+- Sales reports.
+- Revenue reports.
+- Order reports.
+- Inventory reports.
+- Ingredient consumption reports.
+- Menu performance reports.
+- Best-selling and least-selling dishes.
+- Complete restaurant performance reports.
+
+Do not fabricate financial metrics, expenses, profit calculations, or other information that is not supported by the actual database and implemented business logic.
+
+**Expected workflow:**
+
+1. The Owner opens the interactive dashboard or reports section.
+2. The Owner selects the report type, filters, date range, and export format.
+3. The frontend sends an authenticated export request to NestJS.
+4. NestJS verifies the Owner's identity, permissions, and requested filters.
+5. NestJS retrieves the required data from PostgreSQL using the existing business rules.
+6. NestJS creates a report-generation job with a unique identifier.
+7. The authorized report input data is stored temporarily in the existing private S3 bucket.
+8. NestJS publishes a report-generation job reference to the dedicated SQS queue.
+9. The report generator Lambda retrieves the report input and generates the requested file.
+10. Lambda stores the generated report in the existing private S3 bucket.
+11. A reliable completion mechanism communicates the result to NestJS.
+12. NestJS updates the report job status.
+13. The frontend displays the report as ready for download.
+14. NestJS generates a short-lived presigned download URL after verifying authorization.
+15. The Owner downloads the generated report.
+
+**Mandatory requirements:**
+
+- Lambda must not require direct PostgreSQL access.
+- NestJS and PostgreSQL must remain the authoritative sources of application data and business logic.
+- The exported report must respect the selected dashboard filters and date range.
+- Dashboard calculations and exported report calculations must remain consistent.
+- PDF reports must have professional formatting, readable tables, appropriate charts where useful, restaurant branding, report dates, and page numbers where applicable.
+- Excel reports must contain properly structured worksheets, meaningful column names, correct data types, and professional formatting.
+- CSV exports must contain clean, correctly escaped, machine-readable data.
+- Protect Excel and CSV exports against spreadsheet formula injection.
+- Report generation must run asynchronously without unnecessarily blocking normal restaurant operations.
+- Implement appropriate job states, including `PENDING`, `PROCESSING`, `COMPLETED`, and `FAILED`.
+- Implement retry handling, idempotency, duplicate-request protection, and failure recovery.
+- Implement a reliable job-dispatch and completion mechanism, including reconciliation for interrupted or failed operations.
+- Define appropriate report size, date-range, execution-time, and resource limits.
+- Reports must never be publicly accessible.
+- Only authorized Owners may request, access, or download reports.
+- Do not expose confidential restaurant data through logs, public URLs, or error responses.
+- Provide meaningful frontend progress, success, failure, and retry states.
+
+The Owner should be able to continue using the application while a report is being generated.
+
+## 3. Interactive Owner Dashboard
+
+The Owner Dashboard must be a genuinely interactive business analytics dashboard, not merely a collection of static cards and charts.
+
+Use actual backend data and database-driven calculations.
+
+The dashboard should include, where supported by implemented features:
+
+- Total revenue.
+- Total orders.
+- Average order value.
+- Completed and cancelled orders.
+- Sales trends.
+- Menu performance.
+- Best-selling and least-selling dishes.
+- Inventory overview.
+- Low-stock notifications.
+- Ingredient consumption.
+- Relevant operational performance indicators.
+
+### 3.1. Dashboard Interactivity
+
+Implement meaningful filters such as:
+
+- Today.
+- Yesterday.
+- Last 7 days.
+- Last 30 days.
+- Current month.
+- Previous month.
+- Custom date range.
+- Menu category.
+- Dish or menu item.
+- Order status.
+- Payment method, where supported.
+
+Filters must update the relevant KPI cards, charts, tables, and report data consistently.
+
+Include appropriate interactive functionality:
+
+- Chart tooltips.
+- Relevant chart interactions and drill-downs.
+- Sortable and searchable tables.
+- Pagination where required.
+- Period-over-period comparisons where meaningful.
+- Filter reset functionality.
+- Responsive layouts.
+- Loading, empty, and error states.
+- Export options integrated with the selected report filters.
+
+Do not add meaningless charts, unnecessary metrics, decorative analytics, or unsupported business calculations.
+
+### 3.2. Low-Stock Notifications
+
+Low-stock notifications must remain within the NestJS, PostgreSQL, and Owner Dashboard architecture.
+
+- Display relevant low-stock alerts on the Owner Dashboard.
+- Maintain an accurate unread notification count.
+- Automatically resolve or remove active low-stock alerts when stock is replenished to the required threshold.
+- Prevent unnecessary duplicate alerts.
+- Maintain consistency between inventory quantities and notification states.
+
+Do not implement email notifications, Amazon SES, or a dedicated low-stock email Lambda function.
+
+## 4. Application-Wide UI/UX and Theme
+
+The entire restaurant management application must have a unique, decent, modern, and professional visual identity.
+
+Design a consistent two-color brand combination that is suitable for a professional restaurant management platform.
+
+### Mandatory design requirements
+
+- Use two distinctive primary brand colors with supporting neutral colors.
+- Avoid generic, overly common dashboard color combinations.
+- Avoid excessive gradients, unnecessary animations, excessive shadows, and visually distracting elements.
+- Maintain consistent typography, spacing, alignment, border radii, and component styling.
+- Use accessible color contrast and readable typography.
+- Use semantic colors for success, warnings, errors, and operational statuses.
+- Maintain consistent styling across Owner, Kitchen, Waiter, Customer, authentication, and other application interfaces.
+- Ensure responsive behavior across desktop, tablet, and mobile devices.
+- Prioritize usability, visual hierarchy, and operational efficiency.
+- Maintain reusable UI components and centralized design tokens.
+- Ensure charts and analytics follow the application-wide design system.
+
+Before implementing or changing the application-wide theme, propose the selected two-color combination, exact HEX values, typography, and design rationale.
+
+Wait for human approval before applying the theme.
+
+Do not unnecessarily redesign completed interfaces without approval.
+
+## 5. Mandatory Lambda Source Code Directory
+
+All AWS Lambda-specific source code must be maintained inside a dedicated root-level directory named `lambda/`.
+
+Use the following proposed structure, adapting it only when required by the selected AWS runtime and packaging approach:
+
+```text
+lambda/
+├── README.md
+├── image-optimizer/
+│   ├── README.md
+│   ├── index.mjs
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── src/
+│   │   ├── image-processor.mjs
+│   │   ├── s3-client.mjs
+│   │   ├── validation.mjs
+│   │   └── config.mjs
+│   ├── tests/
+│   ├── events/
+│   │   └── sample-event.json
+│   └── .env.example
+│
+└── report-generator/
+    ├── README.md
+    ├── index.mjs
+    ├── package.json
+    ├── package-lock.json
+    ├── src/
+    │   ├── report-processor.mjs
+    │   ├── pdf-generator.mjs
+    │   ├── excel-generator.mjs
+    │   ├── csv-generator.mjs
+    │   ├── s3-client.mjs
+    │   ├── validation.mjs
+    │   └── config.mjs
+    ├── tests/
+    ├── events/
+    │   └── sample-event.json
+    └── .env.example
+```
+
+### Lambda deployment compatibility requirements
+
+- Keep both Lambda functions independently maintainable and deployable.
+- Select an AWS-supported runtime and explicitly document the runtime version and architecture.
+- Use consistent module syntax and compatible dependencies.
+- Clearly document the exact Lambda handler configuration, such as `index.handler`.
+- Maintain the source file names and relative paths required by the deployed Lambda function.
+- Ensure the deployment package preserves the required directory structure.
+- Do not create Lambda source code that requires unnecessary rewriting before AWS deployment.
+- Do not introduce hidden dependencies on local repository paths.
+- Provide dependency installation and packaging instructions.
+- Ensure native dependencies, especially Sharp, are compatible with the selected AWS Lambda Linux runtime and CPU architecture.
+- Provide realistic sample test events matching the actual configured event source.
+- Include unit tests and appropriate integration tests.
+- Do not hardcode AWS credentials, account IDs, bucket names, queue URLs, or other environment-specific values.
+
+The human must be able to open the `lambda/` directory and identify exactly which files, dependencies, handler settings, and configuration values are required for each AWS Lambda function.
+
+For functions that require external dependencies, provide the exact deployment ZIP preparation instructions instead of assuming that copying JavaScript source code into the AWS Console will install those dependencies.
+
+The human will manually copy or upload the prepared Lambda code and deployment packages to AWS.
+
+## 6. Existing S3 Bucket Architecture
+
+Continue using the existing two-bucket architecture.
+
+Do not introduce an additional S3 bucket without explicit human approval.
+
+### Public S3 Bucket
+
+Use the existing public bucket for authorized public assets:
+
+- Restaurant logos.
+- Dish and menu images.
+- Optimized public images.
+
+### Private S3 Bucket
+
+Use the existing private bucket for:
+
+- Staff profile images.
+- Optimized private staff images.
+- Temporary report input data.
+- Generated PDF reports.
+- Generated Excel reports.
+- Generated CSV reports.
+
+Suggested logical report prefixes:
+
+```text
+reports/
+├── input/
+└── output/
+```
+
+Use appropriate image prefixes that remain compatible with the existing image storage architecture.
+
+Inspect existing object-key conventions, bucket policies, upload workflows, and access restrictions before proposing new prefixes.
+
+The human will manually create and configure the required AWS S3 buckets.
+
+Claude is responsible for implementing the complete application-side integration, including:
+
+- S3 client configuration.
+- Secure object-key generation.
+- Upload and retrieval logic.
+- Image processing integration.
+- Report storage integration.
+- Presigned URL generation.
+- Authorization checks.
+- Metadata management.
+- Error handling.
+- Cleanup and recovery workflows.
+
+Recommend suitable S3 lifecycle rules for temporary inputs, abandoned uploads, and expired reports. Document the recommended retention periods and wait for human approval before treating them as final requirements.
+
+## 7. AWS SQS and Event-Driven Integration
+
+Use separate processing queues for image optimization and report generation where asynchronous processing is required.
+
+Implement and document:
+
+- Image-processing queue integration.
+- Report-generation queue integration.
+- A reliable completion mechanism for processing results.
+- Dead Letter Queues.
+- Appropriate retry behavior.
+- Idempotent message processing.
+- Duplicate-event handling.
+- Failed-job recovery.
+- Secure message validation.
+- Job status reconciliation.
+
+Keep queue messages lightweight and use secure object references instead of embedding large files or unnecessary confidential data.
+
+Claude must implement the application-side queue producers, consumers, job management, and Lambda handlers.
+
+The human will manually create and configure the actual AWS SQS queues, event source mappings, S3 event notifications, and Dead Letter Queues.
+
+## 8. AWS Security and Credential Management
+
+Follow least-privilege access principles throughout the implementation.
+
+Use separate IAM execution roles for both Lambda functions.
+
+The proposed roles should include:
+
+- `restaurant-backend-role`
+- `restaurant-image-lambda-role`
+- `restaurant-report-lambda-role`
+
+Each role must have only the permissions required for its own responsibilities.
+
+Document the exact required IAM permissions, resource scopes, trust policies, and relevant security restrictions for human configuration.
+
+Mandatory requirements:
+
+- Use the AWS SDK default credential provider chain.
+- Maintain compatibility with temporary AWS credentials supplied through HashiCorp Vault during local development.
+- Maintain compatibility with native AWS workload identities for future EKS deployment.
+- Lambda functions must use their assigned AWS execution roles.
+- Do not require static AWS access keys inside Lambda environment variables.
+- Do not hardcode or commit secrets.
+- Do not expose AWS credentials or private data to the frontend.
+- Preserve existing RBAC restrictions.
+- Follow OWASP Top 10 and STRIDE security considerations.
+- Prevent unauthorized object access, insecure direct object references, privilege escalation, and confidential data leakage.
+
+## 9. Strict Separation of Development and AWS/DevOps Responsibilities
+
+### Claude's Responsibilities — Development Only
+
+Claude is responsible for completing all approved application development work, including:
+
+- React frontend implementation.
+- NestJS backend implementation.
+- PostgreSQL schema and migration code where required and approved.
+- API endpoints.
+- Interactive dashboards.
+- Report export functionality.
+- Image optimization functionality.
+- Lambda source code inside `lambda/`.
+- S3 and SQS application-side integration.
+- Validation and authorization.
+- Job processing and status management.
+- Error handling.
+- Security implementation.
+- Automated tests.
+- Local testing using safe mocks and fixtures.
+- Technical documentation.
+- AWS configuration requirements and human implementation guidance.
+
+Do not leave application-side development incomplete merely because the AWS resources have not yet been created.
+
+Use configuration-driven development and appropriate mocks to complete and test the application logic safely before live AWS integration.
+
+### Human Responsibilities — AWS and DevOps Only
+
+All actual AWS infrastructure operations, deployment activities, and DevOps tasks are strictly reserved for the human.
+
+These include:
+
+- Creating and configuring AWS S3 buckets.
+- Creating IAM users, roles, and policies.
+- Creating and configuring AWS Lambda functions.
+- Uploading Lambda source code and deployment packages.
+- Configuring Lambda runtimes, handlers, environment variables, memory, timeouts, and execution roles.
+- Creating SQS queues and Dead Letter Queues.
+- Configuring S3 event notifications.
+- Configuring Lambda event source mappings.
+- Configuring CloudWatch infrastructure.
+- HashiCorp Vault server and AWS Secrets Engine configuration.
+- AWS credential configuration.
+- Docker and containerization activities.
+- Amazon ECR configuration.
+- Kubernetes and Amazon EKS configuration.
+- Terraform infrastructure provisioning.
+- Ansible configuration.
+- CI/CD pipeline configuration.
+- Networking and infrastructure security configuration.
+- Application deployment.
+- Git staging, commits, pushes, merges, and other repository-changing Git operations.
+
+Claude must not independently execute any AWS resource creation, modification, deletion, deployment, infrastructure provisioning, or DevOps operation.
+
+Claude must not use AWS credentials to perform unauthorized live infrastructure operations.
+
+When an AWS or DevOps action becomes necessary, stop at the relevant infrastructure checkpoint, explain the requirement, and provide clear human-executable instructions.
+
+Continue approved development work that does not depend on the unfinished infrastructure.
+
+## 10. Human AWS Configuration Guidance
+
+For each Lambda function, maintain a dedicated README containing:
+
+- Function name and business purpose.
+- Supported runtime and architecture.
+- Exact handler configuration.
+- Required source files and dependencies.
+- Deployment package preparation instructions.
+- Required environment variables.
+- Recommended memory and timeout settings with justification.
+- Required IAM permissions and trust relationships.
+- Required S3 bucket names and prefixes.
+- Required SQS queue configuration.
+- Trigger and event source configuration.
+- Retry and failure-handling configuration.
+- Sample test events.
+- Expected successful output.
+- CloudWatch verification instructions.
+- Security considerations.
+- Troubleshooting instructions.
+- Potential AWS cost considerations.
+
+Explain AWS Console configuration steps in beginner-friendly Roman Urdu whenever the human reaches the relevant implementation checkpoint.
+
+All source code, configuration files, technical identifiers, and repository documentation must remain in professional English.
+
+The human will perform the AWS configuration manually. Claude will guide, explain, and verify the human-provided results.
+
+## 11. API Endpoint Documentation
+
+Continue maintaining the existing `endpoints.txt` file.
+
+Whenever a new application API endpoint is implemented, add it using the established format:
+
+```text
+METHOD /endpoint/path
+```
+
+Include all relevant image processing, report generation, report status, and secure report download endpoints.
+
+Do not introduce duplicate, unused, or undocumented endpoints.
+
+## 12. Testing and Acceptance Criteria
+
+Neither Lambda feature may be marked fully complete until its end-to-end behavior has been verified.
+
+### Image Optimization Acceptance Criteria
+
+- Authorized image upload succeeds.
+- Unverified uploads are not processed.
+- The correct processing event is generated.
+- Lambda successfully optimizes supported images.
+- Optimized images are stored in the correct bucket and prefix.
+- The frontend displays the correct optimized image.
+- Private images remain private.
+- Duplicate events do not cause inconsistent results.
+- Image replacement and deletion remain correct.
+- Failed processing is handled safely.
+- Recursive Lambda invocation is prevented.
+
+### Report Generation Acceptance Criteria
+
+- Only authorized Owners can request reports.
+- Dashboard filters correctly affect report data.
+- Report jobs are created and tracked correctly.
+- PDF, Excel, and CSV files are generated successfully.
+- Generated files contain accurate and properly formatted data.
+- Files are stored in the existing private bucket.
+- Authorized downloads work through short-lived presigned URLs.
+- Unauthorized download attempts are rejected.
+- Failed jobs are handled and recoverable.
+- Duplicate processing does not create inconsistent results.
+- Normal application operations remain available during report generation.
+
+Clearly distinguish between:
+
+- Development implementation completed.
+- Local automated tests passed.
+- Human AWS configuration pending.
+- Live AWS integration testing pending.
+- End-to-end verification completed.
+
+Do not claim that a live AWS integration works until the human has configured the required resources and provided successful verification results.
+
+## 13. Final Implementation Discipline
+
+Maintain a clean, modular, secure, and maintainable architecture.
+
+Avoid unnecessary microservices, excessive abstractions, duplicated business logic, and infrastructure complexity without a genuine purpose.
+
+After each meaningful implementation milestone:
+
+1. Explain the completed work.
+2. List the created and modified files.
+3. Report the actual testing results.
+4. Identify any pending AWS or human actions.
+5. Explain relevant security considerations.
+6. Recommend whether the current milestone is suitable for a Git commit.
+7. Provide a short, unique, professional Git commit message where appropriate.
+8. Wait for human approval before proceeding to the next feature.
+
+Do not execute Git commits or deployment operations yourself.
+
+The final application must contain two genuinely functional Lambda integrations, a professional interactive Owner Dashboard, secure report exports, optimized image delivery, and a consistent two-color visual identity, while preserving the strict separation between application development and human-managed AWS/DevOps operations.
+
+
+## 14. Backend Financial Calculations and Business Analytics
+
+The NestJS backend must be the authoritative source for all financial calculations, business metrics, inventory calculations, and dashboard analytics.
+
+The frontend must only display backend-calculated results. Do not rely on frontend calculations for authoritative financial values.
+
+### 14.1. Revenue and Sales Calculations
+
+Implement accurate calculations for:
+
+- Gross sales.
+- Total discounts.
+- Total refunds.
+- Net sales.
+- Total collected payments.
+- Outstanding payments, where applicable.
+- Total completed orders.
+- Total cancelled orders.
+- Average order value.
+- Sales by menu item.
+- Sales by category.
+- Sales by payment method.
+- Daily, weekly, monthly, and yearly revenue.
+- Period-over-period revenue growth.
+
+Correctly handle cancelled orders, unpaid orders, refunded payments, partial refunds, discounts, and applicable taxes.
+
+Do not count cancelled or unpaid orders as collected revenue.
+
+Clearly distinguish between recognized sales revenue and actual collected payments.
+
+### 14.2. Expense Management
+
+Implement a proper expense management module that allows the Owner to record, view, update, and manage authorized restaurant expenses.
+
+Support relevant expense categories, including:
+
+- Ingredient and raw material purchases.
+- Staff salaries and wages.
+- Restaurant rent.
+- Electricity bills.
+- Gas bills.
+- Water bills.
+- Internet expenses.
+- Packaging expenses.
+- Cleaning supplies.
+- Equipment maintenance.
+- Marketing expenses.
+- Transportation expenses.
+- Other operational expenses.
+
+Each expense record should contain appropriate information, including:
+
+- Expense category.
+- Amount.
+- Expense date.
+- Description.
+- Payment method.
+- Payment status, where applicable.
+- Created and updated timestamps.
+- Responsible user information.
+
+Prevent unauthorized expense modifications and maintain appropriate financial record history.
+
+### 14.3. Recipe Cost and Ingredient Consumption Calculations
+
+Integrate financial calculations with the existing recipe and inventory management functionality.
+
+The backend must calculate:
+
+- Ingredient cost per standardized measurement unit.
+- Ingredient quantity required per dish.
+- Total ingredient cost per dish.
+- Total recipe cost.
+- Actual ingredient consumption.
+- Inventory consumption cost.
+- Cost of goods sold (COGS).
+- Inventory wastage cost, where recorded.
+- Estimated inventory valuation.
+- Food cost percentage.
+
+Support correct measurement-unit conversions, including kilograms, grams, litres, millilitres, and individual units.
+
+Use an appropriate inventory costing method, such as weighted average costing, after presenting the proposed approach for human approval.
+
+Preserve historical ingredient and recipe costs so that future ingredient price changes do not incorrectly modify historical financial reports.
+
+### 14.4. Profit and Loss Calculations
+
+Implement accurate backend calculations for:
+
+- Gross revenue.
+- Net sales revenue.
+- Cost of goods sold.
+- Gross profit.
+- Total operating expenses.
+- Operating profit.
+- Net profit or loss, where sufficient financial data is available.
+- Gross profit margin.
+- Operating profit margin.
+- Net profit margin.
+- Food cost percentage.
+- Expense-to-revenue ratio.
+
+Use consistent and clearly documented formulas, including:
+
+**Net Sales = Gross Sales − Discounts − Sales Returns and Refunds**
+
+**Gross Profit = Net Sales − Cost of Goods Sold**
+
+**Operating Profit = Gross Profit − Operating Expenses**
+
+**Gross Profit Margin (%) = (Gross Profit / Net Sales) × 100**
+
+**Food Cost Percentage (%) = (Food Cost / Relevant Net Food Sales) × 100**
+
+**Expense-to-Revenue Ratio (%) = (Operating Expenses / Net Sales) × 100**
+
+Calculate net profit only when all relevant expenses, taxes, financing costs, and other applicable income or deductions are properly recorded.
+
+Prevent division-by-zero errors and misleading percentage calculations.
+
+Do not double-count ingredient purchases as operating expenses when their consumed cost is already included in COGS.
+
+Distinguish between inventory purchases, inventory assets, actual ingredient consumption, operating expenses, and cash outflows.
+
+### 14.5. Dish-Level Profitability Analysis
+
+The Owner must be able to understand which menu items are financially profitable.
+
+Calculate and display:
+
+- Dish selling price.
+- Recipe and ingredient cost.
+- Quantity sold.
+- Net sales generated by each dish.
+- Total ingredient cost attributable to each dish.
+- Gross profit contribution.
+- Gross profit margin.
+- Most profitable dishes.
+- Least profitable dishes.
+- High-selling but low-margin dishes.
+- Low-selling but high-margin dishes.
+
+Do not assume that the best-selling dish is necessarily the most profitable dish.
+
+### 14.6. Interactive Financial Dashboard
+
+Integrate all supported financial calculations into the interactive Owner Dashboard.
+
+Include meaningful financial KPI cards, charts, and tables for:
+
+- Total revenue.
+- Total expenses.
+- Cost of goods sold.
+- Gross profit.
+- Operating profit.
+- Net profit or loss, where supported.
+- Revenue versus expenses.
+- Monthly profit trends.
+- Expense breakdown by category.
+- Dish profitability.
+- Food cost trends.
+- Inventory consumption and wastage costs.
+- Previous-period comparisons.
+
+All relevant financial metrics must respond consistently to the selected date ranges and applicable filters.
+
+Use meaningful visualizations rather than decorative or redundant charts.
+
+### 14.7. Financial Accuracy and Database Requirements
+
+Financial accuracy is mandatory.
+
+- Use PostgreSQL `NUMERIC` or `DECIMAL` data types for monetary values.
+- Use appropriate decimal arithmetic in the backend.
+- Do not use ordinary floating-point arithmetic for authoritative financial calculations.
+- Define consistent currency precision and rounding rules.
+- Apply consistent timezone and reporting-period boundaries.
+- Preserve historical order prices, discounts, taxes, and ingredient cost snapshots.
+- Use appropriate database transactions for financially sensitive operations.
+- Prevent duplicate payments, duplicate expense records, and duplicate inventory deductions.
+- Maintain appropriate database constraints and validation.
+- Ensure concurrency safety.
+- Preserve historical financial accuracy when menu prices, ingredient prices, or recipes change.
+- Do not silently replace missing financial data with fabricated values.
+- Clearly distinguish actual, estimated, incomplete, and unavailable financial metrics.
+
+### 14.8. Report Generator Lambda Integration
+
+All financial calculations must be performed and validated by NestJS before report data is passed to the report-generator Lambda.
+
+The Lambda function must only be responsible for transforming authorized, backend-calculated report data into downloadable PDF, Excel, or CSV files.
+
+Do not duplicate authoritative financial calculation logic inside the Lambda function.
+
+The exported reports must contain the same financial values, filters, date ranges, and calculation definitions as the Owner Dashboard for the corresponding data snapshot.
+
+Include support for:
+
+- Sales and revenue reports.
+- Expense reports.
+- Profit and loss reports.
+- Food cost reports.
+- Inventory valuation reports.
+- Ingredient consumption reports.
+- Dish profitability reports.
+- Complete financial performance reports.
+
+All generated financial reports must be stored securely in the existing private S3 bucket.
+
+### 14.9. Financial Calculation Testing
+
+Implement comprehensive automated tests covering:
+
+- Normal completed orders.
+- Cancelled orders.
+- Unpaid and partially paid orders.
+- Discounts.
+- Full and partial refunds.
+- Ingredient price changes.
+- Menu price changes.
+- Recipe changes.
+- Inventory consumption.
+- Expense creation and correction.
+- Zero-revenue reporting periods.
+- Negative profit scenarios.
+- Duplicate transaction prevention.
+- Decimal precision and rounding.
+- Historical financial report consistency.
+- Dashboard and exported report consistency.
+
+Use realistic test data with manually verified expected financial results.
+
+Do not mark financial analytics as complete until the calculations have been independently verified through appropriate tests.
+
+### 14.10. Implementation Approval
+
+Inspect the existing database schema and implementation plan before introducing financial functionality.
+
+Identify any missing expense, payment, inventory costing, or historical pricing requirements.
+
+Present the proposed database changes, financial formulas, inventory costing method, API endpoints, dashboard design, and implementation phases for human approval before writing code.
+
+Do not modify completed features unnecessarily.
+
+All development remains Claude's responsibility. All actual AWS infrastructure, deployment, and DevOps operations remain strictly human responsibilities.
