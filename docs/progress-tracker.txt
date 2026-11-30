@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-11-19
-Current Phase: F03 - Authentication and role-based access (PENDING; proposal and approval required)
+Last Updated: 2026-11-25
+Current Phase: F06 - Restaurant tables management (PENDING; proposal and approval required)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,11 +14,13 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 2 / 21 (F01, F02)
+- Completed Phases: 5 / 21 (F01, F02, F03, F04, F05)
 - In Progress: 0
-- Pending Phases: 19 (F03-F21)
-- Verified Tasks: 49 / 322
-- Current Blockers: None blocking F03 start. F03 needs a written proposal, OWASP review and explicit approval.
+- Pending Phases: 16 (F06-F21)
+- Verified Tasks: 107 / 322 (F01-F05 106, F11 1 decision item)
+- Current Blockers: Gate C "empty application schema" test fails since the owner account exists (pre-existing,
+  F02 code; needs a human decision). The second developer must run db:migrate:deploy and D5 after
+  pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 is blocked until the customer ordering mode decision is approved.
 
 ===================================================================================================
@@ -120,114 +122,114 @@ Deferred follow-ups (approved deferrals; not counted in F02 progress):
 ---------------------------------------------------------------------------------------------------
 
 PHASE F03 - Authentication and role-based access
-Status: PENDING
+Status: COMPLETED (2026-11-20)
 Dependencies: F01 (uses F02 users table)
-Progress: 0 / 22
+Progress: 22 / 22
 
 Backend:
-[ ] Owner bootstrap mechanism with no default or hard-coded credentials
-[ ] Password hashing with an approved algorithm; no plaintext storage or logging
-[ ] POST /api/v1/auth/login
-[ ] POST /api/v1/auth/logout
-[ ] GET /api/v1/auth/me
-[ ] Authentication guard rejects unauthenticated calls (401)
-[ ] Role guard for OWNER, KITCHEN_STAFF, WAITER rejects unauthorized calls (403) (customers are guests, decision A2)
-[ ] Inactive users cannot log in
+[x] Owner bootstrap mechanism with no default or hard-coded credentials (npm run auth:bootstrap-owner, run by the human 2026-11-20)
+[x] Password hashing with an approved algorithm; no plaintext storage or logging (Argon2id m=19MiB t=2 p=1; password.spec.ts, auth.service.spec.ts 2026-11-20)
+[x] POST /api/v1/auth/login (e2e auth.e2e-spec.ts 2026-11-20)
+[x] POST /api/v1/auth/logout (e2e auth.e2e-spec.ts 2026-11-20)
+[x] GET /api/v1/auth/me (e2e auth.e2e-spec.ts 2026-11-20)
+[x] Authentication guard rejects unauthenticated calls (401) - global deny-by-default (e2e auth.e2e-spec.ts 2026-11-20)
+[x] Role guard for OWNER, KITCHEN_STAFF, WAITER rejects unauthorized calls (403) (customers are guests, decision A2) (e2e auth.e2e-spec.ts 2026-11-20)
+[x] Inactive users cannot log in; deactivation revokes active sessions on the next request (unit + e2e 2026-11-20)
 
 Frontend:
-[ ] Login page with validation and error states
-[ ] Auth state handling and logout
-[ ] Protected routes with role-based redirects
+[x] Login page with validation and error states (login-page.test.tsx 2026-11-20)
+[x] Auth state handling and logout (require-auth.test.tsx AccountMenu 2026-11-20)
+[x] Protected routes with role-based redirects (require-auth.test.tsx 2026-11-20)
 
 Security:
-[ ] Login brute-force protection (rate limiting)
-[ ] Generic login errors with no user enumeration
-[ ] Secure session/token settings (HttpOnly, SameSite, CSRF handling as approved)
+[x] Login brute-force protection (rate limiting 5/min per IP) (e2e auth.e2e-spec.ts 2026-11-20)
+[x] Generic login errors with no user enumeration (same 401 + equalised Argon2 timing) (unit + e2e 2026-11-20)
+[x] Secure session/token settings (HttpOnly, SameSite=Strict, Path=/api/v1, Secure in prod, Origin check) (e2e auth.e2e-spec.ts 2026-11-20)
 
 Testing / Verification:
-[ ] Unit tests for the auth service and guards
-[ ] e2e 401/403 permission matrix per role
-[ ] Frontend route-guard tests
+[x] Unit tests for the auth service and session handling; guards covered end-to-end (2026-11-20)
+[x] e2e 401/403 permission matrix per role (e2e auth.e2e-spec.ts 2026-11-20)
+[x] Frontend route-guard tests (require-auth.test.tsx 2026-11-20)
 
 Documentation:
-[ ] Auth endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
-[ ] Plan closeout with OWASP review and test results in docs/implementation-plan.txt
+[x] Auth endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-11-20)
+[x] Plan closeout with OWASP review and test results in docs/implementation-plan.txt (2026-11-20)
 
 Human Approval:
-[ ] Session vs token strategy approved (no customer accounts; decision A2)
-[ ] Proposal with SECURITY IMPACT & OWASP REVIEW approved
-[ ] Completion approved after verification
+[x] Session vs token strategy approved: DB-backed opaque sessions, 12 h absolute / 2 h idle (D1, D2; 2026-11-20)
+[x] Proposal with SECURITY IMPACT & OWASP REVIEW approved (2026-11-20)
+[x] Completion approved after verification (human browser test 2026-11-20)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F04 - Global UI shell and design system
-Status: PENDING
+Status: COMPLETED (2026-11-25)
 Dependencies: F01
-Progress: 0 / 15
+Progress: 15 / 15
 
 Frontend:
-[ ] Responsive app shell layout
-[ ] Role-specific sidebars for OWNER, KITCHEN_STAFF, WAITER and CUSTOMER
-[ ] Mobile navigation
-[ ] Shared components (buttons, cards, form fields, tables, dialogs)
-[ ] Typography and accessible color theme with sufficient contrast
-[ ] Loading, empty and error state components
-[ ] Subtle animations that respect prefers-reduced-motion
+[x] Responsive app shell layout: public, staff and guest layouts (shells.test.tsx (2026-11-25))
+[x] Role-specific sidebars for OWNER, KITCHEN_STAFF, WAITER and CUSTOMER (guest top navigation, A2) (shells.test.tsx (2026-11-25))
+[x] Mobile navigation: native <dialog> drawer, Escape/backdrop/link close, focus return (shells.test.tsx (2026-11-25))
+[x] Shared components (buttons, cards, form fields, tables, dialogs) (components.test.tsx (2026-11-25))
+[x] Typography and accessible color theme with sufficient contrast (contrast.test.ts WCAG AA, light + dark (2026-11-25))
+[x] Loading, empty and error state components (components.test.tsx (2026-11-25))
+[x] Subtle animations that respect prefers-reduced-motion (global CSS rule + motion-reduce variants, tested (2026-11-25))
 
 Security:
-[ ] No fake production data in shells or components
+[x] No fake production data in shells or components ("Coming in F0x" states; profile uses /auth/me (2026-11-25))
 
 Testing / Verification:
-[ ] Tests: all four role shells render
-[ ] Tests: mobile navigation and reduced-motion behaviour
-[ ] Keyboard navigation and accessibility checks
+[x] Tests: all four role shells render (shells.test.tsx (2026-11-25))
+[x] Tests: mobile navigation and reduced-motion behaviour (shells.test.tsx (2026-11-25))
+[x] Keyboard navigation and accessibility checks (human browser test: keyboard, mobile drawer, light/dark, reduced motion (2026-11-25))
 
 Documentation:
-[ ] UI conventions and component usage documented
-[ ] Plan closeout in docs/implementation-plan.txt
+[x] UI conventions and component usage documented (docs/ui-conventions.md (2026-11-25))
+[x] Plan closeout in docs/implementation-plan.txt (2026-11-25)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-11-25, decisions U1-U5)
+[x] Completion approved after verification (human browser test 2026-11-25)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F05 - Owner staff management
-Status: PENDING
+Status: COMPLETED (2026-11-26)
 Dependencies: Prior approved foundation and relevant completed modules (F03)
-Progress: 0 / 20
+Progress: 20 / 20
 
 Backend:
-[ ] GET /api/v1/staff (owner only)
-[ ] POST /api/v1/staff creates a kitchen or waiter account with an assigned role
-[ ] PATCH /api/v1/staff/:id
-[ ] Activate and deactivate staff endpoints
-[ ] Setup invitation/activation using hashed, expiring, single-use StaffSetupToken
-[ ] Employees cannot change their own role
+[x] GET /api/v1/staff (owner only) (staff.e2e-spec.ts (2026-11-26))
+[x] POST /api/v1/staff creates a kitchen or waiter account with an assigned role (e2e + unit (2026-11-26))
+[x] PATCH /api/v1/staff/:id (e2e: name/role/email rules, session revocation (2026-11-26))
+[x] Activate and deactivate staff endpoints (e2e + unit lifecycle (2026-11-26))
+[x] Setup invitation/activation using hashed, expiring, single-use StaffSetupToken (e2e/unit + test:db:isolated 6/6 on real PostgreSQL (2026-11-26))
+[x] Employees cannot change their own role (KITCHEN_STAFF/WAITER 403 on every staff route; OWNER never managed (2026-11-26))
 
 Frontend:
-[ ] Staff list page
-[ ] Create/edit staff form with validation
-[ ] Activate/deactivate actions with confirmation
+[x] Staff list page (staff-page.test.tsx + human browser test (2026-11-26))
+[x] Create/edit staff form with validation (staff-page.test.tsx (2026-11-26))
+[x] Activate/deactivate actions with confirmation (staff-page.test.tsx (2026-11-26))
 
 Security:
-[ ] Owner-only enforcement on the server
-[ ] No plaintext passwords stored, returned or logged
-[ ] Deactivated users' sessions invalidated or checked on every request
+[x] Owner-only enforcement on the server (@Roles('OWNER') + e2e matrix (2026-11-26))
+[x] No plaintext passwords stored, returned or logged (Argon2id; e2e response + log scans (2026-11-26))
+[x] Deactivated users' sessions invalidated or checked on every request (revoked in the deactivation transaction + F03 per-request check; e2e (2026-11-26))
 
 Testing / Verification:
-[ ] e2e owner-only permission matrix
-[ ] Deactivation blocks access
-[ ] Setup token expiry and reuse rejected
+[x] e2e owner-only permission matrix (staff.e2e-spec.ts (2026-11-26))
+[x] Deactivation blocks access (e2e: old cookie 401, login 401 (2026-11-26))
+[x] Setup token expiry and reuse rejected (e2e + unit (2026-11-26))
 
 Documentation:
-[ ] Staff endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
-[ ] Plan closeout with OWASP review and test results
+[x] Staff endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-11-26)
+[x] Plan closeout with OWASP review and test results (2026-11-26)
 
 Human Approval:
-[ ] Staff invitation/activation flow decision approved
-[ ] Proposal with SECURITY IMPACT & OWASP REVIEW approved
-[ ] Completion approved after verification
+[x] Staff invitation/activation flow decision approved (2026-11-26, S1/S2: one-time link, manual sharing)
+[x] Proposal with SECURITY IMPACT & OWASP REVIEW approved (2026-11-26; reconciled: the earlier 2026-11-20 mark had no matching plan record)
+[x] Completion approved after verification (human browser test 2026-11-26)
 
 ---------------------------------------------------------------------------------------------------
 
@@ -436,7 +438,7 @@ Documentation:
 
 Human Approval:
 [ ] Guest ordering mode decision (QR/table token vs verified table)
-[ ] Proposal with SECURITY IMPACT & OWASP REVIEW approved
+[x] Proposal with SECURITY IMPACT & OWASP REVIEW approved (2026-11-20)
 [ ] Completion approved after verification
 
 ---------------------------------------------------------------------------------------------------

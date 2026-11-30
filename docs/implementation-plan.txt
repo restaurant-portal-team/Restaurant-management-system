@@ -94,43 +94,240 @@ HUMAN APPROVAL: Granted 2026-11-16 after closure review (historical record). His
 COMMIT RECOMMENDATION: Committed as 6857d00, 5328fdc, 22d9135.
 
 PHASE 03 | FEATURE F03: Authentication and role-based access
-STATUS: PENDING
+STATUS: COMPLETED
 DEPENDENCIES: F01
 SCOPE: Owner bootstrap, secure login/logout, password hashing, session or token strategy, guards and frontend protected routes for OWNER, KITCHEN_STAFF, WAITER (customers are unauthenticated guests per decision A2; no CUSTOMER role).
 ACCEPTANCE CRITERIA: Unauthenticated and unauthorized calls rejected; role routing and auth tests pass.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-11-20, recommended decisions D1-D6):
+  - D1 DB-backed opaque sessions: new additive migration with table staff_sessions (token SHA-256 hash only);
+    every request re-checks session (not revoked/expired) and users.is_active, so deactivation revokes access.
+  - D2 Session lifetime: 12 h absolute, 2 h idle.
+  - D3 First OWNER via human-run interactive CLI script (npm run auth:bootstrap-owner); no seeded/default credentials;
+    refuses if an OWNER already exists.
+  - D4 New dependencies: @node-rs/argon2 (Argon2id, prebuilt, no install script), cookie-parser, @types/cookie-parser.
+  - D5 Post-migration hardening (human, pgAdmin, both laptops): REVOKE DELETE ON staff_sessions FROM restaurant_app.
+  - D6 No other migrations until F03 is merged; the second developer pulls, runs db:migrate:deploy and D5.
+  - Endpoints: POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/auth/me. Global deny-by-default auth
+    guard (@Public for /health and /auth/login), RolesGuard, Origin check on state-changing requests (CSRF),
+    HttpOnly + SameSite=Strict cookie (Secure in production), login rate limit 5/min per IP, generic login errors.
+  - Approved changes to completed code: health.controller.ts (@Public only); migration-history.db-spec.ts
+    (MIGRATIONS list gains the new migration).
+  - Out of scope: staff creation and setup-password (F05); full role shells/sidebars (F04: F03 adds placeholders only).
+  - Developed on branch feature/staff-access-management (F03, F04, F05); human performs all Git operations.
+  - Additional approved change (human, 2026-11-20): scripts/db/migration-sql.spec.ts drift test now compares the
+    Prisma-generated statements of ALL migrations (order-insensitive) with an offline diff of the current schema,
+    and gains structural checks for the new migration. Init-migration checksum and policy checks are unchanged.
+IMPLEMENTATION SUMMARY (in progress, 2026-11-20):
+  - Backend: AuthModule (auth.controller, auth.service, session.service, guards, decorators, password, login DTO).
+    Global guards in order ThrottlerGuard -> OriginGuard (CSRF) -> SessionAuthGuard (deny by default) -> RolesGuard.
+    Opaque 32-byte session token (base64url) in cookie rmp_session; DB stores hex SHA-256 only; each request checks
+    revoked_at, expires_at (12 h), last_seen_at idle (2 h, touched at most once per minute) and users.is_active and
+    revokes the session when any check fails. Login: email trimmed/lower-cased, Argon2id verify, dummy verify for
+    unknown/inactive/no-password accounts, one generic 401, 5/min per IP, new session per login, previous cookie
+    session revoked. Logout public + idempotent. /health marked @Public. cookie-parser added in app.setup.ts.
+    Env: SESSION_ABSOLUTE_TTL_MINUTES (720), SESSION_IDLE_TIMEOUT_MINUTES (120), validated (idle <= absolute).
+  - DB: migration 20261120100000_staff_sessions (1 table, 2 indexes, 1 FK RESTRICT, 4 CHECKs); deployed to the
+    second laptop's restaurant_dev 2026-11-20 after shadow dry run "No difference detected".
+  - Owner bootstrap: npm run auth:bootstrap-owner (scripts/auth/bootstrap-owner.ts): interactive, hidden password,
+    Argon2id, advisory lock, refuses if an OWNER exists, prints only the new id; uuid-v7 helper with tests.
+  - Frontend: api-client (credentials: 'include', apiPost, 204 handling); features/auth (auth-api with response-shape
+    validation, use-auth hooks); /login page; RequireAuth route guard; placeholder /owner, /kitchen, /waiter
+    workspaces; header AccountMenu (name, role, Sign out / Staff sign in).
+FILES CHANGED:
+  backend: package.json, package-lock.json, .env.example, prisma/schema.prisma,
+    prisma/migrations/20261120100000_staff_sessions/migration.sql, src/app.module.ts, src/app.setup.ts,
+    src/config/env.validation.ts, src/config/env.validation.spec.ts, src/health/health.controller.ts,
+    src/auth/* (new), scripts/auth/* (new), scripts/db/migration-sql.spec.ts, test/auth.e2e-spec.ts (new),
+    test/db/f03-sessions.db-spec.ts (new), test/db/migration-history.db-spec.ts.
+  frontend: src/lib/api-client.ts, src/app/router.tsx, src/layouts/root-layout.tsx, src/layouts/account-menu.tsx,
+    src/features/auth/* (new), src/components/require-auth.tsx (+test), src/routes/login-page.tsx (+test),
+    src/routes/workspace-page.tsx, src/test/mock-api.ts.
+  docs/README: README.md (sections 1, 5, 6.7, 7.1), docs/api-endpoints.txt, docs/endpoints.txt, this file,
+    docs/progress-tracker.txt.
+API ENDPOINTS: POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/auth/me - IMPLEMENTED
+  (docs/api-endpoints.txt; docs/endpoints.txt).
+TESTS / VERIFICATION (2026-11-20, second laptop):
+  - Backend: lint PASS, typecheck PASS, unit 110/110 PASS (incl. 29 migration-policy), e2e 22/22 PASS
+    (9 foundation + 13 auth), prisma validate PASS, db:migrate:check-shadow "No difference detected",
+    db:migrate:deploy applied 20261120100000_staff_sessions, test:db 40/40 PASS before the new DB suite.
+  - Frontend: lint PASS, typecheck PASS, tests 25/25 PASS, build PASS.
+  - npm audit --omit=dev: 3 high findings in prisma CLI -> @prisma/config -> effect (pre-existing, not introduced by
+    F03; fix requires a Prisma major change) - recorded, not changed.
+  - Database (2026-11-20): D5 applied by the human (REVOKE DELETE ON staff_sessions FROM restaurant_app; verified
+    app SELECT/INSERT/UPDATE = t, DELETE = f). test:db 47/47 PASS (40 F02 + 7 new f03-sessions.db-spec.ts:
+    exact ACL, DELETE 42501, CHECKs, unique, FK, ON DELETE RESTRICT); db:verify-roles 24/24 PASS;
+    db:migrate:status up to date.
+  - Owner bootstrap (2026-11-20): npm run auth:bootstrap-owner run by the human; first OWNER created (id only printed).
+  - Live API smoke (2026-11-20): GET /health 200; GET /auth/me without cookie 401; POST /auth/login without Origin 403.
+  - Human browser verification (2026-11-20, reported "Sab theek chala"): wrong password -> generic error and
+    cleared password; correct login -> /owner workspace with name/role in header; /kitchen as OWNER -> redirected
+    to /owner; refresh keeps the session; Sign out -> /login and /owner requires login again.
+  - SECURITY / OWASP / STRIDE verification: Broken Access Control (deny-by-default guard, role matrix 401/403 e2e);
+    Authentication Failures (Argon2id, generic 401, equalised timing, 5/min login limit, inactive users rejected,
+    deactivation revokes sessions); Cryptographic Failures (only SHA-256 token hashes stored, random 32-byte tokens);
+    Security Misconfiguration (HttpOnly, SameSite=Strict, Path=/api/v1, Secure in production, Origin check);
+    Logging (login_failed/forbidden_role/origin_rejected with request ids, no emails/passwords/tokens); Exceptional
+    conditions (malformed tokens/hashes return 401/false, never 500). STRIDE: S/T/R/I/D/E mitigations as approved.
+    Remaining risks: see KNOWN LIMITATIONS.
+KNOWN LIMITATIONS / BLOCKERS: Expired/revoked session rows are kept (no cleanup job yet; deletion is blocked for
+  the runtime role by D5). Login rate limit is per IP (in-memory throttler; resets on restart). Second developer
+  must run db:migrate:deploy and D5 after pulling (D6).
+HUMAN APPROVAL: Proposal approved 2026-11-20 (D1-D6); drift-test change approved 2026-11-20; completion confirmed by the
+  human after browser verification 2026-11-20.
+COMMIT RECOMMENDATION: feat(auth): add staff login sessions and role-based access
 
 PHASE 04 | FEATURE F04: Global UI shell and design system
-STATUS: PENDING
+STATUS: COMPLETED (2026-11-25)
 DEPENDENCIES: F01
 SCOPE: Professional responsive app shell, role-specific sidebar, shared components, typography, accessible theme, subtle purposeful animations, loading/empty/error states.
 ACCEPTANCE CRITERIA: Four role shells render; mobile navigation and reduced-motion support verified; no fake production data.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-11-25, recommended decisions U1-U5):
+  - Four shells: OWNER, KITCHEN_STAFF, WAITER (authenticated, sidebar + header + mobile drawer, behind RequireAuth)
+    and CUSTOMER guest shell (public, top navigation, no staff links or data; decision A2).
+  - Navigation per requirements section 5 from one config (frontend/src/app/navigation.ts).
+  - U1 Guest routes /menu, /cart, /my-orders are public placeholders; table-token flow is decided before F11.
+  - U2 Not-yet-built sections stay in the navigation and show an empty state naming the delivering feature
+    (e.g. "Coming in F07"); no fake or sample data anywhere. My Profile/Settings show real /auth/me data.
+  - U3 Theme follows the system light/dark preference (no manual toggle). U4 Inline SVG icons, no new dependency.
+  - U5 UI conventions documented in docs/ui-conventions.md.
+  - Shared components: PageHeader, FormField/TextInput/Select, DataTable, Dialog (native <dialog>), EmptyState,
+    ErrorState, LoadingState/Skeleton, Icon; existing Button/Card/Spinner/StatusBadge kept compatible.
+  - Approved changes to completed F03 frontend code: app/router.tsx, layouts/root-layout.tsx (public layout),
+    layouts/account-menu.tsx (also used in the staff header), routes/workspace-page.tsx (replaced by overview pages).
+    RequireAuth and all auth logic stay unchanged. No API or database changes.
+  - Contrast fixes found by the new WCAG test (within the approved theme scope): status colours success/warning/
+    danger became theme-aware tokens; accent text on home, login and 404 pages moved from brand-600 to
+    brand-700 (dark: brand-300).
+  - Product name (human-requested 2026-11-25): brand renamed to "Restonex" with the tagline "Next-generation
+    restaurant system" (Brand default subtitle, public footer, home page h1, index.html title/description).
+IMPLEMENTATION SUMMARY (2026-11-25):
+  - Routing: public RootLayout (/, /login, 404); StaffShell per role inside RequireAuth (/owner, /kitchen, /waiter
+    subtrees); GuestShell (/menu, /cart, /my-orders). Child routes are generated from app/navigation.ts, so every
+    nav link has exactly one page. Overview pages greet the user; unbuilt sections show "Coming in F0x" with the
+    feature name; My Profile / Settings show real /auth/me data.
+  - StaffShell: sticky sidebar (lg+), header with AccountMenu, mobile drawer (Dialog placement="left") whose open
+    state is tied to the current path (closes on any navigation). Skip link and focusable <main id="main">.
+  - Components: Icon (inline SVG set), PageHeader, FormField/TextInput/Select, DataTable, Dialog (native <dialog>,
+    Escape/backdrop/close button, focus return), EmptyState, ErrorState, LoadingState, Skeleton; Brand/SkipLink.
+  - Theme: themed status tokens, slide-in-left animation, global reduced-motion rule kept; no new dependencies.
+FILES CHANGED (frontend/src): app/navigation.ts (new), app/router.tsx, layouts/brand.tsx (new),
+  layouts/staff-shell.tsx (new), layouts/guest-shell.tsx (new), layouts/sidebar-nav.tsx (new), layouts/root-layout.tsx,
+  routes/workspace-pages.tsx (new; replaces routes/workspace-page.tsx), routes/home-page.tsx, routes/login-page.tsx,
+  routes/not-found-page.tsx, routes/home-page.test.tsx, frontend/index.html, components/ui/{icon,page-header,states,form-field,data-table,dialog}.tsx (new),
+  styles/index.css; tests: layouts/shells.test.tsx, components/ui/components.test.tsx, styles/contrast.test.ts (new).
+  Docs: docs/ui-conventions.md (new), this file, docs/progress-tracker.txt.
+API ENDPOINTS: None added or changed (consumes existing GET /api/v1/auth/me, POST /api/v1/auth/logout).
+TESTS / VERIFICATION (2026-11-25):
+  - Frontend: lint PASS, typecheck PASS, build PASS, tests 60/60 PASS (25 existing + 17 shells/navigation/mobile/
+    reduced-motion + 9 components + 9 contrast). package.json/package-lock.json unchanged (no new dependencies).
+  - Re-run after the Restonex rename (2026-11-25): tests 60/60 PASS, lint PASS, build PASS.
+  - Human browser check (2026-11-25): PASS - owner sidebar and groups, "Coming in F0x" pages, Settings profile,
+    mobile drawer (Esc/backdrop/close/link), keyboard-only navigation with skip link and focus ring, light/dark,
+    reduced motion, wrong-role and signed-out redirects, customer guest shell.
+KNOWN LIMITATIONS / BLOCKERS: jsdom has no layout engine, so the lg breakpoint and the visual drawer animation are
+  verified in the browser, not in unit tests. Theme follows the OS setting only (no manual toggle, decision U3).
+HUMAN APPROVAL: Proposal approved 2026-11-25 (U1-U5); completion approved 2026-11-25 after human browser test.
+COMMIT RECOMMENDATION: feat(ui): add Restonex role-based app shells and design system
 
 PHASE 05 | FEATURE F05: Owner staff management
-STATUS: PENDING
+STATUS: COMPLETED (2026-11-26)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner creates kitchen/waiter accounts, assigns role, securely shares setup invitation or approved credential activation, activates/deactivates staff; role immutable by employee.
 ACCEPTANCE CRITERIA: Owner-only CRUD/activation; no plaintext passwords; disabled sessions invalidated or checked.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-11-26, decisions S1-S6 with the human's modifications):
+  - S1 One-time setup link shown once to the Owner (copy button); manual sharing; no email provider/external service.
+  - S2 Setup tokens: 32 random bytes, SHA-256 hash stored only, 24 h expiry, single-use (atomic consumption),
+    invalid immediately when replaced.
+  - S3 Only KITCHEN_STAFF and WAITER accounts are managed; OWNER accounts are never created, modified, deactivated
+    or assigned through these endpoints. Role changes revoke all sessions of that account.
+  - S4 Email editable only for pending accounts that were never activated; an email change atomically invalidates
+    all outstanding setup tokens. Email change for activated accounts is deferred.
+  - S5 Structured security logs (actor, action, target, request id; no secrets). Audit table deferred.
+  - S6 REVOKE DELETE ON public.users and public.staff_setup_tokens FROM restaurant_app, approved in principle;
+    executed by the human in pgAdmin after the privilege inspection, exact SQL, verification and rollback are
+    provided (human gate). Privilege tests (verify-roles, Gate C) updated accordingly.
+  - Lifecycle Pending / Active / Deactivated enforced server-side; setup links only for eligible pending accounts,
+    never as password reset; deactivated accounts can never be activated by old or regenerated tokens.
+  - Email change, token regeneration/consumption, role change and deactivation are transactionally safe against
+    concurrent requests. Setup URL built from trusted configuration (never Host headers); token in the URL
+    fragment, removed from browser history after reading. Deactivation/role change revokes sessions; the frontend
+    relies on the existing 401 handling (no WebSockets/polling).
+  - Concurrency tests run against an isolated test database with independent connections (never restaurant_dev).
+  - No new dependencies, no migrations; stop and ask if a schema or auth-architecture change becomes necessary.
+IMPLEMENTATION SUMMARY (2026-11-26):
+  - Schema check (no migration needed): existing columns express the lifecycle. PENDING = is_active false and
+    deactivated_at NULL (never activated: activated_at and password_hash NULL); ACTIVE = is_active true (DB CHECK
+    users_active_requires_setup_chk requires password_hash + activated_at); DEACTIVATED = is_active false and
+    deactivated_at NOT NULL; activated_at distinguishes accounts deactivated before completing setup.
+    staff_setup_tokens (token_hash unique, expires_at > created_at, used_at) already existed (F02).
+  - Backend module backend/src/staff: StaffService with conditional UPDATEs that re-state the required state in
+    the WHERE clause (row locks + READ COMMITTED re-evaluation make concurrent requests serialize; the loser
+    updates 0 rows and is rejected). Lock order users -> staff_setup_tokens -> staff_sessions. Setup: user row
+    activated, then token claimed (used_at) exactly once, then other links expired - all in one transaction.
+    Deactivation: is_active false + deactivated_at, links expired, sessions revoked (one transaction). Role change
+    revokes sessions. Email change only for eligible pending accounts and expires links. Reactivation only for
+    previously activated accounts with a password. OWNER/unknown targets -> 404. Setup URL origin = first
+    CORS_ORIGIN entry (trusted configuration); token in the URL fragment. Structured logs (S5): action, actor id,
+    target id, request id only.
+  - Frontend: Staff Management page (/owner/staff, replaces the F04 placeholder): list with status filter and
+    counts, Add/Edit dialogs with client validation, confirmation dialogs, one-time setup link dialog with Copy,
+    loading/empty/error states; 401/403 re-checks the session so RequireAuth sends the user to sign in.
+    Public Set-up-your-account page (/setup-password): reads the token from #token=, removes the fragment from the
+    URL/history (replace navigation), password + confirm with local checks, success screen.
+  - Approved integration changes to completed code: backend/src/app.module.ts (import StaffModule);
+    frontend app/router.tsx + app/navigation.ts (staff page, public setup route); lib/api-client.ts (apiPatch);
+    components/ui/status-badge.tsx (warning + static inactive tones); components/ui/icon.tsx (plus, copy, edit,
+    link, check); test/db/gate-c.db-spec.ts and test/db/f03-sessions.db-spec.ts (S6 privilege expectations);
+    backend/tsconfig.json + package.json (isolated DB test config and script test:db:isolated); README (S6,
+    restaurant_test, section 7.2). No F03 auth internals changed. No new dependencies.
+FILES CHANGED: backend/src/staff/{staff.module,staff.controller,staff.service,staff.types,setup-token}.ts,
+  backend/src/staff/dto/staff.dto.ts, backend/src/staff/staff.service.spec.ts, backend/test/staff.e2e-spec.ts,
+  backend/test/support/fake-staff-db.ts, backend/test/db/f05-staff.db-spec.ts,
+  backend/test/db-isolated/{isolated-db.ts,f05-staff-concurrency.db-spec.ts}, backend/vitest.config.db-isolated.ts,
+  backend/src/app.module.ts, backend/package.json, backend/tsconfig.json, backend/test/db/gate-c.db-spec.ts,
+  backend/test/db/f03-sessions.db-spec.ts; frontend/src/features/staff/{staff-api,use-staff}.ts,
+  frontend/src/routes/{staff-page,setup-password-page}.tsx (+ .test.tsx), frontend/src/app/{router.tsx,navigation.ts},
+  frontend/src/lib/api-client.ts, frontend/src/components/ui/{status-badge,icon}.tsx; README.md;
+  docs/api-endpoints.txt, docs/endpoints.txt, this file, docs/progress-tracker.txt.
+API ENDPOINTS: GET /api/v1/staff, POST /api/v1/staff, PATCH /api/v1/staff/:id, POST /api/v1/staff/:id/deactivate,
+  POST /api/v1/staff/:id/activate, POST /api/v1/staff/:id/setup-link (new), POST /api/v1/staff/setup-password
+  (public). See docs/api-endpoints.txt.
+TESTS / VERIFICATION (2026-11-26):
+  - Backend: lint PASS, typecheck PASS, build PASS, prisma validate PASS; unit 123/123 PASS (13 new); e2e 48/48 PASS
+    (26 new: OWNER-only matrix incl. 401/403 on every route, OWNER targets 404, Origin/CSRF 403, validation and mass
+    assignment 400, duplicate email 409, one-time link + hash-only storage + 24 h TTL, single use, weak password does
+    not consume the link, expired/unknown/replaced tokens, deactivated pending account can never activate, setup link
+    never for activated accounts, deactivation and role change revoke sessions, email change pending-only and kills
+    old links, rate limit 429, no tokens/hashes/passwords/emails/names in responses or logs).
+  - Frontend: lint PASS, typecheck PASS, build PASS, tests 75/75 PASS (15 new). npm audit (frontend) 0 findings.
+  - npm audit --omit=dev (backend): the same 3 pre-existing high findings in the prisma CLI dependency chain (F03
+    record); nothing new introduced.
+  - Read-only privilege inspection (restaurant_app @ restaurant_dev, 2026-11-26): users and staff_setup_tokens ACL
+    restaurant_app=arwd (DELETE granted directly, no role membership, no PUBLIC table grants); default privileges for
+    future tables grant DELETE; 1 user (the bootstrapped owner), 0 setup tokens. The application never deletes users
+    or tokens, so S6 does not affect any workflow.
+  - test:db (before S6): 46/51 PASS. Expected failures until S6 is applied: Gate C privilege matrix, F03 user-delete
+    test (now expects 42501), two F05 S6 tests. Pre-existing failure NOT caused by F05: Gate C "starts from an empty
+    application schema" fails since the human-created Owner exists (users = 1); reported, not changed.
+  - Human DB gate executed 2026-11-26 (human typed the postgres password; script run in the session terminal):
+    S6 REVOKE applied on restaurant_dev (before t|t, after users/tokens DELETE f|f, UPDATE/INSERT kept, ACL
+    restaurant_app=arw on both); restaurant_test created from TEMPLATE restaurant_dev (0 other connections, same
+    database ACL as restaurant_dev, 3 applied migrations, S6 present, no TEMP).
+  - After the gate: test:db 50/51 PASS (all S6/F03/F05 privilege tests pass; only the pre-existing Gate C
+    empty-schema failure remains); test:db:isolated 6/6 PASS on three consecutive runs (parallel token use,
+    regeneration vs setup, deactivation vs setup, email change vs setup, parallel deactivations + session
+    revocation after role change/deactivation, OWNER untouchable); db:verify-roles 24/24 PASS.
+  - Human browser verification 2026-11-26: PASS (reported by the human: "sab theek hai") - add staff, one-time
+    link + copy, setup in a separate window, link reuse rejected, staff login, deactivation signs out,
+    reactivation, role change, mobile/theme check.
+KNOWN LIMITATIONS / BLOCKERS:
+  - Accounts deactivated before completing setup cannot be reactivated or re-invited (strict reading of the approved
+    rules); the email stays reserved. Restoring them to pending would need a human decision.
+  - Logout of a deactivated user happens on their next request (no real-time push, as approved).
+  - Gate C empty-schema test needs a human decision (allow bootstrapped owner rows) - completed F02 code.
+HUMAN APPROVAL: Proposal approved 2026-11-26 (S1-S6 with modifications); completion approved 2026-11-26 after the
+  human browser test.
+COMMIT RECOMMENDATION: feat(staff): add owner staff management and one-time account setup
 
 PHASE 06 | FEATURE F06: Restaurant tables management
 STATUS: PENDING
