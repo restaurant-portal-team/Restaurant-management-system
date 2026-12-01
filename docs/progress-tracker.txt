@@ -4,7 +4,7 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-11-25
+Last Updated: 2026-12-01
 Current Phase: F06 - Restaurant tables management (PENDING; proposal and approval required)
 
 LEGEND
@@ -18,8 +18,7 @@ OVERALL PROGRESS
 - In Progress: 0
 - Pending Phases: 16 (F06-F21)
 - Verified Tasks: 107 / 322 (F01-F05 106, F11 1 decision item)
-- Current Blockers: Gate C "empty application schema" test fails since the owner account exists (pre-existing,
-  F02 code; needs a human decision). The second developer must run db:migrate:deploy and D5 after
+- Current Blockers: none for F02 (Gate C fix completed 2026-12-01; test:db 52/52). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 is blocked until the customer ordering mode decision is approved.
 
@@ -118,6 +117,18 @@ Deferred follow-ups (approved deferrals; not counted in F02 progress):
 - Full audit-table immutability - not implemented
 - NFC name normalization - decision deferred to F07/F09
 - PostgreSQL major-version upgrade procedure - not written
+
+F02 maintenance 2026-12-01 - Gate C fix (approved; not counted in F02 progress; status COMPLETED 2026-12-01):
+[x] Offline guard, env, Prisma-runner, fingerprint and CHECK-contract code with unit tests (243/243, lint,
+    typecheck, build PASS 2026-12-01)
+[x] CHECK contract sources proven verbatim from the approved migrations (check-contract.spec.ts, 2026-12-01)
+[x] Human-run setup 2026-12-01: restaurant_schema_checker + restaurant_schema_check created and verified
+    (attributes all f, NOINHERIT, limit 3, 0 memberships, owner/marker/ACL OK, CONNECT only own DB +
+    postgres/template0/template1; app/migrator have no CONNECT on it); env file password entered by the human
+[x] Live guard negatives and consecutive test:db:schema-check runs PASS: 10/10 x3; checker refused (42501) on
+    dev, shadow and test (2026-12-01)
+[x] test:db 52/52 PASS with baseline + fingerprint + CHECK contract on restaurant_dev (2026-12-01)
+[x] test:db:isolated 6/6 and db:verify-roles 24/24 PASS (2026-12-01)
 
 ---------------------------------------------------------------------------------------------------
 

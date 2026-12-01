@@ -1,12 +1,25 @@
 /**
  * F02 Gate C — rollback-only behavioral tests against restaurant_dev as restaurant_app.
  * Human-approved 2026-11-16. Every write is rolled back; no COMMIT exists in this suite.
+ *
+ * Maintenance (human-approved 2026-12-01): restaurant_dev legitimately contains data (bootstrapped Owner, staff,
+ * setup tokens, sessions). The empty-fresh-schema guarantee moved to the disposable database suite
+ * (npm run test:db:schema-check); this suite records a baseline instead and proves, with a SHA-256 content
+ * fingerprint of every readable table, that nothing it does is committed. Stop the backend while it runs
+ * (a running server may update staff_sessions.last_seen_at).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type pg from 'pg';
+import {
+  changedTables,
+  type DatabaseFingerprint,
+  fingerprintDatabase,
+  rowCounts,
+} from '../../scripts/db/db-fingerprint.ts';
 import { BACKEND_ROOT } from '../../scripts/db/migration-env.ts';
+import { APPLICATION_TABLES, CHECK_CONSTRAINTS } from '../contracts/check-constraints.ts';
 import { normalizeName } from '../../src/common/name-normalization.js';
 import { PG_SIMPLE_LOWER_PAIRS } from '../../src/common/unicode/pg-simple-lower.generated.js';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
@@ -208,6 +221,7 @@ async function tableCounts(client: pg.Client): Promise<Record<string, number>> {
 describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restaurant_dev)', () => {
   let client: pg.Client;
   let baseline: Record<string, number>;
+  let fingerprintBefore: DatabaseFingerprint;
   let sequenceBefore: string;
 
   beforeAll(async () => {
@@ -217,6 +231,9 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
     );
     console.log(`[gate-c] connected as ${who.rows[0]?.role ?? '?'} @ ${who.rows[0]?.db ?? '?'}`);
     baseline = await tableCounts(client);
+    // _prisma_migrations is unreadable for restaurant_app (Gate D); every other table must be readable.
+    fingerprintBefore = await fingerprintDatabase(client, ['_prisma_migrations']);
+    console.log(`[gate-c] content fingerprint taken for ${fingerprintBefore.size} tables (digests are never printed)`);
     const seq = await client.query<{ v: string }>(
       'SELECT last_value::text || CASE WHEN is_called THEN \'(called)\' ELSE \'(not called)\' END AS v FROM public.orders_order_number_seq',
     );
@@ -229,11 +246,29 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
     await client.end();
   });
 
-  it('starts from an empty application schema', () => {
-    // Migration history (exactly 2 approved migrations, checksums) is verified by the read-only migrator-side
+  it('starts from a valid baseline: every application table exists and is readable (existing rows allowed)', () => {
+    // Migration history (approved migrations, checksums) is verified by the read-only migrator-side
     // suite test/db/migration-history.db-spec.ts — the runtime role must not be able to read it (Gate D).
+    // That a FRESH schema is empty is verified on the disposable database by `npm run test:db:schema-check`.
     expect(Object.keys(baseline).sort()).toEqual([...APP_TABLES].sort());
-    for (const table of APP_TABLES) expect(baseline[table], table).toBe(0);
+    for (const table of APP_TABLES) expect(Number.isInteger(baseline[table]) && (baseline[table] ?? -1) >= 0, table).toBe(true);
+    // Catalog-derived: exactly the reviewed application tables (no missing, no unexpected).
+    expect([...fingerprintBefore.keys()].sort()).toEqual([...APPLICATION_TABLES].sort());
+    expect(APP_TABLES.filter((table) => !(APPLICATION_TABLES as readonly string[]).includes(table))).toEqual([]);
+    console.log(`[gate-c] baseline row counts (all tables): ${JSON.stringify(rowCounts(fingerprintBefore))}`);
+  });
+
+  it('CHECK constraints equal the reviewed contract exactly (names, tables, definitions, validated; catalog)', async () => {
+    const result = await client.query<{ table: string; name: string; def: string; validated: boolean }>(
+      `SELECT cl.relname::text AS "table", co.conname::text AS name, pg_get_constraintdef(co.oid) AS def,
+              co.convalidated AS validated
+         FROM pg_constraint co JOIN pg_class cl ON cl.oid = co.conrelid JOIN pg_namespace n ON n.oid = cl.relnamespace
+        WHERE n.nspname = 'public' AND co.contype = 'c' ORDER BY co.conname COLLATE "C"`,
+    );
+    const contract = [...CHECK_CONSTRAINTS]
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .map((c) => ({ table: c.table, name: c.name, def: c.canonical, validated: true }));
+    expect(result.rows).toEqual(contract);
   });
 
   describe('privilege matrix (catalog)', () => {
@@ -774,6 +809,9 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
     it('leaves application data unchanged (nothing committed)', async () => {
       const after = await tableCounts(client);
       expect(after).toEqual(baseline);
+      // Content, not only counts: every readable table is byte-for-byte unchanged (only table names are reported).
+      const fingerprintAfter = await fingerprintDatabase(client, ['_prisma_migrations']);
+      expect(changedTables(fingerprintBefore, fingerprintAfter), 'tables whose content changed').toEqual([]);
       const seq = await client.query<{ v: string }>(
         'SELECT last_value::text || CASE WHEN is_called THEN \'(called)\' ELSE \'(not called)\' END AS v FROM public.orders_order_number_seq',
       );

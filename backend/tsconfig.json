@@ -35,10 +35,12 @@
     "scripts",
     "prisma.config.ts",
     "prisma.shadow-check.config.ts",
+    "prisma.schema-check.config.ts",
     "vitest.config.ts",
     "vitest.config.e2e.ts",
     "vitest.config.db.ts",
-    "vitest.config.db-isolated.ts"
+    "vitest.config.db-isolated.ts",
+    "vitest.config.db-schema-check.ts"
   ],
   "exclude": ["node_modules", "dist", "coverage"]
 }

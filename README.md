@@ -64,6 +64,7 @@ Set passwords with SQL Shell's `\password <role>` so they never appear in query 
 | ---------------------- | ----------------------------------------------- | ------- |
 | `backend/.env`         | `DATABASE_URL` (restaurant_app), `PORT`, `HOST`, `CORS_ORIGIN`, `NODE_ENV`, throttling | NestJS runtime only |
 | `backend/.env.migrate` | `MIGRATION_DATABASE_URL`, `SHADOW_DATABASE_URL` (restaurant_migrator) | `prisma.config.ts` and `scripts/db/*` only |
+| `backend/.env.schema-check` (optional) | `SCHEMA_CHECK_DATABASE_URL` (restaurant_schema_checker, disposable DB) | `prisma.schema-check.config.ts` and `npm run test:db:schema-check` only (section 6.7.2) |
 | `frontend/.env` (optional) | `VITE_API_BASE_URL` (public, never secrets) | Vite |
 
 ```powershell
@@ -124,6 +125,7 @@ npm run dev            # http://localhost:5173
 | `npm run db:migrate:deploy`   | Isolation preflight, then `prisma migrate deploy` | **Yes — only with explicit approval** |
 | `npm run test:db`             | Real-database suites: rollback-only runtime tests + read-only migrator checks (section 6.5) | No persistent data (sequence values advance) |
 | `npm run test:db:isolated`    | F05 concurrency suite on the isolated `restaurant_test` database only (section 6.7.1); refuses any other database | **Yes — throw-away rows in `restaurant_test` only** |
+| `npm run test:db:schema-check` | Fresh-schema verification on the disposable `restaurant_schema_check` database only (section 6.7.2): guarded reset, real `prisma migrate deploy`, schema/CHECK/emptiness checks | **Yes — drops and rebuilds schema `public` of `restaurant_schema_check` only** |
 | `npm run unicode:generate`    | Regenerates the PostgreSQL 17 case table used for name keys (section 6.6); offline | No |
 | `npm run auth:bootstrap-owner` | Interactive: creates the first Owner account (section 7.1); refuses if one exists | **Yes — one `users` row** |
 
@@ -181,7 +183,7 @@ The API refuses to start if migration credentials are present in its environment
 
 `npm run test:db` (requires `backend/.env` and `backend/.env.migrate`):
 
-- `test/db/gate-c.db-spec.ts` — runs only as `restaurant_app` on `restaurant_dev` (refuses otherwise); every write inside `BEGIN … ROLLBACK`, expected failures inside `SAVEPOINT`s, no `COMMIT`. Covers the privilege matrix, DDL rejection (42501), all CHECK/UNIQUE/FK/NOT NULL constraints, UUID v7 via Prisma, the order lifecycle, audit-table restrictions and full-range Unicode compatibility.
+- `test/db/gate-c.db-spec.ts` — runs only as `restaurant_app` on `restaurant_dev` (refuses otherwise); every write inside `BEGIN … ROLLBACK`, expected failures inside `SAVEPOINT`s, no `COMMIT`. Covers the privilege matrix, DDL rejection (42501), all CHECK/UNIQUE/FK/NOT NULL constraints, UUID v7 via Prisma, the order lifecycle, audit-table restrictions and full-range Unicode compatibility. `restaurant_dev` may contain legitimate data (bootstrapped Owner, staff, tokens, sessions): the suite records a baseline, checks every CHECK constraint against the reviewed contract (`test/contracts/check-constraints.ts`) and proves with a SHA-256 content fingerprint of every readable table that nothing was committed (only table names are reported, never digests or rows). **Stop the backend while it runs** (a running server may update `staff_sessions.last_seen_at`). Fresh-schema emptiness is verified separately by `npm run test:db:schema-check` (6.7.2).
 - `test/db/migration-history.db-spec.ts` — forced read-only `restaurant_migrator` session: migration history and checksums, exact hardened ACLs.
 - Sequence values (e.g. `orders_order_number_seq`) advance during tests; this is expected because sequences are non-transactional. No rows persist.
 
@@ -250,6 +252,14 @@ GRANT CONNECT ON DATABASE restaurant_test TO restaurant_app;
 ```
 
 The copy carries the schema, migration history, table ACLs and default privileges (and existing dev rows). After every new migration, refresh it: `DROP DATABASE restaurant_test;` and create it again. Each developer creates their own copy locally.
+
+### 6.7.2 Disposable schema-check database `restaurant_schema_check` (F02 Gate C maintenance)
+
+`npm run test:db:schema-check` proves that the approved migrations build the expected schema **from empty**, without touching `restaurant_dev`, `restaurant-dev-shadow` or `restaurant_test`. It uses its own least-privilege role `restaurant_schema_checker` (owner of this one database only; no SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS/INHERIT, no role memberships, no CONNECT on any project database) and its own credentials file `backend/.env.schema-check` (Git-ignored; template `backend/.env.schema-check.example`).
+
+The role and database are created **by the human only** (exact SQL in `docs/implementation-plan.txt`, F02 maintenance record). The suite fails closed unless the live guard (`scripts/db/schema-check-guard.ts`) confirms database, owner, marker comment `rmp:disposable-schema-check`, `current_user = session_user`, role attributes, no memberships, effective CONNECT, no extra schemas and the same cluster as `restaurant_dev`. It then holds a session-level advisory lock for the whole run, resets schema `public` in one guarded transaction, runs the local Prisma CLI without a shell and with an allowlisted environment (`--config prisma.schema-check.config.ts`), and verifies: migration history created during this run with checksums equal to the files, exactly the expected tables and enums (derived offline from `schema.prisma`), `prisma migrate diff --exit-code` = 0, CHECK constraints equal to the reviewed contract (and PostgreSQL re-deparses each reviewed migration source to the same definition), and zero rows. Unset all `PG*` environment variables before running it.
+
+Known limitations: `postgres`/`template0`/`template1` stay connectable through PostgreSQL's default PUBLIC grant (no app data; changing that needs separate approval). If the test process itself is killed, the advisory lock is released by PostgreSQL when the session ends; a Prisma child already running may finish its own transaction-wrapped migration first, and the next run resets the database again.
 
 ### 6.8 Default privileges risk and pending guard
 

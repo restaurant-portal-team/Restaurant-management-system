@@ -92,6 +92,91 @@ KNOWN LIMITATIONS / BLOCKERS: Approved deviation - shadow dry run via `prisma mi
   PostgreSQL upgrade procedure. Detailed original gate logs NOT recoverable.
 HUMAN APPROVAL: Granted 2026-11-16 after closure review (historical record). History reconciled with human approval 2026-11-18.
 COMMIT RECOMMENDATION: Committed as 6857d00, 5328fdc, 22d9135.
+MAINTENANCE RECORD 2026-12-01 - Gate C fix (dev DB legitimately contains data)
+  STATUS: COMPLETED 2026-12-01 (Stages A, B and C verified). F02 itself
+    stays COMPLETED; this is a test-infrastructure fix for completed F02 code, approved by the human.
+  APPROVAL: Investigation approved 2026-12-01; Approach B (dedicated disposable database) approved with refinements
+    R1-R5 and implementation safeguards 1-10; staged: A (code, offline checks) -> B (human creates role/database/env
+    file) -> C (live tests only after human approval).
+  ROOT CAUSE: Gate C "starts from an empty application schema" mixed two ideas: fresh-schema verification and the
+    restaurant_dev data baseline. restaurant_dev now legitimately holds the bootstrapped Owner, staff, setup tokens
+    and sessions, so the test failed; the post-condition compared row counts only (blind to content changes).
+  DESIGN:
+    - Fresh schema is verified on a dedicated disposable database restaurant_schema_check owned by a dedicated
+      least-privilege role restaurant_schema_checker (human-created; credentials in Git-ignored
+      backend/.env.schema-check, template backend/.env.schema-check.example).
+    - Live fail-closed guard before any DDL, again inside the reset transaction and after Prisma: database, owner,
+      marker comment, current_user = session_user, no role attributes/memberships, effective CONNECT only to its own
+      database and postgres/template0/template1, no extra schemas, same cluster as restaurant_dev, OID differs.
+    - Strict URL validation (user, database, only ?schema=public; host/port/user/dbname/options/sslmode rejected);
+      pg gets explicit fields; PG* environment variables refused; static check against project URLs.
+    - Session advisory lock (key 20261201,7) held through reset, deploy, diff and all assertions; lock connection
+      loss aborts the run and kills the Prisma child. Reset = BEGIN; guard; DROP SCHEMA public CASCADE;
+      CREATE SCHEMA public; COMMIT.
+    - Prisma: local CLI (node + node_modules/prisma/build/index.js, pinned 7.10.1) via execFile without a shell,
+      allowlisted environment (no *DATABASE_URL, no PG*), --config prisma.schema-check.config.ts; output never
+      printed (only P#### codes). Same-target proof: _prisma_migrations rows created during the run, checksums ==
+      files, read through the guarded connection.
+    - Expected tables/enums derived offline from schema.prisma (prisma migrate diff --from-empty --script);
+      missing and unexpected must both be empty; migrate diff --from-config-datasource --exit-code must be 0.
+    - CHECK contract test/contracts/check-constraints.ts: 45 constraints, `source` copied verbatim from the LAST
+      migration adding each (offline spec proves it, incl. no later DROP/RENAME and full coverage); `canonical` =
+      PostgreSQL deparse, captured read-only from the restaurant_dev catalog on 2026-12-01 and re-verified in the
+      disposable DB by deparsing each `source` in a rolled-back transaction. Fresh DB and restaurant_dev must both
+      equal the contract exactly (names, tables, definitions, convalidated).
+    - Gate C: baseline test (all tables present/readable, rows allowed) replaces the empty-schema test; new CHECK
+      contract test; post-condition adds a SHA-256 content fingerprint (per-row sha256(row_to_json) in one
+      REPEATABLE READ READ ONLY snapshot, TimeZone UTC, ordered by bytea digest, streamed with DECLARE/FETCH,
+      only changed table names reported). No existing assertion removed; ALL_CHECKS/41 behavioural test kept.
+  MANUAL SETUP (human, as postgres; pgAdmin Query Tool connected to database postgres; NOT executed by Claude):
+      CREATE ROLE restaurant_schema_checker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+        NOINHERIT CONNECTION LIMIT 3;
+      -- password: pgAdmin Login/Group Roles > restaurant_schema_checker > Properties > Definition, or psql \password
+      CREATE DATABASE restaurant_schema_check OWNER restaurant_schema_checker TEMPLATE template0 ENCODING 'UTF8'
+        LOCALE_PROVIDER libc LC_COLLATE 'English_United States.1252' LC_CTYPE 'English_United States.1252';
+      REVOKE ALL ON DATABASE restaurant_schema_check FROM PUBLIC;
+      COMMENT ON DATABASE restaurant_schema_check IS 'rmp:disposable-schema-check';
+    Rollback: DROP DATABASE restaurant_schema_check; DROP ROLE restaurant_schema_checker;
+  FILES (Stage A): NEW backend/scripts/db/{schema-check-env,schema-check-guard,schema-check-prisma,db-fingerprint}.ts
+    (+ .spec.ts each), backend/scripts/db/check-contract.spec.ts, backend/test/contracts/check-constraints.ts,
+    backend/test/db-schema-check/fresh-schema.db-spec.ts, backend/prisma.schema-check.config.ts,
+    backend/vitest.config.db-schema-check.ts, backend/.env.schema-check.example. MODIFIED
+    backend/test/db/gate-c.db-spec.ts, backend/package.json (script test:db:schema-check), backend/tsconfig.json,
+    README.md (sections 2, 5, 6.5, new 6.7.2), this file, docs/progress-tracker.txt. No migration, application
+    code, role, permission, .gitignore or dependency change.
+  TESTS (Stage A, 2026-12-01, offline): backend lint PASS; typecheck PASS; build PASS; prisma validate PASS;
+    unit 243/243 PASS (20 files; 120 tests in the 5 new spec files, incl. an offline Prisma diff); prettier check of
+    new files PASS; e2e 48/48 PASS (regression). Read-only: dev CHECK catalog query (45 constraints, all validated).
+  STAGE C (2026-12-01, human-approved "Password added, run C"; backend stopped, no PG* variables set):
+    - npm run test:db:schema-check: 10/10 PASS on three consecutive runs (two approved runs + one re-run after the
+      fix below). Covers: migrations applied by Prisma during the run with checksums == files; tables missing/
+      unexpected both empty (13 + _prisma_migrations); enums == schema.prisma; migrate diff --exit-code 0; all
+      tables empty; 45 CHECKs == contract (validated); every reviewed source re-deparses to its canonical form;
+      second advisory-lock attempt refused; guard refuses the postgres maintenance DB; guard passes after Prisma.
+    - Live negative (read-only probe): restaurant_schema_checker connecting to restaurant_dev,
+      restaurant-dev-shadow and restaurant_test refused with 42501 each.
+    - npm run test:db: 52/52 PASS (was 50/51 with the empty-schema failure; +1 CHECK-contract test); content
+      fingerprint unchanged after the suite, so no dev data changed.
+    - npm run test:db:isolated 6/6 PASS; npm run db:verify-roles 24/24 PASS.
+    - Fix found during Stage C: SchemaCheckGuardError used a TypeScript parameter property, which plain Node
+      (strip-only type stripping, used for scripts/db) rejects; replaced by an explicit field. All four new
+      scripts/db modules now load under plain Node. Re-verified: unit 243/243, lint, typecheck PASS.
+    - Connection limit 3 was sufficient (no 53300 error in any run).
+  DATABASE CHANGES: restaurant_schema_check only (schema public rebuilt each run). No change to restaurant_dev data,
+    shadow, restaurant_test schema, roles or permissions apart from the human-run Stage B setup.
+  COMMIT RECOMMENDATION: test(db): separate fresh-schema checks from dev data baseline
+  STAGE B (2026-12-01): setup script run in the session terminal as postgres; the human typed the postgres password
+    and the new role password (psql \password, never in SQL text). Verified: role attributes all false, NOINHERIT,
+    CONNECTION LIMIT 3, password set, 0 memberships; database owner restaurant_schema_checker, ACL
+    {restaurant_schema_checker=CTc/restaurant_schema_checker}, marker rmp:disposable-schema-check, UTF8, libc
+    English_United States.1252. CONNECT matrix: schema_checker t only on restaurant_schema_check (f on dev, shadow,
+    test); restaurant_app and restaurant_migrator f on restaurant_schema_check; other rows unchanged (app: dev t,
+    test t, shadow f; migrator: dev t, test t, shadow t). Also connectable via PUBLIC: postgres, template0, template1.
+    backend/.env.schema-check created from the example (Git-ignored); password entered by the human.
+  LIMITATIONS: postgres/template0/template1 remain connectable via PUBLIC (PostgreSQL default; changing needs
+    separate approval). Sequence orders_order_number_seq advances (non-transactional; logged only). The backend
+    must be stopped during test:db. If the test process is killed, PostgreSQL releases the advisory lock; an
+    already-running Prisma child may finish its own transaction-wrapped migration, and the next run resets again.
 
 PHASE 03 | FEATURE F03: Authentication and role-based access
 STATUS: COMPLETED
@@ -325,6 +410,7 @@ KNOWN LIMITATIONS / BLOCKERS:
     rules); the email stays reserved. Restoring them to pending would need a human decision.
   - Logout of a deactivated user happens on their next request (no real-time push, as approved).
   - Gate C empty-schema test needs a human decision (allow bootstrapped owner rows) - completed F02 code.
+    Update 2026-12-01: RESOLVED - fix approved, implemented and verified (F02 MAINTENANCE RECORD; test:db 52/52).
 HUMAN APPROVAL: Proposal approved 2026-11-26 (S1-S6 with modifications); completion approved 2026-11-26 after the
   human browser test.
 COMMIT RECOMMENDATION: feat(staff): add owner staff management and one-time account setup
