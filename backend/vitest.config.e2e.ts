@@ -12,6 +12,7 @@ export default defineConfig({
       NODE_ENV: 'test',
       DATABASE_URL: 'postgresql://e2e_user:e2e_dummy@127.0.0.1:5432/e2e_dummy_db',
       CORS_ORIGIN: 'http://localhost:5173',
+      PUBLIC_WEB_ORIGIN: 'http://localhost:5173',
       THROTTLE_LIMIT: '5',
       THROTTLE_TTL_MS: '60000',
     },

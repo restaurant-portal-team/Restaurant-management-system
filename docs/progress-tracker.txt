@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-01
-Current Phase: F06 - Restaurant tables management (PENDING; proposal and approval required)
+Last Updated: 2026-12-03
+Current Phase: F07 - Ingredient inventory catalog (PENDING; proposal and approval required)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,13 +14,15 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 5 / 21 (F01, F02, F03, F04, F05)
+- Completed Phases: 6 / 21 (F01, F02, F03, F04, F05, F06)
 - In Progress: 0
-- Pending Phases: 16 (F06-F21)
-- Verified Tasks: 107 / 322 (F01-F05 106, F11 1 decision item)
-- Current Blockers: none for F02 (Gate C fix completed 2026-12-01; test:db 52/52). The second developer must run db:migrate:deploy and D5 after
+- Pending Phases: 15 (F07-F21)
+- Verified Tasks: 121 / 322 (F01-F06 120, F11 1 decision item)
+- Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
+  PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
+  S-DEP-1/S-DEP-2 (pre-existing dependency findings). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
-  F11 is blocked until the customer ordering mode decision is approved.
+  F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
 
 ===================================================================================================
 
@@ -245,35 +247,40 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F06 - Restaurant tables management
-Status: PENDING
+Status: COMPLETED (2026-12-03)
 Dependencies: Prior approved foundation and relevant completed modules (F03)
-Progress: 0 / 14
+Progress: 14 / 14
 
 Backend:
-[ ] GET, POST and PATCH /api/v1/tables
-[ ] Unique table numbers enforced
-[ ] Table activation/deactivation
-[ ] Occupancy derived from active orders where feasible
+[x] GET, POST and PATCH /api/v1/tables (+ POST :id/ordering-link) (e2e 2026-12-02; live isolated 2026-12-03)
+[x] Unique table numbers enforced (live: 6 concurrent creates -> 1 success, 5 x 409; 2026-12-03)
+[x] Table activation/deactivation (unit/e2e; live with resolver 2026-12-03)
+[x] Occupancy derived from active orders (unit all combos; live 2026-12-03)
 
 Frontend:
-[ ] Owner tables management page
-[ ] Availability and occupancy display
+[x] Owner tables management page (tests 12/12; human browser test PASS 2026-12-03)
+[x] Availability and occupancy display (tests; human browser test PASS 2026-12-03)
 
 Security:
-[ ] Owner-only write access
+[x] Owner-only write access (e2e 2026-12-02: 401/403 matrix, WAITER read-only, CSRF Origin)
 
 Testing / Verification:
-[ ] Duplicate table numbers rejected
-[ ] Inactive tables cannot accept new dine-in orders
-[ ] Occupancy accuracy tests
+[x] Duplicate table numbers rejected (e2e 409; live concurrent 2026-12-03)
+[x] Inactive tables cannot accept new dine-in orders (resolver null + FOR SHARE blocks deactivation; live 2026-12-03)
+[x] Occupancy accuracy tests (unit; live incl. multiple orders and inactive tables 2026-12-03)
 
 Documentation:
-[ ] Table endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
-[ ] Plan closeout with OWASP review and test results
+[x] Table endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-02)
+[x] Plan closeout with OWASP review and test results (2026-12-03)
+
+F06 extra checks (not counted):
+[x] QR PNG decoded by an independent decoder (3 URLs, RS verified) 2026-12-02
+[x] Dependency audit before/after qrcode-generator: no new findings 2026-12-02
+[x] Gate 3 isolated concurrency suite 8/8 (twice) + test:db 52/52 + schema-check 10/10 + verify-roles 24/24 (2026-12-03)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-02, final revised proposal with safeguards 1-6)
+[x] Completion approved after verification (2026-12-03)
 
 ---------------------------------------------------------------------------------------------------
 

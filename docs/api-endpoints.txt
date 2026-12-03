@@ -224,6 +224,94 @@ TEST EVIDENCE: backend unit (staff.service.spec.ts); backend e2e (staff.e2e-spec
         test/db-isolated/f05-staff-concurrency.db-spec.ts - PASS 2026-11-26 (after S6).
 NOTES / CHANGE HISTORY: 2026-11-26 created in F05 (decisions S1-S6).
 
+FEATURE ID: F06
+METHOD + PATH: GET /api/v1/tables
+STATUS: IMPLEMENTED (code + backend unit/e2e + frontend tests 2026-12-02; real PostgreSQL test:db +
+        test:db:isolated 2026-12-03; human browser verification 2026-12-03)
+AUTH / ROLES: OWNER and WAITER (@Roles('OWNER','WAITER'), server-side RolesGuard; session cookie). KITCHEN_STAFF -> 403,
+        no session -> 401.
+REQUEST DTO / VALIDATION: No query parameters (any parameter -> 400).
+SUCCESS RESPONSE: 200 {"tables":[...]} ordered by number. OWNER items: id, number, label, isActive, occupancy
+        (AVAILABLE|OCCUPIED), openOrderCount, orderingLinkIssuedAt, createdAt, updatedAt. WAITER items: id, number, label,
+        isActive, occupancy, openOrderCount. Never the ordering token or its hash. Cache-Control: no-store.
+        Occupancy derived on read (no column): blocking order = PENDING/PREPARING/READY or SERVED+UNPAID; read in one
+        RepeatableRead batch transaction (findMany + groupBy, no N+1).
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/tables/ (TablesController.list -> TablesService.list)
+FRONTEND CONSUMER: frontend/src/features/tables/use-tables.ts useTablesList -> routes/tables-page.tsx (Owner).
+        Waiter UI deferred to F20 (API access already allowed).
+TEST EVIDENCE: backend unit (tables.service.spec.ts, ordering-token.spec.ts); backend e2e (tables.e2e-spec.ts: 401/403
+        matrix, WAITER read-only, CSRF Origin, mass assignment, validation, no-store, no hashes/tokens in bodies or
+        logs, throttling); frontend (tables-page.test.tsx, qr-image.test.ts with an independent QR decoder).
+        Live: test/db-isolated/f06-tables-concurrency.db-spec.ts - PASS 2026-12-03 (restaurant_test).
+NOTES / CHANGE HISTORY: 2026-12-02 created in F06 (final approved proposal).
+
+FEATURE ID: F06
+METHOD + PATH: POST /api/v1/tables
+STATUS: IMPLEMENTED (code + backend unit/e2e + frontend tests 2026-12-02; real PostgreSQL test:db +
+        test:db:isolated 2026-12-03; human browser verification 2026-12-03)
+AUTH / ROLES: OWNER only. KITCHEN_STAFF/WAITER -> 403, no session -> 401. Origin required (CSRF guard).
+REQUEST DTO / VALIDATION: CreateTableDto {number: integer 1-9999 (no string coercion); label?: string|null, normalised
+        server-side (trim, collapse spaces, no control characters, 1-60 chars)}. Unknown fields (isActive, id,
+        orderingTokenHash, occupancy, ...) -> 400.
+SUCCESS RESPONSE: 201 {"table":{...OWNER view},"orderingLink":{"url":"<PUBLIC_WEB_ORIGIN>/menu#table=<43-char token>",
+        "issuedAt"}}. The raw link is returned ONLY here and by rotation; only SHA-256(token) is stored.
+        Cache-Control: no-store.
+        Limit: 200 tables including inactive ones (APPLICATION-level invariant: READ COMMITTED interactive transaction,
+        SET LOCAL lock_timeout 3s, pg_advisory_xact_lock(20261202, 6), count, insert; not a database constraint).
+ERROR RESPONSES: 400; 401; 403; 409 "A table with this number already exists."; 409 table limit reached;
+        503 busy (lock/transaction timeout, deadlock). A token-hash collision is retried once in a fresh transaction.
+BACKEND CONTROLLER / SERVICE: backend/src/tables/ (TablesController.create -> TablesService.create)
+FRONTEND CONSUMER: features/tables/tables-api.ts createTable via useOneTimeLinkRequest (outside TanStack caches)
+        -> routes/tables-page.tsx (Add table) -> features/tables/ordering-link-dialog.tsx (one-time link + QR).
+TEST EVIDENCE: backend unit (tables.service.spec.ts, ordering-token.spec.ts); backend e2e (tables.e2e-spec.ts: 401/403
+        matrix, WAITER read-only, CSRF Origin, mass assignment, validation, no-store, no hashes/tokens in bodies or
+        logs, throttling); frontend (tables-page.test.tsx, qr-image.test.ts with an independent QR decoder).
+        Live: test/db-isolated/f06-tables-concurrency.db-spec.ts - PASS 2026-12-03 (restaurant_test).
+NOTES / CHANGE HISTORY: 2026-12-02 created in F06 (final approved proposal).
+
+FEATURE ID: F06
+METHOD + PATH: PATCH /api/v1/tables/:id
+STATUS: IMPLEMENTED (code + backend unit/e2e + frontend tests 2026-12-02; real PostgreSQL test:db +
+        test:db:isolated 2026-12-03; human browser verification 2026-12-03)
+AUTH / ROLES: OWNER only. Origin required.
+REQUEST DTO / VALIDATION: :id UUID (400 otherwise). UpdateTableDto {number?: integer 1-9999; label?: string|null
+        (null clears); isActive?: boolean}; explicit null for number/isActive -> 400; at least one field (400);
+        unknown fields -> 400. Deactivation is allowed while occupied: existing orders continue; new orders blocked
+        (enforced by the internal resolver used by F11).
+SUCCESS RESPONSE: 200 {"table":{...OWNER view}}. Never returns an ordering link. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Table not found."; 409 duplicate number; 503 busy.
+BACKEND CONTROLLER / SERVICE: backend/src/tables/ (TablesController.update -> TablesService.update)
+FRONTEND CONSUMER: use-tables.ts useUpdateTable -> tables-page.tsx (Edit, Deactivate, Reactivate)
+TEST EVIDENCE: backend unit (tables.service.spec.ts, ordering-token.spec.ts); backend e2e (tables.e2e-spec.ts: 401/403
+        matrix, WAITER read-only, CSRF Origin, mass assignment, validation, no-store, no hashes/tokens in bodies or
+        logs, throttling); frontend (tables-page.test.tsx, qr-image.test.ts with an independent QR decoder).
+        Live: test/db-isolated/f06-tables-concurrency.db-spec.ts - PASS 2026-12-03 (restaurant_test).
+NOTES / CHANGE HISTORY: 2026-12-02 created in F06 (final approved proposal).
+
+FEATURE ID: F06
+METHOD + PATH: POST /api/v1/tables/:id/ordering-link
+STATUS: IMPLEMENTED (code + backend unit/e2e + frontend tests 2026-12-02; real PostgreSQL test:db +
+        test:db:isolated 2026-12-03; human browser verification 2026-12-03)
+AUTH / ROLES: OWNER only. Origin required. Stricter rate limit: 10 requests/min per client (429).
+REQUEST DTO / VALIDATION: :id UUID. RotateOrderingLinkDto {expectedIssuedAt: ISO 8601 string | null (required)} = the
+        orderingLinkIssuedAt the Owner last saw.
+SUCCESS RESPONSE: 200 {"table","orderingLink":{"url","issuedAt"}} (new one-time link; the previous token stops resolving in
+        the same commit). Interactive transaction: SELECT ... FOR UPDATE, compare expectedIssuedAt (ms), new issuedAt =
+        max(now, previous + 1 ms), UPDATE guarded by the previously observed hash. Link returned only after commit.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404; 409 "The ordering link was changed by another request. ..." (stale, replayed or
+        concurrent rotation; the loser never receives a link); 429; 503 busy.
+BACKEND CONTROLLER / SERVICE: backend/src/tables/ (TablesController.rotate -> TablesService.rotateOrderingLink)
+FRONTEND CONSUMER: tables-api.ts rotateOrderingLink via useOneTimeLinkRequest -> tables-page.tsx (New link, with a
+        confirmation that printed QR codes stop working) -> ordering-link-dialog.tsx.
+TEST EVIDENCE: backend unit (tables.service.spec.ts, ordering-token.spec.ts); backend e2e (tables.e2e-spec.ts: 401/403
+        matrix, WAITER read-only, CSRF Origin, mass assignment, validation, no-store, no hashes/tokens in bodies or
+        logs, throttling); frontend (tables-page.test.tsx, qr-image.test.ts with an independent QR decoder).
+        Live: test/db-isolated/f06-tables-concurrency.db-spec.ts - PASS 2026-12-03 (restaurant_test).
+NOTES / CHANGE HISTORY: 2026-12-02 created in F06 (new endpoint approved in the final F06 proposal).
+        Internal (no endpoint): resolveOrderableTable(tx, token) in backend/src/tables/orderable-table.ts for F11.
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -247,9 +335,10 @@ F05  POST   /api/v1/staff/:id/deactivate        IMPLEMENTED (see above)
 F05  POST   /api/v1/staff/:id/activate          IMPLEMENTED (see above)
 F05  POST   /api/v1/staff/:id/setup-link        IMPLEMENTED (new in F05; see above)
 F05  POST   /api/v1/staff/setup-password        IMPLEMENTED (requirements section 13 path; see above)
-F06  GET    /api/v1/tables                      PLANNED
-F06  POST   /api/v1/tables                      PLANNED
-F06  PATCH  /api/v1/tables/:id                  PLANNED
+F06  GET    /api/v1/tables                      IMPLEMENTED (see above)
+F06  POST   /api/v1/tables                      IMPLEMENTED (see above)
+F06  PATCH  /api/v1/tables/:id                  IMPLEMENTED (see above)
+F06  POST   /api/v1/tables/:id/ordering-link    IMPLEMENTED (new in F06; see above)
 F07  GET    /api/v1/ingredients                 PLANNED
 F07  POST   /api/v1/ingredients                 PLANNED
 F07  PATCH  /api/v1/ingredients/:id             PLANNED
@@ -282,7 +371,8 @@ OPEN CONTRACT DECISIONS
 - Requirements doc (section 13) proposes some paths/methods that differ from this inventory (e.g. PATCH vs POST for
   order transitions, /customer/orders, /staff/setup-password, /orders/:id/pay). Resolve per feature before coding.
 - [RESOLVED A2] Customers order as unauthenticated guests (no customer accounts, login or CUSTOMER role).
-  Still open: safe table verification (QR/table token vs verified table) and guest permissions.
+  [RESOLVED F06 2026-12-02] Table verification: per-table opaque ordering token in /menu#table=<token> (QR), hash-only
+  storage, validated server-side by resolveOrderableTable inside the F11 order transaction. Guest permissions: F11.
 - Decide order cancellation and refund policies before adding endpoints.
 - [RESOLVED F05 S1/S2] Staff setup invitation: one-time link shown to the Owner, shared manually; 24 h, single-use.
 - Determine how kitchen orders are filtered by status and how paginated lists work.

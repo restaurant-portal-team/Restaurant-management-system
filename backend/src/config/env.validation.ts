@@ -15,6 +15,11 @@ export interface AppConfig {
   PORT: number;
   DATABASE_URL: string;
   CORS_ORIGINS: string[];
+  /**
+   * F06: trusted public origin of the customer-facing web app, used ONLY to build table ordering links
+   * (never derived from Host / X-Forwarded-* headers). https in production; http only for loopback hosts otherwise.
+   */
+  PUBLIC_WEB_ORIGIN: string;
   THROTTLE_TTL_MS: number;
   THROTTLE_LIMIT: number;
   /** F03 decision D2: absolute session lifetime (default 12 h). */
@@ -111,6 +116,37 @@ function validateOrigins(value: string | undefined, nodeEnv: NodeEnv, problems: 
   return origins;
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** F06: exact origin (scheme://host[:port]) with no path, query, fragment or credentials. */
+function validatePublicWebOrigin(value: string | undefined, nodeEnv: NodeEnv, problems: string[]): string {
+  const name = 'PUBLIC_WEB_ORIGIN';
+  if (value === undefined) {
+    problems.push(`${name} is required (the public web origin used for table ordering links).`);
+    return '';
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    problems.push(`${name} is not a valid URL.`);
+    return '';
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    problems.push(`${name} must use https:// (or http:// for localhost outside production).`);
+    return '';
+  }
+  if (url.username !== '' || url.password !== '' || url.origin !== value) {
+    problems.push(`${name} must be a bare origin (scheme://host[:port]) without path, query, fragment or credentials.`);
+    return '';
+  }
+  if (url.protocol === 'http:' && (nodeEnv === 'production' || !LOOPBACK_HOSTS.has(url.hostname))) {
+    problems.push(`${name} must use https:// (http:// is allowed only for localhost outside production).`);
+    return '';
+  }
+  return url.origin;
+}
+
 export function validateEnv(raw: Record<string, unknown>): AppConfig {
   const problems: string[] = [];
 
@@ -136,6 +172,7 @@ export function validateEnv(raw: Record<string, unknown>): AppConfig {
     PORT: integer(raw, 'PORT', 3000, 1, 65535, problems),
     DATABASE_URL: validateDatabaseUrl(text(raw, 'DATABASE_URL'), problems),
     CORS_ORIGINS: validateOrigins(text(raw, 'CORS_ORIGIN'), nodeEnv, problems),
+    PUBLIC_WEB_ORIGIN: validatePublicWebOrigin(text(raw, 'PUBLIC_WEB_ORIGIN'), nodeEnv, problems),
     THROTTLE_TTL_MS: integer(raw, 'THROTTLE_TTL_MS', 60_000, 1_000, 3_600_000, problems),
     THROTTLE_LIMIT: integer(raw, 'THROTTLE_LIMIT', 100, 1, 100_000, problems),
     SESSION_ABSOLUTE_TTL_MINUTES: integer(raw, 'SESSION_ABSOLUTE_TTL_MINUTES', 720, 5, 1_440, problems),

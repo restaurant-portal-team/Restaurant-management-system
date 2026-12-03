@@ -9,6 +9,7 @@ import { LoginPage } from '../routes/login-page';
 import { NotFoundPage } from '../routes/not-found-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
 import { StaffPage } from '../routes/staff-page';
+import { TablesPage } from '../routes/tables-page';
 import { ComingSoonPage, OverviewPage, ProfilePage } from '../routes/workspace-pages';
 import { type NavItem, navItems, type ShellKind } from './navigation';
 
@@ -25,7 +26,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
     case 'profile':
       return <ProfilePage title={item.label} />;
     case 'section':
-      return <StaffPage />;
+      return item.page.id === 'tables' ? <TablesPage /> : <StaffPage />;
   }
 }
 

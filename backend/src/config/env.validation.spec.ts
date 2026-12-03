@@ -6,6 +6,7 @@ const validRaw = {
   PORT: '3000',
   DATABASE_URL: `postgresql://restaurant_app:${SECRET}@127.0.0.1:5432/restaurant_dev?schema=public`,
   CORS_ORIGIN: 'http://localhost:5173',
+  PUBLIC_WEB_ORIGIN: 'http://localhost:5173',
 };
 
 function errorMessage(raw: Record<string, unknown>): string {
@@ -80,6 +81,61 @@ describe('validateEnv', () => {
     expect(validateEnv(validRaw)).toMatchObject({
       SESSION_ABSOLUTE_TTL_MINUTES: 720,
       SESSION_IDLE_TIMEOUT_MINUTES: 120,
+    });
+  });
+
+  describe('PUBLIC_WEB_ORIGIN (F06)', () => {
+    it('is required and returned as a bare origin', () => {
+      expect(validateEnv(validRaw).PUBLIC_WEB_ORIGIN).toBe('http://localhost:5173');
+      expect(errorMessage({ ...validRaw, PUBLIC_WEB_ORIGIN: undefined })).toContain('PUBLIC_WEB_ORIGIN is required');
+      expect(errorMessage({ ...validRaw, PUBLIC_WEB_ORIGIN: '   ' })).toContain('PUBLIC_WEB_ORIGIN is required');
+    });
+
+    it('accepts https anywhere and http only for loopback hosts outside production', () => {
+      expect(validateEnv({ ...validRaw, PUBLIC_WEB_ORIGIN: 'https://restonex.example.com' }).PUBLIC_WEB_ORIGIN).toBe(
+        'https://restonex.example.com',
+      );
+      expect(validateEnv({ ...validRaw, PUBLIC_WEB_ORIGIN: 'https://portal.example.com:8443' }).PUBLIC_WEB_ORIGIN).toBe(
+        'https://portal.example.com:8443',
+      );
+      expect(validateEnv({ ...validRaw, PUBLIC_WEB_ORIGIN: 'http://127.0.0.1:5173' }).PUBLIC_WEB_ORIGIN).toBe(
+        'http://127.0.0.1:5173',
+      );
+      expect(errorMessage({ ...validRaw, PUBLIC_WEB_ORIGIN: 'http://192.168.1.20:5173' })).toContain('https://');
+      expect(
+        errorMessage({
+          ...validRaw,
+          NODE_ENV: 'production',
+          CORS_ORIGIN: 'https://a.example',
+          PUBLIC_WEB_ORIGIN: 'http://localhost:5173',
+        }),
+      ).toContain('PUBLIC_WEB_ORIGIN must use https://');
+      expect(
+        validateEnv({
+          ...validRaw,
+          NODE_ENV: 'production',
+          CORS_ORIGIN: 'https://a.example',
+          PUBLIC_WEB_ORIGIN: 'https://a.example',
+        }).PUBLIC_WEB_ORIGIN,
+      ).toBe('https://a.example');
+    });
+
+    it.each([
+      'https://restonex.example.com/',
+      'https://restonex.example.com/menu',
+      'https://restonex.example.com?x=1',
+      'https://restonex.example.com#frag',
+      'https://user:pw@restonex.example.com',
+      'HTTPS://Restonex.Example.com',
+      'ftp://restonex.example.com',
+      'javascript:alert(1)',
+      'not a url',
+    ])('rejects %s', (value) => {
+      expect(errorMessage({ ...validRaw, PUBLIC_WEB_ORIGIN: value })).toContain('PUBLIC_WEB_ORIGIN');
+    });
+
+    it('never echoes the value in errors', () => {
+      expect(errorMessage({ ...validRaw, PUBLIC_WEB_ORIGIN: `https://u:${SECRET}@h.example` })).not.toContain(SECRET);
     });
   });
 

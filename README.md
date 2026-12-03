@@ -64,6 +64,7 @@ Set passwords with SQL Shell's `\password <role>` so they never appear in query 
 | ---------------------- | ----------------------------------------------- | ------- |
 | `backend/.env`         | `DATABASE_URL` (restaurant_app), `PORT`, `HOST`, `CORS_ORIGIN`, `NODE_ENV`, throttling | NestJS runtime only |
 | `backend/.env.migrate` | `MIGRATION_DATABASE_URL`, `SHADOW_DATABASE_URL` (restaurant_migrator) | `prisma.config.ts` and `scripts/db/*` only |
+| `backend/.env` (F06) | `PUBLIC_WEB_ORIGIN` - public web origin for table QR/ordering links (bare origin; https in production; http only for localhost) | NestJS runtime |
 | `backend/.env.schema-check` (optional) | `SCHEMA_CHECK_DATABASE_URL` (restaurant_schema_checker, disposable DB) | `prisma.schema-check.config.ts` and `npm run test:db:schema-check` only (section 6.7.2) |
 | `frontend/.env` (optional) | `VITE_API_BASE_URL` (public, never secrets) | Vite |
 
@@ -292,6 +293,19 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
 - **Setup links (S1/S2):** creating a staff member (or "New setup link") returns `<web origin>/setup-password#token=…` **once** (`Cache-Control: no-store`). The web origin is the first `CORS_ORIGIN` entry (never the request's Host header). The token is 32 random bytes; only its SHA-256 hash is stored. Links work once, expire after 24 hours and die when replaced. The Owner shares the link privately (no email service in the MVP).
 - **Sessions:** deactivation and role changes revoke every session of that account in the same transaction; the frontend sends the user to sign in on their next request (no real-time push).
 - **After pulling F05 on another laptop:** no migration. Run S6 (section 6.7) as `postgres`, create `restaurant_test` (section 6.7.1), then `npm run test:db` and `npm run test:db:isolated`.
+
+### 7.3 Restaurant tables and QR ordering links (F06)
+
+- Owner page `/owner/tables`: add/edit tables (number 1-9999, optional label), deactivate/reactivate, and create a new
+  ordering link. Each link (`<PUBLIC_WEB_ORIGIN>/menu#table=<token>`) and its QR code are shown **once**; the server
+  stores only a SHA-256 hash, so a lost link is replaced with **New link** (previously printed QR codes stop working).
+- QR codes are generated in the browser (`qrcode-generator`, no external service). Download the PNG and print at 100 %.
+- A `localhost` link cannot be opened from a separate phone; printed QR codes need the public HTTPS origin.
+- **Configure `PUBLIC_WEB_ORIGIN`** in `backend/.env` (both developers, before starting the backend after pulling F06):
+  `PUBLIC_WEB_ORIGIN=http://localhost:5173` locally; the public `https://` frontend origin in production. The API refuses
+  to start without it.
+- Live verification: `npm run test:db:isolated` also runs `test/db-isolated/f06-tables-concurrency.db-spec.ts`
+  (restaurant_test only; table numbers 9000-9999; deletes only the rows it created).
 
 ## 8. Git hygiene
 

@@ -416,17 +416,111 @@ HUMAN APPROVAL: Proposal approved 2026-11-26 (S1-S6 with modifications); complet
 COMMIT RECOMMENDATION: feat(staff): add owner staff management and one-time account setup
 
 PHASE 06 | FEATURE F06: Restaurant tables management
-STATUS: PENDING
+STATUS: COMPLETED
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner manages table identifiers and availability; link dine-in orders to valid tables; table state derived from active orders where feasible.
 ACCEPTANCE CRITERIA: Unique table numbers; inactive tables cannot accept new dine-in orders; accurate occupancy.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-12-02, "Final approve F06" with safeguards 1-6):
+  - Tables: number 1-9999 unique, optional normalized label (1-60), create/edit/deactivate/reactivate, NO DELETE
+    endpoint. Limit 200 tables incl. inactive: APPLICATION-level invariant (interactive READ COMMITTED transaction,
+    SET LOCAL lock_timeout 3s, pg_advisory_xact_lock(20261202, 6), count, insert); not a database constraint.
+  - Ordering link /menu#table=<token> from new PUBLIC_WEB_ORIGIN (validated; https in production); 32-byte
+    base64url (43 chars, canonical) token, SHA-256 hex hash only; raw link only in create/rotate responses and the
+    one-time dialog; hash never exposed; no token recovery; Cache-Control no-store.
+  - Rotation: interactive transaction, SELECT ... FOR UPDATE, expectedIssuedAt compare (ms), new issuedAt =
+    max(now, previous + 1 ms), updateMany guarded by previous hash; stale/replay/concurrent -> 409. Token-hash
+    collision (P2002 on restaurant_tables_ordering_token_hash_key) retried once in a FRESH transaction.
+  - Occupancy derived (no column): blocking = PENDING/PREPARING/READY or SERVED+UNPAID; findMany + groupBy in one
+    RepeatableRead batch transaction; activation and occupancy independent.
+  - Internal resolver resolveOrderableTable(tx, token) with FOR SHARE, transaction client only; no public endpoint.
+  - QR generated in the browser with qrcode-generator@2.0.4 (exact, --ignore-scripts); PNG download; create/rotate
+    responses kept out of TanStack caches; late responses discarded; state cleared on close/unmount.
+  - Live DB tests (dev rollback, restaurant_test concurrency) require separate approval. F11 not implemented.
+IMPLEMENTATION SUMMARY (COMPLETED 2026-12-03: Gate 1 offline, live DB gates and human browser test PASS):
+  - Backend module backend/src/tables/: TablesController (GET list OWNER+WAITER with minimal waiter view; POST, PATCH,
+    POST :id/ordering-link OWNER only; no DELETE), TablesService (create with advisory-lock limit, update with audit,
+    CAS rotation, consistent-snapshot occupancy), ordering-token.ts (canonical 43-char base64url, SHA-256 hex),
+    orderable-table.ts (internal resolveOrderableTable(tx, token): transaction client only, FOR SHARE, active only).
+    Prisma 7 detail: interactive-transaction clients keep $transaction but hide $disconnect, so the resolver rejects any
+    client that has $disconnect (the global client).
+  - Config: PUBLIC_WEB_ORIGIN (required; bare origin; https in production; http only for localhost/127.0.0.1/[::1]
+    outside production; never from Host/X-Forwarded-* headers). F05 setup links unchanged (still CORS_ORIGIN[0]).
+  - Frontend: /owner/tables page (cards with independent Active/Inactive and Available/Occupied badges, search, filter
+    counts, add/edit, deactivate/reactivate and rotation confirmations, loading/empty/error states), one-time
+    OrderingLinkDialog (link + QR preview, copy, PNG download, localhost notice), QR generated in the browser with
+    qrcode-generator@2.0.4 (level M, 4-module quiet zone, integer scale, >= 1024 px, white background, caption).
+    Create/rotate run outside TanStack Query (useOneTimeLinkRequest: AbortController + generation guard), so the link
+    never enters the query or mutation cache; late responses after closing are discarded; canvas cleared on close.
+FILES CHANGED:
+  NEW backend: src/tables/{tables.module,tables.controller,tables.service,tables.service.spec,tables.types,
+    ordering-token,ordering-token.spec,orderable-table}.ts, src/tables/dto/tables.dto.ts, test/tables.e2e-spec.ts,
+    test/support/fake-tables-db.ts, test/db-isolated/f06-tables-concurrency.db-spec.ts (NOT RUN).
+  NEW frontend: src/features/tables/{tables-api,use-tables,qr-image,qr-image.test}.ts,
+    src/features/tables/ordering-link-dialog.tsx, src/routes/tables-page.tsx (+ .test.tsx), src/test/qr-decoder.ts.
+  MODIFIED (approved minimal integration): backend/src/app.module.ts (+TablesModule), backend/src/config/
+    env.validation.ts (+PUBLIC_WEB_ORIGIN) and .spec.ts (additions only), backend/.env.example, backend/vitest.config.e2e.ts
+    (dummy PUBLIC_WEB_ORIGIN), frontend/src/app/navigation.ts and router.tsx (Tables section), frontend/src/components/
+    ui/icon.tsx (+download, qr, refresh, search), frontend/package.json + package-lock.json (+qrcode-generator 2.0.4),
+    README.md, docs/api-endpoints.txt, docs/endpoints.txt, this file, docs/progress-tracker.txt.
+  No migration, no database permission change, no Gate C change, no F11 code.
+API ENDPOINTS: GET/POST /api/v1/tables, PATCH /api/v1/tables/:id, POST /api/v1/tables/:id/ordering-link
+  (docs/api-endpoints.txt: IMPLEMENTED, offline verified, live pending).
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-02):
+  - Backend: lint PASS, typecheck PASS, build PASS, prisma validate PASS; unit 318/318 PASS (was 243; +63 tables,
+    +12 PUBLIC_WEB_ORIGIN); e2e 80/80 PASS (was 48; +32 tables e2e). Prettier check of new files PASS.
+  - Frontend: lint PASS, typecheck PASS, build PASS; tests 94/94 PASS (was 75; +12 tables page, +7 QR).
+  - QR readability: generated PNG pixels decoded by an INDEPENDENT test-only decoder (src/test/qr-decoder.ts, ISO/IEC
+    18004: format BCH check, unmasking, zigzag codewords, block de-interleaving, Reed-Solomon syndromes = 0, Byte mode)
+    back to the exact URL for 3 URLs (localhost, https, long host with port); a corrupted image is rejected.
+  - Dependency audit (npm audit, before -> after installing qrcode-generator@2.0.4 --save-exact --ignore-scripts):
+    frontend all 8 (1 critical, 7 moderate) -> 8, same packages, 0 new; frontend --omit=dev 0 -> 0; backend
+    unchanged 12 -> 12 (prod 4 -> 4). Lockfile diff: only qrcode-generator 2.0.4, integrity
+    sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g== (matches registry).
+    Raw JSON evidence kept locally in security-reports/f06-audit/ (Git-ignored).
+  - Gate 1 re-run 2026-12-03 before the live gates: backend lint/typecheck PASS, e2e 80/80, frontend lint/typecheck
+    PASS, tests 94/94. Backend unit: first run 316/318 - the two OFFLINE Prisma CLI diff tests (check-contract.spec.ts
+    and the F02 migration-sql.spec.ts) stalled ~94 s inside `prisma migrate diff` and timed out; re-run alone 79/79
+    PASS and full suite re-run 318/318 PASS (9.5 s). Recorded as an intermittent local slowdown of the Prisma CLI, not
+    a code defect; completed F02 tests were not modified.
+LIVE VERIFICATION (Gates 2/3, human-approved 2026-12-03 "hn karo"; backend stopped; no PG* variables):
+  - npm run test:db (restaurant_dev, rollback-only regression): 52/52 PASS (dev content fingerprint unchanged).
+  - npm run test:db:isolated (restaurant_test): 14/14 PASS, run twice (F05 6 + F06 8): hash-only storage and resolver
+    rules (transaction client only, canonical token, active table); occupancy for all 7 valid status/payment
+    combinations, multiple orders and inactive-but-occupied tables; 6 concurrent creates of one number -> exactly 1
+    success + 5 x 409; advisory-lock contention -> 503 after lock_timeout with no insert; 4 concurrent rotations ->
+    exactly 1 success + 3 x 409, old and losing tokens never resolve, replay -> 409; microsecond-precision timestamp
+    -> ms compare works and issuedAt = previous + 1 ms; FOR SHARE in an order-style transaction blocks deactivation
+    until commit, then the token no longer resolves; 200-table limit (half inactive) under 12 concurrent creates with
+    room for 3 -> exactly 3 created, 9 x 409, total = 200.
+  - Read-only check after the runs: restaurant_test has 0 tables and 0 orders (all test rows removed; no pre-existing
+    record touched).
+  - npm run test:db:schema-check 10/10 PASS; npm run db:verify-roles 24/24 PASS.
+  - Human browser verification 2026-12-03: PASS (reported by the human: "browser test done, sab sahi hai") -
+    tables list/empty state, add table with one-time link + QR preview, copy link, PNG download, QR scanned with a
+    phone (localhost link shown, not openable from the phone as documented), link not shown again after Done,
+    duplicate number error, edit, deactivate/reactivate confirmations, new link with printed-QR warning, search and
+    filters, mobile and dark mode, waiter/kitchen access.
+KNOWN LIMITATIONS / BLOCKERS:
+  - 200-table limit is an APPLICATION-level invariant (no database constraint/trigger).
+  - Raw link/QR cannot be recovered after the one-time dialog closes (hash-only storage); a closed-while-pending create
+    may have committed - the Owner then issues a new link. Clipboard contents and downloaded PNG files remain under the
+    user's control; JavaScript memory erasure is not guaranteed (references are dropped, canvas buffers released).
+  - A localhost QR link cannot be opened from a separate phone (localhost = the phone); origin validation is NOT
+    weakened for mobile testing. Customer ordering (/menu) arrives with F11.
+  - F11 contract: call resolveOrderableTable(tx, token) FIRST inside the order-creation transaction (FOR SHARE), then
+    read menu items, then insert the order - this blocks concurrent deactivation/rotation and keeps lock order fixed.
+  - Waiter Tables page is F20 (API read access already implemented and tested).
+PENDING SECURITY TASKS (separate approval; not part of F06):
+  - S-F06-1: restaurant_app still has DELETE on restaurant_tables (not needed by the runtime; least-privilege gap).
+    The FK RESTRICT from orders does NOT protect tables without orders. Proposed: REVOKE DELETE (dev + test), with
+    Gate C privilege-matrix/FK-test adjustment and the f06 isolated-test cleanup changed accordingly.
+  - S-DEP-1 (pre-existing): frontend dev tooling - cross-spawn 7.0.6 (critical, via eslint), minimatch and
+    typescript-eslint chain (7 moderate). Not shipped to browsers.
+  - S-DEP-2 (pre-existing): backend production chain - prisma CLI 7.10.1, @prisma/config, effect (high) and
+    cross-spawn (critical). Do not modify Prisma or use a custom Prisma fork without separate approval.
+HUMAN APPROVAL: Proposal approved 2026-12-02 ("Final approve F06", safeguards 1-6); live gates approved 2026-12-03;
+  completion approved 2026-12-03 after the human browser test ("ab complete kardo f06 ko").
+COMMIT RECOMMENDATION: feat(tables): add table management with one-time QR ordering links
 
 PHASE 07 | FEATURE F07: Ingredient inventory catalog
 STATUS: PENDING

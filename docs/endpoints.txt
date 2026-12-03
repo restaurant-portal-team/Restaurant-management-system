@@ -9,3 +9,7 @@ POST /api/v1/staff/:id/deactivate
 POST /api/v1/staff/:id/activate
 POST /api/v1/staff/:id/setup-link
 POST /api/v1/staff/setup-password
+GET /api/v1/tables
+POST /api/v1/tables
+PATCH /api/v1/tables/:id
+POST /api/v1/tables/:id/ordering-link
