@@ -32,12 +32,26 @@ describe('QR image generation (verified with an independent decoder)', () => {
     expect(Number.isInteger(scale)).toBe(true);
     const bitmap = renderQrBitmap(matrix, scale);
     const margin = QR_QUIET_ZONE * scale;
+    // Every quiet-zone pixel is checked with the same comparison as before (channel value === 255). Failures are
+    // counted, with a few coordinates kept for diagnostics, and asserted once (approved test-only optimisation).
+    let checked = 0;
+    let invalid = 0;
+    const samples: string[] = [];
     for (let y = 0; y < bitmap.height; y += 1) {
       for (let x = 0; x < bitmap.width; x += 1) {
         const inside = x >= margin && y >= margin && x < bitmap.width - margin && y < bitmap.height - margin;
-        if (!inside) expect(bitmap.data[(y * bitmap.width + x) * 4], `${String(x)},${String(y)}`).toBe(255);
+        if (inside) continue;
+        checked += 1;
+        if (bitmap.data[(y * bitmap.width + x) * 4] !== 255) {
+          invalid += 1;
+          if (samples.length < 5) samples.push(`${String(x)},${String(y)}`);
+        }
       }
     }
+    const innerWidth = bitmap.width - 2 * margin;
+    const innerHeight = bitmap.height - 2 * margin;
+    expect(checked, 'every quiet-zone pixel was checked').toBe(bitmap.width * bitmap.height - innerWidth * innerHeight);
+    expect({ invalid, samples }, 'non-white quiet-zone pixels').toEqual({ invalid: 0, samples: [] });
   });
 
   it('a corrupted image fails independent verification (the decoder is not a rubber stamp)', () => {

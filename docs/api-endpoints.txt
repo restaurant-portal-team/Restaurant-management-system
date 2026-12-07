@@ -312,6 +312,82 @@ TEST EVIDENCE: backend unit (tables.service.spec.ts, ordering-token.spec.ts); ba
 NOTES / CHANGE HISTORY: 2026-12-02 created in F06 (new endpoint approved in the final F06 proposal).
         Internal (no endpoint): resolveOrderableTable(tx, token) in backend/src/tables/orderable-table.ts for F11.
 
+FEATURE ID: F07
+METHOD + PATH: GET /api/v1/ingredients
+STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-07 (backend unit/e2e, frontend tests). Live PostgreSQL
+        verification (test:db:isolated incl. f07-ingredients) and human browser verification: PENDING.
+AUTH / ROLES: OWNER only (@Roles('OWNER') on the controller, server-side RolesGuard; session cookie). KITCHEN_STAFF and
+        WAITER -> 403, no session -> 401. Never exposed through any customer/guest endpoint.
+REQUEST DTO / VALIDATION: No query parameters (any parameter -> 400).
+SUCCESS RESPONSE: 200 {"ingredients":[{id, name, unit: "G"|"ML"|"PCS", stockQuantity: "N.ddd", minimumStock: "N.ddd",
+        stockStatus: "HEALTHY"|"LOW_STOCK"|"OUT_OF_STOCK", isArchived, unitLocked, createdAt, updatedAt}]} ordered by
+        name key, archived included. Quantities are canonical decimal strings in the base unit (G, ML or PCS).
+        stockStatus (human decision 2026-12-07): OUT_OF_STOCK stock = 0; LOW_STOCK 0 < stock < minimum; HEALTHY stock > 0
+        and stock >= minimum. unitLocked = stock > 0 or any inventory movement / recipe / order requirement reference.
+        No name_key, counts or internal fields. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/ingredients/ (IngredientsController.list -> IngredientsService.list)
+FRONTEND CONSUMER: frontend/src/features/ingredients/use-ingredients.ts useIngredientsList -> routes/ingredients-page.tsx
+TEST EVIDENCE: backend unit (ingredients.service.spec.ts, quantity.spec.ts); backend e2e (ingredients.e2e-spec.ts:
+        401/403 matrix, CSRF Origin, no DELETE route, validation and mass assignment, duplicate 409 with a safe body,
+        no-store, no names/quantities in logs); frontend (ingredients-page.test.tsx, quantity-input.test.ts).
+        Live: test/db-isolated/f07-ingredients.db-spec.ts written, NOT RUN (needs separate approval).
+NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections).
+
+FEATURE ID: F07
+METHOD + PATH: POST /api/v1/ingredients
+STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-07 (backend unit/e2e, frontend tests). Live PostgreSQL
+        verification (test:db:isolated incl. f07-ingredients) and human browser verification: PENDING.
+AUTH / ROLES: OWNER only (@Roles('OWNER') on the controller, server-side RolesGuard; session cookie). KITCHEN_STAFF and
+        WAITER -> 403, no session -> 401. Never exposed through any customer/guest endpoint. Origin required (CSRF guard).
+REQUEST DTO / VALIDATION: CreateIngredientDto {name: string (NFC, then trim/collapse spaces, no control characters,
+        1-100 characters); unit: "G"|"ML"|"PCS"; initialStock?: decimal string (default "0"); minimumStock: decimal
+        string}. Quantities: regex ^\d{1,8}(\.\d{1,3})?$, 0..10,000,000, PCS whole numbers only; JSON numbers are
+        rejected. Unknown fields (stockQuantity, isArchived, nameKey, unitCost, id, ...) -> 400. The frontend converts
+        kg/L to g/ml exactly; the backend validates independently.
+SUCCESS RESPONSE: 201 {"ingredient":{id, name, unit: "G"|"ML"|"PCS", stockQuantity: "N.ddd", minimumStock: "N.ddd",
+        stockStatus: "HEALTHY"|"LOW_STOCK"|"OUT_OF_STOCK", isArchived, unitLocked, createdAt, updatedAt}}. One READ COMMITTED transaction: SET LOCAL lock_timeout 3s,
+        pg_advisory_xact_lock(20261203, 7), count (limit 1000 incl. archived - application-level), insert, and when
+        initialStock > 0 an INITIAL_STOCK movement (quantity_delta = balance_after = initialStock, actor = Owner,
+        unit_cost NULL). Either both rows exist or neither. Cache-Control: no-store.
+ERROR RESPONSES: 400 (validation); 401; 403 (role or Origin); 409 "An ingredient with this name already exists."
+        (normalised name: case, spacing, NFC); 409 ingredient limit; 503 busy (lock/transaction timeout, deadlock).
+BACKEND CONTROLLER / SERVICE: backend/src/ingredients/ (IngredientsController.create -> IngredientsService.create)
+FRONTEND CONSUMER: use-ingredients.ts useCreateIngredient -> ingredients-page.tsx (Add ingredient)
+TEST EVIDENCE: backend unit (ingredients.service.spec.ts, quantity.spec.ts); backend e2e (ingredients.e2e-spec.ts:
+        401/403 matrix, CSRF Origin, no DELETE route, validation and mass assignment, duplicate 409 with a safe body,
+        no-store, no names/quantities in logs); frontend (ingredients-page.test.tsx, quantity-input.test.ts).
+        Live: test/db-isolated/f07-ingredients.db-spec.ts written, NOT RUN (needs separate approval).
+NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections).
+
+FEATURE ID: F07
+METHOD + PATH: PATCH /api/v1/ingredients/:id
+STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-07 (backend unit/e2e, frontend tests). Live PostgreSQL
+        verification (test:db:isolated incl. f07-ingredients) and human browser verification: PENDING.
+AUTH / ROLES: OWNER only (@Roles('OWNER') on the controller, server-side RolesGuard; session cookie). KITCHEN_STAFF and
+        WAITER -> 403, no session -> 401. Never exposed through any customer/guest endpoint. Origin required (CSRF guard).
+REQUEST DTO / VALIDATION: :id UUID (400 otherwise). UpdateIngredientDto {name?; unit?; minimumStock? (decimal string,
+        validated for the effective unit); isArchived?: boolean}; at least one field (400); explicit null -> 400;
+        stockQuantity and unknown fields -> 400 (stock changes only via F08 adjustments). Unchanged values are not
+        treated as changes (no write, no audit).
+SUCCESS RESPONSE: 200 {"ingredient":{id, name, unit: "G"|"ML"|"PCS", stockQuantity: "N.ddd", minimumStock: "N.ddd",
+        stockStatus: "HEALTHY"|"LOW_STOCK"|"OUT_OF_STOCK", isArchived, unitLocked, createdAt, updatedAt}}. One transaction that first locks the row (SELECT ... FOR UPDATE,
+        row-locking protocol in backend/src/ingredients/ingredients.types.ts). Unit change allowed only when stock = 0
+        AND no inventory movement (incl. INITIAL_STOCK) AND no recipe AND no order requirement reference; switching to
+        PCS also requires a whole-number minimum. Archiving refused while the ingredient is in a recipe; archived
+        ingredients stay in history and must not be used for new recipes or stock consumption (F08/F10/F12).
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Ingredient not found."; 409 duplicate name; 409 unit locked; 409 archive blocked by a
+        recipe; 503 busy.
+BACKEND CONTROLLER / SERVICE: backend/src/ingredients/ (IngredientsController.update -> IngredientsService.update)
+FRONTEND CONSUMER: use-ingredients.ts useUpdateIngredient -> ingredients-page.tsx (Edit, Archive, Unarchive)
+TEST EVIDENCE: backend unit (ingredients.service.spec.ts, quantity.spec.ts); backend e2e (ingredients.e2e-spec.ts:
+        401/403 matrix, CSRF Origin, no DELETE route, validation and mass assignment, duplicate 409 with a safe body,
+        no-store, no names/quantities in logs); frontend (ingredients-page.test.tsx, quantity-input.test.ts).
+        Live: test/db-isolated/f07-ingredients.db-spec.ts written, NOT RUN (needs separate approval).
+NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections). Audit log: ingredient_created /
+        ingredient_updated fields=... / ingredient_archived / ingredient_unarchived with actor, id and request id only.
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -339,9 +415,9 @@ F06  GET    /api/v1/tables                      IMPLEMENTED (see above)
 F06  POST   /api/v1/tables                      IMPLEMENTED (see above)
 F06  PATCH  /api/v1/tables/:id                  IMPLEMENTED (see above)
 F06  POST   /api/v1/tables/:id/ordering-link    IMPLEMENTED (new in F06; see above)
-F07  GET    /api/v1/ingredients                 PLANNED
-F07  POST   /api/v1/ingredients                 PLANNED
-F07  PATCH  /api/v1/ingredients/:id             PLANNED
+F07  GET    /api/v1/ingredients                 IMPLEMENTED (offline verified; live pending; see above)
+F07  POST   /api/v1/ingredients                 IMPLEMENTED (offline verified; live pending; see above)
+F07  PATCH  /api/v1/ingredients/:id             IMPLEMENTED (offline verified; live pending; see above)
 F08  POST   /api/v1/inventory/adjustments       PLANNED
 F08  GET    /api/v1/inventory/movements         PLANNED
 F09  GET    /api/v1/menu/categories             PLANNED

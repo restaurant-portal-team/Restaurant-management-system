@@ -18,7 +18,9 @@ CROSS-FEATURE BUSINESS RULES
 - Insufficient ingredients block transition and leave order PENDING. Never allow negative inventory.
 - A customer never sees private recipes, ingredient stocks, costs, or staff-only data.
 - Payment status separate from order status: SERVED can remain UNPAID.
-- Low-stock active if stock <= minimum; healthy only if stock > minimum. Stock zero is OUT_OF_STOCK.
+- Stock status (human decision 2026-12-07, replaces the earlier "stock <= minimum is low" rule and requirements
+  section 8.5 "at exactly minimumStock it remains low"): OUT_OF_STOCK if stock = 0; LOW_STOCK if 0 < stock < minimum;
+  HEALTHY if stock > 0 and stock >= minimum. A low-stock alert resolves when stock is restored to >= minimum (> 0).
 - Single order record in PostgreSQL; role portals show filtered views, not copied orders.
 - Customers order as unauthenticated guests (decision A2; no customer login or CUSTOMER role). Guest ordering mode (QR/table token vs verified table) and guest permissions must be approved before F11.
 - Preserve tasteful motion, responsive layouts, accessibility and reduced-motion preferences.
@@ -523,17 +525,108 @@ HUMAN APPROVAL: Proposal approved 2026-12-02 ("Final approve F06", safeguards 1-
 COMMIT RECOMMENDATION: feat(tables): add table management with one-time QR ordering links
 
 PHASE 07 | FEATURE F07: Ingredient inventory catalog
-STATUS: PENDING
+STATUS: PROCESSING
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner manages ingredients, units (g/ml/pcs), available stock, minimum thresholds and validation; archive instead of unsafe deletion.
 ACCEPTANCE CRITERIA: Ingredient CRUD, stock/min validation, unit consistency, permissions tested.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-12-07 with corrections; branch feature/ingredient-inventory):
+  - OWNER-only GET/POST/PATCH /api/v1/ingredients; no DELETE (soft archive via PATCH isArchived). No migration, no new
+    dependency. Limit 1000 ingredients incl. archived (application-level; advisory lock (20261203, 7)).
+  - Names: NFC + normalizeName (trim, collapse spaces, no control characters), 1-100 chars; unique by name_key -> 409.
+  - Quantities: decimal strings, <= 3 decimals, 0..10,000,000, PCS whole numbers only; validated on the backend.
+    Frontend g/kg and ml/L entry with exact string conversion; database stores G, ML, PCS only. No costs (unit_cost NULL).
+  - Initial stock only at creation; > 0 creates an INITIAL_STOCK movement in the same transaction. Stock is not
+    editable in F07 (F08 adjustments only).
+  - Unit change only when stock = 0 AND no inventory movement (incl. INITIAL_STOCK) AND no recipe AND no order
+    requirement reference; same unit = no change; checked and updated under SELECT ... FOR UPDATE.
+  - Status: OUT_OF_STOCK stock = 0; LOW_STOCK 0 < stock < minimum; HEALTHY stock > 0 and stock >= minimum.
+  - Archived ingredients: not assignable to new recipes nor usable by new inventory-consuming operations; archiving is
+    refused while referenced by a recipe. Row-locking protocol for F08/F10/F12 documented below.
+  - Documentation (human clarification 2026-12-07): BOTH files are maintained - docs/endpoints.txt (one METHOD path per
+    line, routing reference) and docs/api-endpoints.txt (detailed contracts, authorization, validation, errors, security
+    and test evidence). An earlier note in this record that froze api-endpoints.txt was a misunderstanding and is
+    withdrawn.
+  - Live DB tests require separate approval; F17 not implemented; AWS untouched.
+IMPLEMENTATION SUMMARY (2026-12-07, Gate 1 offline; live gates and human browser test pending):
+  - Backend module backend/src/ingredients/: IngredientsController (OWNER only, no DELETE), IngredientsService
+    (create with advisory-lock limit + INITIAL_STOCK movement in one transaction; update under SELECT ... FOR UPDATE
+    with unit-change and archive rules), quantity.ts (exact bigint thousandths, decimal-string API, PCS whole numbers,
+    status rules), ingredients.types.ts (view, unitLocked, documented row-locking protocol for F08/F10/F12).
+  - Frontend /owner/inventory/ingredients: table with stock/minimum/status, archived badge, filters with counts,
+    search, add/edit dialogs (g/kg and ml/L entry converted exactly by string arithmetic; "Saved as" preview; unit
+    locked with reason; stock read-only), archive/unarchive confirmation, loading/empty/error states.
+ROW-LOCKING PROTOCOL (for F08, F10, F12; see backend/src/ingredients/ingredients.types.ts):
+  one interactive transaction with SET LOCAL lock_timeout; lock ingredient rows in ascending id order before use;
+  F07 edit/unit/archive and F08 stock changes: FOR UPDATE (F08 refuses archived ingredients and inserts its movement in
+  the same transaction); F10 recipe assignment: FOR SHARE and refuse archived; F12 stock deduction: FOR UPDATE and an
+  archived ingredient counts as unavailable (order stays PENDING). Movements and orders are never modified.
+API ENDPOINTS (full contracts also in docs/api-endpoints.txt; summary here):
+  - GET /api/v1/ingredients - OWNER (KITCHEN_STAFF/WAITER 403, guest 401). No query parameters (400). 200
+    {"ingredients":[{id,name,unit:"G"|"ML"|"PCS",stockQuantity:"N.ddd",minimumStock:"N.ddd",stockStatus:
+    "HEALTHY"|"LOW_STOCK"|"OUT_OF_STOCK",isArchived,unitLocked,createdAt,updatedAt}]} ordered by name key.
+    Cache-Control: no-store.
+  - POST /api/v1/ingredients - OWNER, Origin required. Body {name (1-100 after NFC + normalisation), unit,
+    initialStock? (decimal string, default "0"), minimumStock (decimal string)}; quantities <= 3 decimals,
+    0..10,000,000, PCS whole numbers; JSON numbers and unknown fields (stockQuantity, isArchived, unitCost, nameKey,
+    ...) -> 400. 201 {"ingredient"}; initialStock > 0 also creates an INITIAL_STOCK movement (actor = Owner) in the same
+    transaction. Errors: 400, 401, 403, 409 duplicate name, 409 limit (1000 incl. archived), 503 busy.
+  - PATCH /api/v1/ingredients/:id - OWNER, Origin required. :id UUID. Body {name?, unit?, minimumStock?, isArchived?},
+    at least one; explicit null -> 400; stock cannot be changed here. Unit change only when stock = 0 and no movement,
+    recipe or order requirement (409 otherwise); same value = no change; archive refused while in a recipe (409).
+    200 {"ingredient"}. Errors: 400, 401, 403, 404, 409, 503.
+FILES CHANGED:
+  NEW backend: src/ingredients/{ingredients.module,ingredients.controller,ingredients.service,ingredients.service.spec,
+    ingredients.types,quantity,quantity.spec}.ts, src/ingredients/dto/ingredients.dto.ts, test/ingredients.e2e-spec.ts,
+    test/support/fake-ingredients-db.ts, test/db-isolated/f07-ingredients.db-spec.ts (NOT RUN).
+  NEW frontend: src/features/ingredients/{ingredients-api,use-ingredients,quantity-input,quantity-input.test}.ts,
+    src/routes/ingredients-page.tsx (+ .test.tsx).
+  MODIFIED (approved minimal integration): backend/src/app.module.ts (+IngredientsModule), frontend/src/app/
+    navigation.ts and router.tsx (Ingredients section), frontend/src/layouts/shells.test.tsx (approved example swap),
+    docs/endpoints.txt, docs/api-endpoints.txt (F07 contracts appended), this file, docs/progress-tracker.txt.
+  No migration, no new dependency, no database permission change, no Gate C change, no AWS.
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-07):
+  - Backend: lint PASS, typecheck PASS, build PASS, prisma validate PASS; unit 377/377 PASS (was 318; +59 ingredients:
+    exact quantities, status boundaries, NFC/case/space duplicates, atomic create + rollback, unit-lock rules, archive
+    rules, limit, 503 mapping); e2e 107/107 PASS (was 80; +27: 401/403 matrix, CSRF, no DELETE, validation and mass
+    assignment, duplicate 409 with a safe body, no names/quantities in logs, no-store). Prettier check PASS.
+    One full-suite run showed the known intermittent stall of the offline `prisma migrate diff` test
+    (check-contract.spec.ts, 32 s); alone 50/50 PASS and two full re-runs 377/377 PASS.
+  - Frontend: lint PASS, typecheck PASS, build PASS; tests 124/125: the new 31 PASS (exact kg/L conversion,
+    validation, page states, edit/unit-lock/archive). 1 FAIL in the completed F04 test layouts/shells.test.tsx, which
+    used /owner/inventory/ingredients as its "coming soon" example; F07 replaced that placeholder.
+  - Human-approved fix 2026-12-07: shells.test.tsx now uses the still-planned F08 page /owner/inventory/adjustments
+    (heading and nav link "Stock In & Adjustments", "Coming in F08", "Inventory restock and adjustments"), same
+    assertions (5 lines changed). No F04 production code changed. Results recorded below (Gate 1 re-run).
+  - Gate 1 re-run 2026-12-07 after the approved changes: shells.test.tsx alone 17/17 PASS; frontend lint PASS,
+    typecheck PASS, build PASS; full frontend suite run three times: 125/125 PASS once, 124/125 twice - the failing test
+    is the COMPLETED F06 test qr-image.test.ts "uses integer module scaling and a white quiet zone", which asserts every
+    one of ~1M pixels with a separate expect(): alone it passes in 2.4 s, under full-suite load it reaches 5.3-6.3 s and
+    exceeds the default 5 s Vitest timeout. Logic correct; intermittent timing failure.
+  - Human-approved test-only optimisation 2026-12-07 (frontend/src/features/tables/qr-image.test.ts, that one test only;
+    F06 production code and F06 completion record unchanged; timeout unchanged): the per-pixel expect() calls were
+    replaced by a loop that checks EVERY quiet-zone pixel with the same comparison (channel value === 255), counts
+    invalid pixels with at most 5 diagnostic coordinates, then asserts once ({invalid: 0, samples: []}). New
+    assertion: the number of checked pixels equals width*height - innerWidth*innerHeight (no reduced coverage). The
+    integer-scale assertion is unchanged. Time alone: before 2.36-2.71 s (3 runs), after 23-36 ms (3 runs). A temporary
+    mutation check (one quiet-zone pixel set to 0) was detected as {invalid: 1, samples: ['7,3']}; the temporary file
+    was deleted. Then frontend suite run 3 times sequentially: 125/125, 125/125, 125/125 PASS; lint PASS, typecheck
+    PASS, build PASS; Prettier check PASS.
+  - Backend Gate 1 re-run 2026-12-07: lint PASS, typecheck PASS, unit 377/377 PASS, e2e 107/107 PASS.
+  - Known test-reliability concern (documented, not hidden; no timeout or implementation change without approval):
+    intermittent stall of the offline Prisma CLI `migrate diff` tests (backend). The F06 QR test timing issue is resolved
+    by the approved optimisation above.
+  - NOT RUN (separate approval): npm run test:db, npm run test:db:isolated (incl. f07-ingredients), test:db:schema-check,
+    db:verify-roles; human browser test.
+KNOWN LIMITATIONS / BLOCKERS:
+  - 1000-ingredient limit is application-level. Stock changes arrive with F08 (this phase only records initial stock).
+  - The archive/unit-lock recipe checks are exercised for real only in the isolated test until F10 exists.
+  - inventory_movements is append-only for restaurant_app, so each isolated test run leaves 1 archived ingredient with
+    its INITIAL_STOCK movement in restaurant_test (prefixed zz-f07-...).
+PENDING SECURITY TASKS (separate approval):
+  - S-F07-1: restaurant_app has DELETE on ingredients although the application never deletes ingredients (soft archive)
+    - same least-privilege gap as S-F06-1; to be handled together with S-F06-1.
+HUMAN APPROVAL: Proposal approved 2026-12-07 with corrections. Completion NOT yet approved.
+COMMIT RECOMMENDATION: Gate 1 checkpoint: feat(ingredients): add owner ingredient catalog with exact quantities
 
 PHASE 08 | FEATURE F08: Inventory restock and adjustments
 STATUS: PENDING
@@ -655,7 +748,16 @@ COMMIT RECOMMENDATION: Not yet.
 PHASE 17 | FEATURE F17: Automatic low-stock alerts
 STATUS: PENDING
 DEPENDENCIES: Prior approved foundation and relevant completed modules
-SCOPE: Derived current-stock alerts for 0=OUT_OF_STOCK, 0<stock<=minimum=LOW_STOCK, stock>minimum=HEALTHY; owner bell/count and alert list; auto-resolve after restock.
+SCOPE: Derived current-stock alerts for 0=OUT_OF_STOCK, 0<stock<minimum=LOW_STOCK, stock>0 and stock>=minimum=HEALTHY
+  (human decision 2026-12-07); owner bell/count and alert list; auto-resolve after restock.
+F17 REQUIREMENTS RECORDED 2026-12-07 (human, during F07 approval; F17 not started, needs its own proposal):
+  - Owner Dashboard notification bell with unread low-stock alert count; details show ingredient name, remaining
+    stock and minimum stock; automatic resolution when stock recovers to >= minimum (and > 0); duplicate
+    notification prevention; authoritative inventory state in NestJS + PostgreSQL.
+  - PENDING HUMAN DECISION: email notifications to the configured Owner email via Transactional Outbox -> Amazon SQS
+    -> AWS Lambda -> Amazon SES. This conflicts with "Additional Mandatory Implementation Requirements" section 3.2
+    ("Do not implement email notifications, Amazon SES ..."); to be resolved by the human developers before F17.
+    AWS/Terraform/Vault remain human-owned.
 ACCEPTANCE CRITERIA: Healthy excluded from alerts; exact threshold still low; alert count refreshes.
 IMPLEMENTATION SUMMARY: Not started.
 FILES CHANGED: None.

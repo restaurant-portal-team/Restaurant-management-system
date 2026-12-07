@@ -5,6 +5,7 @@ import { GuestShell } from '../layouts/guest-shell';
 import { RootLayout } from '../layouts/root-layout';
 import { StaffShell } from '../layouts/staff-shell';
 import { HomePage } from '../routes/home-page';
+import { IngredientsPage } from '../routes/ingredients-page';
 import { LoginPage } from '../routes/login-page';
 import { NotFoundPage } from '../routes/not-found-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
@@ -26,7 +27,9 @@ function pageFor(shell: ShellKind, item: NavItem) {
     case 'profile':
       return <ProfilePage title={item.label} />;
     case 'section':
-      return item.page.id === 'tables' ? <TablesPage /> : <StaffPage />;
+      if (item.page.id === 'tables') return <TablesPage />;
+      if (item.page.id === 'ingredients') return <IngredientsPage />;
+      return <StaffPage />;
   }
 }
 
