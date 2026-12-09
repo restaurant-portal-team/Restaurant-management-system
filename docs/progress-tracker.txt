@@ -794,8 +794,9 @@ Cleanup / Approval:
 
 Main-branch integration validation (separate from the historical record above; branch integrate/prisma-main, main
 baseline afcbefe0f27777a874d96755af27aac3f02b9f7e; details: docs/implementation-plan.txt, SM-01 MAIN-BRANCH
-INTEGRATION VALIDATION). Status: PROCESSING (verification PASS 2026-12-09; final commit and local merge pending owner)
-Main-branch validation progress: 8 / 10
+INTEGRATION VALIDATION). Status: COMPLETED - LOCAL INTEGRATION (2026-12-09; commit
+be34b904c70f17990b90399e4dc822cfde39a704 merged locally into main; production, push and deployment NOT approved)
+Main-branch validation progress: 10 / 10
 [x] Initial failure analysed: unit 316/318 (2 failed); root cause: outdated hardcoded Prisma CLI version guard and
     missing verified engine propagation in schema-check execution
 [x] Compatibility correction in exactly 3 approved files (schema-check-prisma.ts, schema-check-prisma.spec.ts,
@@ -807,10 +808,13 @@ Main-branch validation progress: 8 / 10
 [x] Missing-engine negative check: 88 passed, 2 intentionally failed (exit 1, expected fail-closed error); no
     schema-engine file in node_modules/@prisma/engines; engine restored and re-verified PASS
 [x] Owner independently verified the SHA-256 of the 3 compatibility files (including the lint correction)
-[ ] Final commit (owner-executed; Git is human-only)
-[ ] Local merge (owner-executed)
-Not executed on this worktree: live database tests and migrations. Network isolation not claimed. Production approval
-NOT GRANTED; no remote push, deployment or public disclosure approved.
+[x] Final integration commit by the owner (Git is human-only): be34b904c70f17990b90399e4dc822cfde39a704
+    "fix(prisma): integrate verified security-patched release"; 14 files changed, 1456 insertions, 58 deletions
+[x] Local fast-forward merge into main by the owner (afcbefe -> be34b90): main = integrate/prisma-main, no diff,
+    post-merge working tree clean; local main 1 commit ahead of the recorded origin/main (not pushed)
+Not executed on this worktree: live database tests and migrations; fresh authenticated installation. Complete network
+isolation not independently established; the residual SM-01 limitations remain. Production approval NOT GRANTED; no
+remote push, deployment or public disclosure approved. This documentation update is not yet committed.
 
 ===================================================================================================
 

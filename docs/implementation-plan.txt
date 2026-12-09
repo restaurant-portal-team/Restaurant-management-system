@@ -833,8 +833,9 @@ COMMIT RECOMMENDATION: Integration committed as e177d85146b731ddde92352c8175d855
 
 SM-01 MAIN-BRANCH INTEGRATION VALIDATION (separate record; the historical SM-01 record above, its evidence and its
 original validation scope are unchanged)
-STATUS: PROCESSING - compatibility verification PASSED (human-executed Step 5.7, 2026-12-09); final commit and local
-  merge PENDING owner execution. Production approval NOT GRANTED. No remote push, deployment or public disclosure
+STATUS: COMPLETED - LOCAL INTEGRATION (2026-12-09): compatibility verification PASSED (human-executed Step 5.7);
+  final integration commit be34b904c70f17990b90399e4dc822cfde39a704 and local fast-forward merge into main completed
+  and verified by the owner. Production approval NOT GRANTED. No remote push, deployment or public disclosure
   approved.
 CONTEXT: worktree D:\1Asli\Restaurant-prisma-main, branch integrate/prisma-main, main baseline
   afcbefe0f27777a874d96755af27aac3f02b9f7e; approved patched Prisma @zainab-mujahid/prisma@7.10.1-security.1
@@ -876,12 +877,24 @@ KNOWN LIMITATIONS / BOUNDARIES:
     schema-check engine guard.
   - TOCTOU between engine verification and execution remains a residual limitation.
   - Fresh authenticated installation was verified earlier in the integration worktree; the main integration reused
-    the verified installed dependencies.
+    the verified installed dependencies (no fresh authenticated installation was performed on this worktree).
   - Live database tests and migrations were NOT executed against the current main integration worktree.
+  - The residual limitations of the historical SM-01 record above (engine and package trust, application-level
+    offline guard, files outside recorded manifests) remain applicable.
 HUMAN APPROVAL: compatibility correction and lint correction approved by the owner; Step 5.7 verification reported
-  PASS by the owner on 2026-12-09; this documentation closeout approved. Final commit and local merge are NOT
-  recorded as completed.
-COMMIT RECOMMENDATION: owner-executed final commit and local merge pending.
+  PASS by the owner on 2026-12-09; documentation closeout and final SM-01 documentation closeout approved by the
+  owner on 2026-12-09.
+FINAL INTEGRATION COMMIT AND LOCAL MERGE (owner-executed and owner-verified 2026-12-09; Claude ran no Git command):
+  - Commit be34b904c70f17990b90399e4dc822cfde39a704, message "fix(prisma): integrate verified security-patched
+    release"; 14 files changed, 1456 insertions, 58 deletions.
+  - Local main fast-forwarded from afcbefe to be34b90; main and integrate/prisma-main point to the same verified
+    commit; git diff main integrate/prisma-main returned no differences; post-merge working tree clean.
+  - Local main is one commit ahead of the locally recorded origin/main (not pushed; push not approved).
+  - Historical integration worktree remains clean at 5571256; the original infra/terraform worktree remains at
+    2713401 with its expected untracked Terraform files preserved.
+COMMIT RECOMMENDATION: integration committed and merged locally as be34b90. This final documentation update is not
+  part of be34b90 and is not yet committed (separate owner commit, suggested "docs(sm-01): record main integration
+  closeout").
 
 
 # Additional Mandatory Implementation Requirements
