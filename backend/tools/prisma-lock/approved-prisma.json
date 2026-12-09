@@ -1,0 +1,272 @@
+{
+  "schema": "rms/prisma-lock-approved",
+  "schemaVersion": 1,
+  "release": {
+    "version": "7.10.1-security.1",
+    "scope": "@zainab-mujahid",
+    "registryHost": "npm.pkg.github.com",
+    "upstreamBase": "7.10.1",
+    "remediates": "GHSA-7589-6fvf-x4pw (effect 3.20.0 -> 3.22.1)"
+  },
+  "trustReferences": {
+    "releaseRecord": {
+      "path": "prisma-security-lab:release/7.10.1-security.1/release-record.json",
+      "sha256": "097b0b436e56c39c99f830dcc3794445dcbe8f5aaf2576bd40f4037c2212d479"
+    },
+    "approvedPackagesManifest": {
+      "path": "prisma-security-lab:release/7.10.1-security.1/approved-packages.sha256",
+      "sha256": "c8fbcbb92825c1e07a8c4baa32e38c43ac9bc04242b1099f862d082b7d6bb7a8"
+    },
+    "derivation": "Generated from the release record, the committed tarball checksum manifest and the approved tarballs' package/package.json; placements, overrides and retained upstream pins from the verified RMS lockfiles; engine pins from B5c and Step 2 evidence."
+  },
+  "counts": {
+    "publishedTarballs": 10,
+    "uniquePackagesUsedByRms": 8,
+    "privateLockfileEntries": 10
+  },
+  "publishedButNotUsedByRms": {
+    "@zainab-mujahid/prisma-adapter-better-sqlite3": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-thAQRXBnK4uvyL6XSAe17EBuiA6xGGo1BzF3rRkIrQvqE8GoMT38HWQHPte2y14E1EWhDNAx29OVoFTMohUtYw==",
+      "tarballSha256": "8a59cf47ebea9469560081cb380e033c0dc24bfba7e5e3bde5e300863f1831ce"
+    },
+    "@zainab-mujahid/prisma-driver-adapter-utils": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-M/mvgyUmUpcfDn3YgbVgBvWXUx42yioVRsexSuTYzPcljtmgTXkEbkLDefDABogXzA2JEpK+OmtaTs/QxebZlA==",
+      "tarballSha256": "224cb909eaee837af258f2a1fa9d14158475a8e4d01e8d09eda72961084f1439"
+    }
+  },
+  "packages": {
+    "@zainab-mujahid/prisma": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-PI54VzD6aBK4x1c70fA0AfKk4ORqJRLMFY93Knl9+/XBalrnXHKbtL0iF9j9/DTkkymUgrrR16XrnStFF/rcpw==",
+      "tarballSha256": "114d003f955954d343713110352134b73f6a9485882c12ffb990c2c9de931c57",
+      "tarball": "zainab-mujahid-prisma-7.10.1-security.1.tgz",
+      "dependencies": {
+        "@prisma/dev": "0.24.17",
+        "@prisma/studio-core": "0.33.0",
+        "effect": "3.22.1",
+        "mysql2": "3.24.4",
+        "postgres": "3.4.7",
+        "@prisma/config": "npm:@zainab-mujahid/prisma-config@7.10.1-security.1",
+        "@prisma/engines": "npm:@zainab-mujahid/prisma-engines@7.10.1-security.1"
+      },
+      "peerDependencies": {
+        "better-sqlite3": ">=9.0.0",
+        "typescript": ">=5.4.0"
+      },
+      "peerDependenciesMeta": {
+        "better-sqlite3": {
+          "optional": true
+        },
+        "typescript": {
+          "optional": true
+        }
+      },
+      "installScripts": [
+        "preinstall"
+      ]
+    },
+    "@zainab-mujahid/prisma-client": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-ifSedsFQ6+WnCYNr2iJ/j1iaGyNgbNjeD92HpmCScAog+2o+iH/hA8jSioOI40PiBeExxF2WlWPPUBHSQnKtdQ==",
+      "tarballSha256": "06313d3e95e319eb88cf8354661538149a090633c6f92f0bbaa445687abd8e51",
+      "tarball": "zainab-mujahid-prisma-client-7.10.1-security.1.tgz",
+      "dependencies": {
+        "@prisma/client-runtime-utils": "npm:@zainab-mujahid/prisma-client-runtime-utils@7.10.1-security.1"
+      },
+      "peerDependencies": {
+        "prisma": "7.10.1-security.1",
+        "typescript": ">=5.4.0"
+      },
+      "peerDependenciesMeta": {
+        "prisma": {
+          "optional": true
+        },
+        "typescript": {
+          "optional": true
+        }
+      },
+      "installScripts": []
+    },
+    "@zainab-mujahid/prisma-client-runtime-utils": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-uEAuGXVXy/cM+0tkxBCdcYA7UlciIVpg8COLAGZ5+CGR6JJVqU4CTYrfJgztf/lZG6O1PQddKyka4xXpSN6dAQ==",
+      "tarballSha256": "d47ee1b08a70c5fc31601ad79797f7fc14714a16c56e5891a5756aefec530764",
+      "tarball": "zainab-mujahid-prisma-client-runtime-utils-7.10.1-security.1.tgz",
+      "installScripts": []
+    },
+    "@zainab-mujahid/prisma-config": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-XbZb4pOn7Qk2rznQx9mjT+RK4YhSe7SgOKuf3CuDfbPacLicObmW9AtV/GY1yQdjj97ov6wKcGX8ZRYPYjA07w==",
+      "tarballSha256": "09179e8bdd502508059d4e848cbde7475afa273ccbf779f355d6a2407b10c935",
+      "tarball": "zainab-mujahid-prisma-config-7.10.1-security.1.tgz",
+      "dependencies": {
+        "c12": "3.3.4",
+        "deepmerge-ts": "8.0.2",
+        "effect": "3.22.1",
+        "empathic": "2.0.0"
+      },
+      "installScripts": []
+    },
+    "@zainab-mujahid/prisma-debug": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-D5losqFjHRGdeTWGEqrHm04/TwZEHror2lp1lAgCbbcET9qVfBuZr2E+/675/wScQnaeJLYwqS4fqtdzxGb4+A==",
+      "tarballSha256": "07ea520294ec98ad1de5bce31e1a6c2476472d4cdee5dbc795d756d94414d475",
+      "tarball": "zainab-mujahid-prisma-debug-7.10.1-security.1.tgz",
+      "installScripts": []
+    },
+    "@zainab-mujahid/prisma-engines": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-xoBIPIp8ansaQYsY/fWveRhhdYz4E03W0n02clBZCcUqXoLIE5jaYVdlOPbU2Z6GiNgAHE5FoAs7MSZlO+1KUA==",
+      "tarballSha256": "978058bb1f69734cc1ca1b3052a22a0f16d7db8697ac7c713523efb71508aa0f",
+      "tarball": "zainab-mujahid-prisma-engines-7.10.1-security.1.tgz",
+      "dependencies": {
+        "@prisma/engines-version": "8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
+        "@prisma/debug": "npm:@zainab-mujahid/prisma-debug@7.10.1-security.1",
+        "@prisma/fetch-engine": "npm:@zainab-mujahid/prisma-fetch-engine@7.10.1-security.1",
+        "@prisma/get-platform": "npm:@zainab-mujahid/prisma-get-platform@7.10.1-security.1"
+      },
+      "installScripts": [
+        "postinstall"
+      ]
+    },
+    "@zainab-mujahid/prisma-fetch-engine": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-gAve8pk0qeAUVtpdEKmZ6LGjfwGhIXI0Fphg9cDljIbSfFNnQLW01zJ7bFaWG+DhjD9laVLB+kTTOINFUGUVMg==",
+      "tarballSha256": "227c3987c59b58b994a0d46b5139c94da78195ebbbb54553cda3f38b1a08cff4",
+      "tarball": "zainab-mujahid-prisma-fetch-engine-7.10.1-security.1.tgz",
+      "dependencies": {
+        "@prisma/engines-version": "8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
+        "@prisma/debug": "npm:@zainab-mujahid/prisma-debug@7.10.1-security.1",
+        "@prisma/get-platform": "npm:@zainab-mujahid/prisma-get-platform@7.10.1-security.1"
+      },
+      "installScripts": []
+    },
+    "@zainab-mujahid/prisma-get-platform": {
+      "version": "7.10.1-security.1",
+      "integrity": "sha512-QMZqtVFDqpLmW8iIqPibSBNCcdtUyGH+40b5ueVIcZyZaH/NVgmfhBjF0Nf/ChHVvQfs5iikxrq5u4ri3zFR/Q==",
+      "tarballSha256": "1b2adaf4152a1fb9e6cbeb30d3c3452977c1d5e64b2266c365d890cad3bfb820",
+      "tarball": "zainab-mujahid-prisma-get-platform-7.10.1-security.1.tgz",
+      "dependencies": {
+        "@prisma/debug": "npm:@zainab-mujahid/prisma-debug@7.10.1-security.1"
+      },
+      "installScripts": []
+    }
+  },
+  "lockfile": {
+    "lockfileVersion": 3,
+    "privatePlacements": {
+      "node_modules/@prisma/client": "@zainab-mujahid/prisma-client",
+      "node_modules/@prisma/client-runtime-utils": "@zainab-mujahid/prisma-client-runtime-utils",
+      "node_modules/@prisma/config": "@zainab-mujahid/prisma-config",
+      "node_modules/@prisma/engines": "@zainab-mujahid/prisma-engines",
+      "node_modules/@prisma/engines/node_modules/@prisma/debug": "@zainab-mujahid/prisma-debug",
+      "node_modules/@prisma/engines/node_modules/@prisma/get-platform": "@zainab-mujahid/prisma-get-platform",
+      "node_modules/@prisma/fetch-engine": "@zainab-mujahid/prisma-fetch-engine",
+      "node_modules/@prisma/fetch-engine/node_modules/@prisma/debug": "@zainab-mujahid/prisma-debug",
+      "node_modules/@prisma/fetch-engine/node_modules/@prisma/get-platform": "@zainab-mujahid/prisma-get-platform",
+      "node_modules/prisma": "@zainab-mujahid/prisma"
+    },
+    "rootSpecs": {
+      "dependencies": {
+        "@prisma/client": "npm:@zainab-mujahid/prisma-client@7.10.1-security.1"
+      },
+      "devDependencies": {
+        "prisma": "npm:@zainab-mujahid/prisma@7.10.1-security.1"
+      }
+    },
+    "packageJsonOverrides": {
+      "@types/lodash": "4.17.27",
+      "@types/react": "19.3.0",
+      "csstype": "3.2.3",
+      "sql-escaper": "1.7.0"
+    },
+    "overridePins": {
+      "@types/lodash": {
+        "version": "4.17.27",
+        "integrity": "sha512-VenMRv/eKNrspX9v3H4dbmjsrnCOYdYBG3kxXKk3dG6X+urBGcj2Prww3xw1U5K4FV/mE4h5GbWd0szEKf+9ew==",
+        "resolved": "https://registry.npmjs.org/@types/lodash/-/lodash-4.17.27.tgz"
+      },
+      "@types/react": {
+        "version": "19.3.0",
+        "integrity": "sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==",
+        "resolved": "https://registry.npmjs.org/@types/react/-/react-19.3.0.tgz"
+      },
+      "csstype": {
+        "version": "3.2.3",
+        "integrity": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==",
+        "resolved": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz"
+      },
+      "sql-escaper": {
+        "version": "1.7.0",
+        "integrity": "sha512-ZgP6E9SPnhrhWXxd8+nLKPot3Euzyo3Rpxe6EFAYz2Ffaq9Xg2SH+6d4yJi7vsQDHaQlhzQ1phAopgE6+a1UCQ==",
+        "resolved": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.7.0.tgz"
+      }
+    },
+    "retainedUpstream": {
+      "node_modules/@prisma/driver-adapter-utils": {
+        "version": "7.10.1",
+        "integrity": "sha512-DJ4c6xvVnm3s9ZUyql9nCUicADSqyvH+CjXRCM9L6m5zJxCNmebCElG6X4irICq3rosBwlX+S19Dxq/4IrZk3A==",
+        "resolved": "https://registry.npmjs.org/@prisma/driver-adapter-utils/-/driver-adapter-utils-7.10.1.tgz"
+      },
+      "node_modules/@prisma/debug": {
+        "version": "7.10.1",
+        "integrity": "sha512-eFCAkGZ13D/qPg48JBlG5IWi9cSBBOC7oG3abDPcAkYioDWlIjh0YJJLK2J7qo5S+xWWD8I6egAN/8KbCaiMCA==",
+        "resolved": "https://registry.npmjs.org/@prisma/debug/-/debug-7.10.1.tgz"
+      }
+    },
+    "retainedUpstreamRequiredBy": {
+      "@prisma/driver-adapter-utils": [
+        "node_modules/@prisma/adapter-pg"
+      ],
+      "@prisma/debug": [
+        "node_modules/@prisma/driver-adapter-utils"
+      ]
+    },
+    "effectVersion": "3.22.1",
+    "mustBePrivateInstallNames": [
+      "prisma",
+      "@prisma/client",
+      "@prisma/config",
+      "@prisma/engines",
+      "@prisma/fetch-engine",
+      "@prisma/client-runtime-utils"
+    ],
+    "forbiddenPackages": [
+      "better-sqlite3",
+      "node-addon-api"
+    ],
+    "remediationTargets": [
+      "node_modules/better-sqlite3",
+      "node_modules/node-addon-api"
+    ]
+  },
+  "engine": {
+    "commit": "d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",
+    "variable": "PRISMA_SCHEMA_ENGINE_BINARY",
+    "pins": {
+      "debian-openssl-3.0.x": {
+        "os": "linux",
+        "arch": "x64",
+        "format": "elf",
+        "machine": 62,
+        "sha256": "7116e00278a793ee13db6f0a732c1aaec10f795a37bc02e3a7df3b06b2f1311f",
+        "source": "https://binaries.prisma.sh/all_commits/d1b3f377ca835d73fd50954a5e22128b9ebdd6b8/debian-openssl-3.0.x/schema-engine.gz"
+      },
+      "windows": {
+        "os": "win32",
+        "arch": "x64",
+        "format": "pe",
+        "machine": 34404,
+        "sha256": "e6c4bb89d31f39f7ac601e264c998c0382c069df8485fb8810d0ba8fa806ea4a",
+        "source": "https://binaries.prisma.sh/all_commits/d1b3f377ca835d73fd50954a5e22128b9ebdd6b8/windows/schema-engine.exe.gz"
+      }
+    },
+    "trust": "Same-origin checksums (binary and .sha256 from binaries.prisma.sh) plus agreement with earlier separate downloads. No signature, attestation or Authenticode signature (Windows binary is NotSigned)."
+  },
+  "tooling": {
+    "npmVersion": "11.16.0",
+    "nodeEngines": ">=22.18.0"
+  }
+}

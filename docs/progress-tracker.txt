@@ -4,7 +4,7 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-03
+Last Updated: 2026-12-09 (SM-01 patched Prisma integration record; phase statuses unchanged)
 Current Phase: F07 - Ingredient inventory catalog (PENDING; proposal and approval required)
 
 LEGEND
@@ -752,6 +752,65 @@ Documentation:
 Human Approval:
 [ ] Proposal approved
 [ ] Final handover approved
+
+===================================================================================================
+
+SECURITY MAINTENANCE SM-01 - Patched Prisma integration (@zainab-mujahid/*@7.10.1-security.1, GHSA-7589-6fvf-x4pw)
+Not a phase: excluded from phase and task totals above. Integration worktree only. Details: docs/implementation-plan.txt
+(SECURITY MAINTENANCE RECORD SM-01). Evidence: D:\1Asli\PrismaIntegrationEvidence\step4 and \step5 (SHA-256 manifests).
+Status: COMPLETED (2026-12-09; scoped to the verified local branch integrate/prisma-7.10.1-security.1, commit
+e177d85146b731ddde92352c8175d85532289d6d; Step 5 COMPLETE; merge, push and production deployment NOT approved)
+Progress: 18 / 18
+
+Testing (temporary PostgreSQL 17.10 cluster 127.0.0.1:55432; approved successful executions: child exit code 0,
+0 failed, 0 skipped; historical failed attempts (G1 run 1) recorded separately, not exit code 0):
+[x] Package/lockfile/tooling/engine verification (verify-lock, engine-verify, verify-install PASS; Step 4 + Step 5 G0)
+[x] Unit 123/123 and e2e 48/48 (historical: Step 4 evidence B5)
+[x] G1 sentinel / URL / cluster identity verification (run 1 failed 28P01, fixed by human; run 2 PASS; both preserved)
+[x] M01 isolation assertion and M02 isolation self-test PASS
+[x] M03 migrate deploy: exactly the 3 approved migrations applied; M04 status up to date
+[x] M05 shadow drift check: "No difference detected"
+[x] Setup-2 human-executed (psql rc 0, 3/3 identity guards); restaurant_test created
+[x] G1b: actual isolated-db.ts derivation verified; restaurant_app -> restaurant_test identity PASS
+[x] D01: verify-roles 24/24 + fixture check 43/43 (+3 approved locale INFO; expectation corrected 44 -> 43, record C3)
+[x] D02: test:db 51/51 (4 files)
+[x] D03: test:db:isolated 6/6 (1 file; G1b repeated first)
+[x] D04: final migrate status up to date
+
+Security / Integrity:
+[x] G4: 13 Step 5 manifests verified, reported manifest hashes MATCH, pins and DB inputs OK (SHA-256 only, no Git)
+[x] Server log classified (136 ERROR/FATAL lines, 0 PANIC/WARNING: 133 expected incl. 116 negative-test errors;
+    2 documented G1 run-1 auth failures; 1 historical step5_admin auth failure, cause UNCONFIRMED); secret scan of
+    236 files PASS
+
+Cleanup / Approval:
+[x] Human cleanup: synthetic backend/.env and backend/.env.migrate removed (re-verified 2026-12-09: absent)
+[x] Human cleanup: temporary cluster (port 55432) stopped and D:\1Asli\PrismaStep5PG removed; original service unaffected
+    (re-verified 2026-12-09: directory absent, no 55432 listener, 5432 listeners = baseline)
+[x] Cleanup verification recorded (evidence step5\cleanup-run manifest 702427bd..., step5\closure)
+[x] Final integration review and commit by the human (Git is human-only) (human-verified 2026-12-09: commit
+    e177d85146b731ddde92352c8175d85532289d6d, 11/11 approved files, staged SHA-256 11/11 MATCH, STAGED-INTEGRITY-PASS exit 0,
+    11/11 LF, whitespace check PASS, working tree CLEAN)
+
+Main-branch integration validation (separate from the historical record above; branch integrate/prisma-main, main
+baseline afcbefe0f27777a874d96755af27aac3f02b9f7e; details: docs/implementation-plan.txt, SM-01 MAIN-BRANCH
+INTEGRATION VALIDATION). Status: PROCESSING (verification PASS 2026-12-09; final commit and local merge pending owner)
+Main-branch validation progress: 8 / 10
+[x] Initial failure analysed: unit 316/318 (2 failed); root cause: outdated hardcoded Prisma CLI version guard and
+    missing verified engine propagation in schema-check execution
+[x] Compatibility correction in exactly 3 approved files (schema-check-prisma.ts, schema-check-prisma.spec.ts,
+    check-contract.spec.ts); 33 regression tests added; 1 equivalent optional-chaining lint correction
+[x] engine-verify 11/11 PASS (exit 0); verify-install 45/45 PASS; Prisma Client generation PASS
+[x] typecheck PASS (exit 0); ESLint PASS (0 errors, 0 warnings); backend build PASS (exit 0)
+[x] Focused regression tests 90/90 PASS; complete unit suite 351/351 PASS (22 files)
+[x] Mocked-database e2e 80/80 PASS (4 files); total distinct unit + e2e tests 431/431 PASS
+[x] Missing-engine negative check: 88 passed, 2 intentionally failed (exit 1, expected fail-closed error); no
+    schema-engine file in node_modules/@prisma/engines; engine restored and re-verified PASS
+[x] Owner independently verified the SHA-256 of the 3 compatibility files (including the lint correction)
+[ ] Final commit (owner-executed; Git is human-only)
+[ ] Local merge (owner-executed)
+Not executed on this worktree: live database tests and migrations. Network isolation not claimed. Production approval
+NOT GRANTED; no remote push, deployment or public disclosure approved.
 
 ===================================================================================================
 

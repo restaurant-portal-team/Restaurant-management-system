@@ -13,7 +13,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APPLICATION_TABLES, CHECK_CONSTRAINTS } from '../../test/contracts/check-constraints.ts';
 import { BACKEND_ROOT } from './migration-env.ts';
-import { childEnvironment, parseCreatedObjects, prismaEntryPoint } from './schema-check-prisma.ts';
+import {
+  childEnvironment,
+  parseCreatedObjects,
+  prismaEntryPoint,
+  verifySchemaEngine,
+} from './schema-check-prisma.ts';
 
 const MIGRATIONS_DIR = join(BACKEND_ROOT, 'prisma', 'migrations');
 const folders = readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
@@ -83,7 +88,10 @@ describe('APPLICATION_TABLES (offline)', () => {
     expect(created.filter((t) => t !== '_prisma_migrations').sort()).toEqual([...APPLICATION_TABLES].sort());
   });
 
-  it('equals the tables Prisma creates from schema.prisma (offline migrate diff --from-empty)', () => {
+  // Requires PRISMA_SCHEMA_ENGINE_BINARY pointing to the verified engine: a missing, invalid or unsupported
+  // engine fails this test (no skip, no cache copy, no download).
+  it('equals the tables Prisma creates from schema.prisma (offline migrate diff --from-empty)', async () => {
+    const engine = await verifySchemaEngine();
     const script = execFileSync(
       process.execPath,
       [
@@ -95,8 +103,13 @@ describe('APPLICATION_TABLES (offline)', () => {
         join(BACKEND_ROOT, 'prisma', 'schema.prisma'),
         '--script',
       ],
-      { cwd: BACKEND_ROOT, encoding: 'utf8', env: childEnvironment(), stdio: ['ignore', 'pipe', 'ignore'] },
+      {
+        cwd: BACKEND_ROOT,
+        encoding: 'utf8',
+        env: childEnvironment(process.env, engine),
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
     );
     expect(parseCreatedObjects(script).tables).toEqual([...APPLICATION_TABLES].sort());
-  });
+  }, 120_000);
 });

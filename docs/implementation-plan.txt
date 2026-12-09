@@ -728,6 +728,161 @@ FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Status: COMPLETED only after acceptance criteria are verified
 - Commit suggestion: short professional message only; human runs all git commands
 
+SECURITY MAINTENANCE RECORD SM-01: Patched Prisma integration (@zainab-mujahid/*@7.10.1-security.1)
+(Not a phase/feature; does not change phase statuses or counts. Integration worktree only:
+D:\1Asli\Restaurant-prisma-integration, branch integrate/prisma-7.10.1-security.1.)
+STATUS: COMPLETED (2026-12-09) - scoped to the verified LOCAL integration branch integrate/prisma-7.10.1-security.1,
+  commit e177d85146b731ddde92352c8175d85532289d6d. Step 5 COMPLETE (compatibility testing, final integrity verification and human cleanup
+  verified 2026-12-09); human integration review and local commit completed 2026-12-09. Merge, push and production
+  deployment are NOT approved; not production-ready.
+PURPOSE: Replace upstream prisma / @prisma/client 7.10.1 with a privately published security build that remediates
+  GHSA-7589-6fvf-x4pw (effect 3.20.0 -> 3.22.1, the 3 high npm audit findings recorded under F03/F05), via npm aliases,
+  without changing application code, schema or migrations.
+FILES CHANGED (integration worktree, before Step 5): backend/package.json (two alias specifiers, overrides),
+  backend/package-lock.json, backend/.npmrc (scope registry + save-exact), backend/tools/prisma-lock/ (approved-prisma.json,
+  verify-lock.mjs, verify-install.mjs, engine-verify.mjs, remediate-lock.mjs, README.md). Step 5 did not change
+  application code, the Prisma schema, migrations or infrastructure files; tracked documentation was updated (the SM-01
+  records in docs/implementation-plan.txt and docs/progress-tracker.txt, and on 2026-12-09 a human-approved
+  documentation-only correction of backend/tools/prisma-lock/README.md; executable tooling and approved-prisma.json
+  unchanged).
+STEP 5 TEST ENVIRONMENT: human-created temporary Windows-native PostgreSQL 17.10 cluster rms-step5-184b65fc956b,
+  127.0.0.1:55432, postmaster PID 24536, data dir D:\1Asli\PrismaStep5PG\data; synthetic roles restaurant_app /
+  restaurant_migrator and synthetic backend/.env + backend/.env.migrate (passwords set interactively by the human, never
+  recorded). Original PostgreSQL service and databases were not used.
+EXECUTION SAFEGUARDS: approved G1 sentinel (cluster identity, URL validation, 42501 shadow denial) before every RMS
+  command; offline guard (HTTP(S) proxy black hole 127.0.0.1:9, npm offline, Prisma telemetry off); pinned local
+  executables (node.exe 9a4eb5f1..., schema-engine e6c4bb89..., python.exe fda70264...); sanitizing runner (credentials
+  redacted before any evidence write, no overwrite); no npx, no engine download, no npm install.
+TESTS / VERIFICATION (every approved, successful execution listed below: PASS, child exit code 0, 0 failed,
+  0 skipped. Historical failed attempts are NOT exit-code 0 and remain recorded: G1 run 1 first invocation exit 1
+  (relative backend path, crashed before any connection) and G1 run 1 exit 1 (restaurant_app 28P01)):
+  - Step 4 (historical evidence step4/b): unit 123/123 (15 files), e2e 48/48 (3 files), lint/typecheck/build PASS,
+    verify-lock / engine-verify / verify-install PASS.
+  - Step 5 (2026-12-08): G0 package/lockfile/tooling/engine verification PASS; G1 PASS (run 1 FAILED with 28P01 for
+    restaurant_app - human fixed the password, run 2 PASS; both runs preserved); M01 assert-isolation PASS; M02
+    isolation self-test PASS; M03 migrate deploy applied exactly 20261116145432_init_schema,
+    20261116153418_name_key_builtin_lower, 20261120100000_staff_sessions; M04 status up to date; M05 shadow drift diff
+    "No difference detected"; Setup-2 (human-executed, psql rc 0, 3/3 identity guards); G1b PASS (actual
+    isolated-db.ts derivation byte-identical to sentinel derivation, restaurant_app -> restaurant_test identity);
+    D01 verify-roles 24/24 + fixture check 43/43 (+3 approved locale INFO); D02 test:db 51/51 (4 files);
+    D03 test:db:isolated 6/6 (1 file, G1b repeated first); D04 migrate status up to date.
+  - Total RMS automated tests: 228/228 PASS (123 unit + 48 e2e + 51 db + 6 isolated).
+  - G4 final integrity (2026-12-08): 13 Step 5 manifests verified, 12 reported manifest hashes MATCH, pins and DB input
+    hashes OK, secret scan of 236 files PASS. Server log: 136 ERROR/FATAL lines, 0 PANIC/WARNING, classified as
+    133 EXPECTED (116 deliberately provoked D02/D03 negative-test errors, 14 shadow-database 42501 denials from
+    sentinel/verify-roles checks, 2 deliberate S1 identity-guard test errors, 1 Prisma _prisma_migrations probe in
+    M03), 2 documented G1 run-1 restaurant_app authentication failures (cause known: wrong password, fixed by the
+    human), and 1 historical step5_admin authentication failure (2026-12-08 12:59) whose cause remains UNCONFIRMED.
+SECURITY CHECKS: least-privilege role model verified (Gate D/E, F03, F05 S6 ACLs on restaurant_dev and restaurant_test);
+  runtime role denied on shadow DB (42501); no credentials or full DB URLs in evidence/logs/docs (secret scan PASS).
+CORRECTIONS (append-only, documented in evidence):
+  - C1: Claude executed 3 read-only Git commands during M01-M05 preparation despite an explicit prohibition and wrongly
+    reported none; acknowledged; Git-based claims replaced by SHA-256 evidence.
+  - C2: Setup-2 run manifests use CRLF; first manifest attempt preserved; corrected manifest authoritative.
+  - C3: fixture check expectation corrected 44 -> 43 (source-level count); not a test failure or exception; the
+    historical B5c count is NOT conclusively reconciled.
+  - G4-7: Claude's Edit tool rewrote both docs files with CRLF; restored to LF with byte-identical content; the docs
+    hashes recorded in final-g4 are superseded by later SM-01 updates.
+STEP 5 CLEANUP AND CLOSURE (human-executed 2026-12-09, verified by Claude 2026-12-09):
+  - Human: temporary cluster identity verified (PID 24536, port 55432, rms-step5-184b65fc956b); synthetic
+    backend/.env and backend/.env.migrate removed (example files kept); pg_ctl fast shutdown rc 0; postmaster.pid,
+    55432 listener and PID 24536 absent, pg_ctl status 3; server.log and postmaster.opts copied (hashes equal);
+    D:\1Asli\PrismaStep5PG removed after 7 safety checks (no reparse points); original service postgresql-x64-17
+    Running/Automatic, port 5432 listener PID 8012, before/after identical.
+  - Claude verification: cleanup-run manifest 702427bd762ddea7ba05016a0b60dc5d238d42a87b0bc7cc9ed3e76a8e9ba756 and
+    all 8 entries MATCH; evidence ACL Dell-only (step5 protected, 15 subdirs inherit); .env/.env.migrate and
+    D:\1Asli\PrismaStep5PG absent; no 55432 listener/socket/process; 5432 listeners equal the recorded baseline
+    (PID 8012 is the child of the service process pg_ctl.exe 5520); pins, DB inputs and 16 Step 5 manifest checks OK;
+    preserved server.log = G4-reviewed 394 lines (prefix hash match) + 7 normal shutdown LOG lines, 0 ERROR/FATAL;
+    pattern secret scan PASS. Exact synthetic-password matching is no longer possible (env files deleted; passwords
+    not recovered or requested). No database of the original service was connected to.
+  - Observation (cause unconfirmed): 2026-12-08 12:59 FATAL password authentication failed for user step5_admin,
+    during the human S1-S4 period before Claude's involvement; preserved as-is.
+EVIDENCE (restricted, Dell-only ACL): D:\1Asli\PrismaIntegrationEvidence\step5\ (subdirs g0g1-run1, g1-run2, m01-m05,
+  setup2-prep, setup2-run, fixture-run, g1b-d01-d04, d01b-d04, final-g4, cleanup-run, closure) and ...\step4\.
+  Key manifest SHA-256: d01b-d04/SHA256SUMS-d01b-final 48207e6845540756c6ccdd5083ab86f17e7146fa001bf87245df3508ec6bab50;
+  final-g4/SHA256SUMS-final-g4 fd021fc365af5e13ff4497a89c9e577d726cfa5edbfece7362d1916dc5cef94b (+ addendum
+  0481dd1368a5d393f7483a4e0f438db2c3ec907d5d4c2f676618949830362c59); cleanup-run/SHA256SUMS-cleanup-run
+  702427bd762ddea7ba05016a0b60dc5d238d42a87b0bc7cc9ed3e76a8e9ba756; closure/SHA256SUMS-closure (closure record).
+  Integrity is SHA-256 based (no Git verification used).
+KNOWN LIMITATIONS / BLOCKERS:
+  - NOT APPROVED (outside SM-01 completion scope): merge, push and production deployment; each needs a separate
+    explicit human decision. A second-developer review of the branch has not been recorded here.
+  - Offline guard is application-level (proxy variables), not an OS firewall.
+  - Engine trust: same-origin checksum, Windows binary unsigned; package trust rests on pinned integrity values.
+  - Node/Python hashes first recorded in Step 5; Authenticode not checked.
+  - Files outside the recorded manifests are not integrity-verified by Step 5.
+  - The second developer must install with the documented prisma-lock workflow (verify-lock, npm ci --ignore-scripts,
+    engine-verify, prisma generate, verify-install).
+HUMAN INTEGRATION REVIEW AND LOCAL COMMIT (human-executed and human-verified 2026-12-09; Claude ran no Git command):
+  - Branch integrate/prisma-7.10.1-security.1; baseline commit 27134012ae39738a1613edfafea03f7b0c9b6d1f.
+  - Integration commit e177d85146b731ddde92352c8175d85532289d6d, message "fix(deps): integrate security-patched Prisma".
+  - Exactly the 11 approved allowlist files committed (998 insertions, 44 deletions); staged SHA-256 verification
+    11/11 MATCH against step5/doc-correction/DC4-allowlist-11.sha256, 0 mismatches, STAGED-INTEGRITY-PASS exit code 0;
+    staged line endings 11/11 LF; staged whitespace check PASS; post-commit working tree CLEAN.
+  - Earlier review (human-reported): exactly 11 expected changed paths, nothing unexpected; package.json and
+    package-lock.json diffs accepted; original lockfile backup SHA-256 MATCH; verify-lock.mjs PASS exit code 0;
+    tooling and .npmrc hashes MATCH; git diff --check no whitespace errors.
+  - The docs closeout that records this commit (this SM-01 update) is made after the commit and is not part of e177d85.
+HUMAN APPROVAL: Step 5 G0/G1, M01-M05, Setup-2, G1b, D01-D04 results accepted by the human on 2026-12-08; cleanup
+  results reported and Step 5 closure approved on 2026-12-09; documentation corrections approved, integration review
+  and local commit completed and SM-01 closeout approved by the human on 2026-12-09. Merge, push and production
+  deployment NOT approved.
+COMMIT RECOMMENDATION: Integration committed as e177d85146b731ddde92352c8175d85532289d6d ("fix(deps): integrate security-patched Prisma").
+  This documentation closeout: separate human commit, suggested "docs(sm-01): record Prisma integration closeout".
+
+SM-01 MAIN-BRANCH INTEGRATION VALIDATION (separate record; the historical SM-01 record above, its evidence and its
+original validation scope are unchanged)
+STATUS: PROCESSING - compatibility verification PASSED (human-executed Step 5.7, 2026-12-09); final commit and local
+  merge PENDING owner execution. Production approval NOT GRANTED. No remote push, deployment or public disclosure
+  approved.
+CONTEXT: worktree D:\1Asli\Restaurant-prisma-main, branch integrate/prisma-main, main baseline
+  afcbefe0f27777a874d96755af27aac3f02b9f7e; approved patched Prisma @zainab-mujahid/prisma@7.10.1-security.1
+  (integration commit e177d85 applied by the human with cherry-pick --no-commit; docs/progress-tracker.txt header
+  conflict resolved as approved).
+INITIAL RESULT: main unit suite 316/318 passed, 2 failed (scripts/db/check-contract.spec.ts APPLICATION_TABLES offline
+  migrate diff; scripts/db/schema-check-prisma.spec.ts pinned local Prisma CLI). Root cause: outdated hardcoded Prisma
+  CLI version guard (7.10.1) in prismaEntryPoint() and missing verified schema-engine propagation to schema-check
+  Prisma subprocesses (the allowlisted child environment dropped PRISMA_SCHEMA_ENGINE_BINARY).
+COMPATIBILITY CORRECTION (owner-approved; only these three backend files were modified):
+  - backend/scripts/db/schema-check-prisma.ts: CLI name AND version validated against the fixed repository manifest
+    backend/tools/prisma-lock/approved-prisma.json (placement, package version and root alias must agree); existing
+    path containment, realpath and symlink/junction checks preserved; schema engine verified before every run by
+    reusing the existing approved tools/prisma-lock/engine-verify.mjs; only a verified engine path can enter the
+    restricted allowlist child environment (parent PRISMA_*, proxy and database variables are not inherited); a
+    missing or invalid engine is a hard failure (no test skip, cache fallback or automatic download).
+  - backend/scripts/db/schema-check-prisma.spec.ts: 33 regression tests added (positive and negative: manifest
+    validation, CLI identity, path containment, engine verification, child environment); existing tests unchanged.
+  - backend/scripts/db/check-contract.spec.ts: verified engine propagation only; assertions and expected schema
+    unchanged.
+  - One semantically equivalent optional-chaining lint correction (schema-check-prisma.ts line 70).
+  - Final SHA-256 (independently verified by the owner):
+    schema-check-prisma.ts      D38BC3CDA9FE0FA676E4C344909C71490EC2075E31917388DC8C1736B2E29305
+    schema-check-prisma.spec.ts 6F792AAEDAF57D37DB6D0E74973E0ED3D3BF6984CB0B0A047B390F5401A5BB5B
+    check-contract.spec.ts      E0ABBD3B5B08BB15BACC844085FCD9C173B298E478C01BCA6A4A088AC21CF5B6
+  - Not modified: package.json, package-lock.json, .npmrc, approved-prisma.json, prisma-lock tooling, application
+    source, Prisma schema, migrations, frontend, Terraform.
+TESTS / VERIFICATION (human-executed 2026-12-09):
+  - engine-verify 11/11 PASS (exit 0); verify-install 45/45 PASS; Prisma Client generation PASS.
+  - typecheck PASS (exit 0); ESLint PASS (0 errors, 0 warnings); backend build PASS (exit 0).
+  - Focused regression tests 90/90 PASS; complete unit suite 351/351 PASS (22 files); mocked-database e2e 80/80 PASS
+    (4 files); total distinct unit + e2e tests 431/431 PASS.
+  - Missing-engine negative check: exactly 88 passed and 2 intentionally failed (exit 1) with the expected fail-closed
+    error; no schema-engine file appeared in the checked node_modules/@prisma/engines directory; the engine
+    environment was restored and engine verification passed again.
+KNOWN LIMITATIONS / BOUNDARIES:
+  - Complete network isolation is not claimed; the absence of all network activity was not independently verified.
+  - The general Prisma npm scripts (postinstall, prisma:generate, db:migrate:*) do not automatically enforce the new
+    schema-check engine guard.
+  - TOCTOU between engine verification and execution remains a residual limitation.
+  - Fresh authenticated installation was verified earlier in the integration worktree; the main integration reused
+    the verified installed dependencies.
+  - Live database tests and migrations were NOT executed against the current main integration worktree.
+HUMAN APPROVAL: compatibility correction and lint correction approved by the owner; Step 5.7 verification reported
+  PASS by the owner on 2026-12-09; this documentation closeout approved. Final commit and local merge are NOT
+  recorded as completed.
+COMMIT RECOMMENDATION: owner-executed final commit and local merge pending.
+
 
 # Additional Mandatory Implementation Requirements
 
