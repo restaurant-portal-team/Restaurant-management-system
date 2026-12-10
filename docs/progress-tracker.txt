@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-07
-Current Phase: F07 - Ingredient inventory catalog (PROCESSING)
+Last Updated: 2026-12-09
+Current Phase: F08 - Inventory restock and adjustments (PENDING; proposal and approval required)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,10 +14,10 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 6 / 21 (F01, F02, F03, F04, F05, F06)
-- In Progress: 1 (F07)
+- Completed Phases: 7 / 21 (F01, F02, F03, F04, F05, F06, F07)
+- In Progress: 0
 - Pending Phases: 14 (F08-F21)
-- Verified Tasks: 125 / 322 (F01-F06 120, F07 4, F11 1 decision item)
+- Verified Tasks: 138 / 322 (F01-F07 137, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients). The second developer must run db:migrate:deploy and D5 after
@@ -285,38 +285,38 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F07 - Ingredient inventory catalog
-Status: PROCESSING (approved 2026-12-07)
+Status: COMPLETED (2026-12-09)
 Dependencies: Prior approved foundation and relevant completed modules (F03)
-Progress: 4 / 17 (Gate 1 offline 2026-12-07; live gates + browser test pending)
+Progress: 17 / 17
 
 Backend:
-[ ] GET, POST and PATCH /api/v1/ingredients
-[ ] Units limited to g, ml and pcs
-[ ] Stock and minimum threshold validation (non-negative)
-[ ] Archive instead of unsafe deletion
-[ ] Case-insensitive unique names via name_key (pgSimpleLower)
+[x] GET, POST and PATCH /api/v1/ingredients (e2e; live isolated 2026-12-07)
+[x] Units limited to g, ml and pcs (DB enum + DTO; e2e/unit; live 2026-12-07)
+[x] Stock and minimum threshold validation (non-negative, exact decimals, PCS whole) (unit/e2e; live 2026-12-07)
+[x] Archive instead of unsafe deletion (no DELETE route; archive blocked by recipe; live 2026-12-07)
+[x] Case-insensitive unique names via name_key (pgSimpleLower) + NFC (live, incl. concurrency 2026-12-07)
 
 Frontend:
-[ ] Ingredient list with create/edit forms
-[ ] Archive action
+[x] Ingredient list with create/edit forms (tests; human browser test PASS 2026-12-09)
+[x] Archive action (tests; human browser test PASS 2026-12-09)
 
 Security:
 [x] Owner-only access (e2e 2026-12-07: 401/403 matrix, CSRF Origin)
-[ ] Ingredient and stock data never exposed to customers
+[x] Ingredient and stock data never exposed to customers (OWNER-only routes; guest 401 in e2e 2026-12-07)
 
 Testing / Verification:
-[ ] CRUD and validation tests
-[ ] Unit consistency tests
-[ ] Permission tests
+[x] CRUD and validation tests (unit 59, e2e 27, live 7; 2026-12-07)
+[x] Unit consistency tests (unit-lock rules unit + live 2026-12-07)
+[x] Permission tests (e2e 401/403 matrix + CSRF 2026-12-07)
 
 Documentation:
 [x] Ingredient endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-07)
-[ ] Plan closeout with OWASP review and test results
+[x] Plan closeout with OWASP review and test results (2026-12-09)
 
 Human Approval:
 [x] NFC name-normalization decision (deferred from F02): NFC for ingredient names (2026-12-07)
 [x] Proposal approved (2026-12-07, with corrections)
-[ ] Completion approved after verification
+[x] Completion approved after verification (2026-12-09)
 
 F07 notes: approved shells.test.tsx example swap done 2026-12-07; pending security task S-F07-1 (DELETE on ingredients).
 

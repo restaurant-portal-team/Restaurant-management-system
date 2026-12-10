@@ -314,8 +314,8 @@ NOTES / CHANGE HISTORY: 2026-12-02 created in F06 (new endpoint approved in the 
 
 FEATURE ID: F07
 METHOD + PATH: GET /api/v1/ingredients
-STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-07 (backend unit/e2e, frontend tests). Live PostgreSQL
-        verification (test:db:isolated incl. f07-ingredients) and human browser verification: PENDING.
+STATUS: IMPLEMENTED (code + backend unit/e2e + frontend tests 2026-12-07; real PostgreSQL test:db +
+        test:db:isolated 2026-12-07; human browser verification 2026-12-09)
 AUTH / ROLES: OWNER only (@Roles('OWNER') on the controller, server-side RolesGuard; session cookie). KITCHEN_STAFF and
         WAITER -> 403, no session -> 401. Never exposed through any customer/guest endpoint.
 REQUEST DTO / VALIDATION: No query parameters (any parameter -> 400).
@@ -331,13 +331,13 @@ FRONTEND CONSUMER: frontend/src/features/ingredients/use-ingredients.ts useIngre
 TEST EVIDENCE: backend unit (ingredients.service.spec.ts, quantity.spec.ts); backend e2e (ingredients.e2e-spec.ts:
         401/403 matrix, CSRF Origin, no DELETE route, validation and mass assignment, duplicate 409 with a safe body,
         no-store, no names/quantities in logs); frontend (ingredients-page.test.tsx, quantity-input.test.ts).
-        Live: test/db-isolated/f07-ingredients.db-spec.ts written, NOT RUN (needs separate approval).
+        Live: test/db-isolated/f07-ingredients.db-spec.ts - PASS 2026-12-07 (restaurant_test).
 NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections).
 
 FEATURE ID: F07
 METHOD + PATH: POST /api/v1/ingredients
-STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-07 (backend unit/e2e, frontend tests). Live PostgreSQL
-        verification (test:db:isolated incl. f07-ingredients) and human browser verification: PENDING.
+STATUS: IMPLEMENTED (code + backend unit/e2e + frontend tests 2026-12-07; real PostgreSQL test:db +
+        test:db:isolated 2026-12-07; human browser verification 2026-12-09)
 AUTH / ROLES: OWNER only (@Roles('OWNER') on the controller, server-side RolesGuard; session cookie). KITCHEN_STAFF and
         WAITER -> 403, no session -> 401. Never exposed through any customer/guest endpoint. Origin required (CSRF guard).
 REQUEST DTO / VALIDATION: CreateIngredientDto {name: string (NFC, then trim/collapse spaces, no control characters,
@@ -357,13 +357,13 @@ FRONTEND CONSUMER: use-ingredients.ts useCreateIngredient -> ingredients-page.ts
 TEST EVIDENCE: backend unit (ingredients.service.spec.ts, quantity.spec.ts); backend e2e (ingredients.e2e-spec.ts:
         401/403 matrix, CSRF Origin, no DELETE route, validation and mass assignment, duplicate 409 with a safe body,
         no-store, no names/quantities in logs); frontend (ingredients-page.test.tsx, quantity-input.test.ts).
-        Live: test/db-isolated/f07-ingredients.db-spec.ts written, NOT RUN (needs separate approval).
+        Live: test/db-isolated/f07-ingredients.db-spec.ts - PASS 2026-12-07 (restaurant_test).
 NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections).
 
 FEATURE ID: F07
 METHOD + PATH: PATCH /api/v1/ingredients/:id
-STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-07 (backend unit/e2e, frontend tests). Live PostgreSQL
-        verification (test:db:isolated incl. f07-ingredients) and human browser verification: PENDING.
+STATUS: IMPLEMENTED (code + backend unit/e2e + frontend tests 2026-12-07; real PostgreSQL test:db +
+        test:db:isolated 2026-12-07; human browser verification 2026-12-09)
 AUTH / ROLES: OWNER only (@Roles('OWNER') on the controller, server-side RolesGuard; session cookie). KITCHEN_STAFF and
         WAITER -> 403, no session -> 401. Never exposed through any customer/guest endpoint. Origin required (CSRF guard).
 REQUEST DTO / VALIDATION: :id UUID (400 otherwise). UpdateIngredientDto {name?; unit?; minimumStock? (decimal string,
@@ -384,7 +384,7 @@ FRONTEND CONSUMER: use-ingredients.ts useUpdateIngredient -> ingredients-page.ts
 TEST EVIDENCE: backend unit (ingredients.service.spec.ts, quantity.spec.ts); backend e2e (ingredients.e2e-spec.ts:
         401/403 matrix, CSRF Origin, no DELETE route, validation and mass assignment, duplicate 409 with a safe body,
         no-store, no names/quantities in logs); frontend (ingredients-page.test.tsx, quantity-input.test.ts).
-        Live: test/db-isolated/f07-ingredients.db-spec.ts written, NOT RUN (needs separate approval).
+        Live: test/db-isolated/f07-ingredients.db-spec.ts - PASS 2026-12-07 (restaurant_test).
 NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections). Audit log: ingredient_created /
         ingredient_updated fields=... / ingredient_archived / ingredient_unarchived with actor, id and request id only.
 
@@ -415,9 +415,9 @@ F06  GET    /api/v1/tables                      IMPLEMENTED (see above)
 F06  POST   /api/v1/tables                      IMPLEMENTED (see above)
 F06  PATCH  /api/v1/tables/:id                  IMPLEMENTED (see above)
 F06  POST   /api/v1/tables/:id/ordering-link    IMPLEMENTED (new in F06; see above)
-F07  GET    /api/v1/ingredients                 IMPLEMENTED (offline verified; live pending; see above)
-F07  POST   /api/v1/ingredients                 IMPLEMENTED (offline verified; live pending; see above)
-F07  PATCH  /api/v1/ingredients/:id             IMPLEMENTED (offline verified; live pending; see above)
+F07  GET    /api/v1/ingredients                 IMPLEMENTED (see above)
+F07  POST   /api/v1/ingredients                 IMPLEMENTED (see above)
+F07  PATCH  /api/v1/ingredients/:id             IMPLEMENTED (see above)
 F08  POST   /api/v1/inventory/adjustments       PLANNED
 F08  GET    /api/v1/inventory/movements         PLANNED
 F09  GET    /api/v1/menu/categories             PLANNED

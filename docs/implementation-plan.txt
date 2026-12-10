@@ -525,7 +525,7 @@ HUMAN APPROVAL: Proposal approved 2026-12-02 ("Final approve F06", safeguards 1-
 COMMIT RECOMMENDATION: feat(tables): add table management with one-time QR ordering links
 
 PHASE 07 | FEATURE F07: Ingredient inventory catalog
-STATUS: PROCESSING
+STATUS: COMPLETED
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner manages ingredients, units (g/ml/pcs), available stock, minimum thresholds and validation; archive instead of unsafe deletion.
 ACCEPTANCE CRITERIA: Ingredient CRUD, stock/min validation, unit consistency, permissions tested.
@@ -547,7 +547,7 @@ APPROVED SCOPE (human-approved 2026-12-07 with corrections; branch feature/ingre
     and test evidence). An earlier note in this record that froze api-endpoints.txt was a misunderstanding and is
     withdrawn.
   - Live DB tests require separate approval; F17 not implemented; AWS untouched.
-IMPLEMENTATION SUMMARY (2026-12-07, Gate 1 offline; live gates and human browser test pending):
+IMPLEMENTATION SUMMARY (COMPLETED 2026-12-09: Gate 1 offline, Gate 2 live and Gate 3 human browser test PASS):
   - Backend module backend/src/ingredients/: IngredientsController (OWNER only, no DELETE), IngredientsService
     (create with advisory-lock limit + INITIAL_STOCK movement in one transaction; update under SELECT ... FOR UPDATE
     with unit-change and archive rules), quantity.ts (exact bigint thousandths, decimal-string API, PCS whole numbers,
@@ -615,8 +615,38 @@ TESTS / VERIFICATION (Gate 1, offline, 2026-12-07):
   - Known test-reliability concern (documented, not hidden; no timeout or implementation change without approval):
     intermittent stall of the offline Prisma CLI `migrate diff` tests (backend). The F06 QR test timing issue is resolved
     by the approved optimisation above.
-  - NOT RUN (separate approval): npm run test:db, npm run test:db:isolated (incl. f07-ingredients), test:db:schema-check,
-    db:verify-roles; human browser test.
+LIVE VERIFICATION (Gate 2, human-approved 2026-12-07 with option (a): keep restaurant_test, no reset/cleanup):
+  - Read-only preflight: no PG* variables; all URLs loopback; every session on the same local PostgreSQL 17.12 cluster
+    (port 5432); restaurant_dev/restaurant_app, restaurant_dev/restaurant_migrator (read-only), restaurant_test/
+    restaurant_app, restaurant-dev-shadow/restaurant_migrator, restaurant_schema_check/restaurant_schema_checker;
+    migration history on dev and restaurant_test == local files (names, checksums, finished); restaurant_test: 0
+    ingredients (capacity OK), 0 tables in 9000-9999, inventory_movements INSERT t / UPDATE f / DELETE f; schema-check
+    marker OK and checker cannot CONNECT to dev/shadow/test. Backend not running. No AWS/production target.
+  - Reset scope verified before schema-check: the only DROP SCHEMA in the code base is resetPublicSchema(), guarded in
+    the same transaction (database must be restaurant_schema_check with marker, owner and role checks).
+  - npm run test:db: 52/52 PASS (restaurant_dev, rollback-only; Gate C content fingerprint unchanged; Gate C also
+    proves inventory_movements UPDATE/DELETE/SELECT FOR UPDATE -> 42501 for restaurant_app).
+  - npm run test:db:isolated: 21/21 PASS (F05 6, F06 8, F07 7). F07 evidence on real PostgreSQL: create with exact
+    decimals (1500.125) and INITIAL_STOCK movement (delta = balance = 1500.125, actor set, unit_cost NULL); rollback when
+    the movement insert fails (real FK violation) leaves no ingredient; duplicate names by case, spacing and NFC rejected
+    by the real unique index; 6 concurrent creates of one name -> exactly 1 success + 5 x 409; unit change allowed when
+    unused, refused with stock/INITIAL_STOCK movement, same unit = no change; archive refused while in a recipe,
+    unarchive works; row lock held > lock_timeout -> 503 and no change; 1000-ingredient limit (half archived) under 10
+    concurrent creates with room for 3 -> exactly 3 created, 7 x 409, total 1000, fillers removed afterwards.
+  - npm run test:db:schema-check: 10/10 PASS (disposable restaurant_schema_check only). npm run db:verify-roles: 24/24.
+  - Totals Gate 2: 107 checks PASS (52 + 21 + 10 + 24), 0 failed.
+  - Read-only post-check: restaurant_dev unchanged (2 users, 1 table, 0 ingredients, 0 movements - identical to the
+    preflight). restaurant_test: exactly 1 archived zz-f07-... ingredient + 1 INITIAL_STOCK movement persist (approved
+    accumulation; append-only); no F07 menu rows, no F06 test tables left. restaurant_test also holds 155 users that
+    the F05 suite accumulates by design (existing F05 behaviour, unchanged).
+  - Coverage notes (honest): Owner-only access and PCS whole-number validation are enforced before the database and are
+    verified by e2e/unit tests; stock-status boundaries are a pure function verified by unit tests; the recipe and
+    order-requirement unit-lock conditions are verified by unit tests (no F10/F11 data paths exist yet).
+  - Gate 3 human browser verification 2026-12-09: PASS (reported by the human: "browser test is done, every thing is
+    good") following the 16-step checklist (navigation/empty state, kg->g conversion preview, LOW/HEALTHY at equal
+    minimum/OUT statuses, PCS and decimal validation, duplicate names incl. case/spacing, minimum edit, unit lock and
+    unit change, archive/unarchive, filters and search, waiter/kitchen access, mobile/dark mode, keyboard).
+  - Git: Gate 1 code committed and pushed by the human as 9eb5faa on feature/ingredient-inventory.
 KNOWN LIMITATIONS / BLOCKERS:
   - 1000-ingredient limit is application-level. Stock changes arrive with F08 (this phase only records initial stock).
   - The archive/unit-lock recipe checks are exercised for real only in the isolated test until F10 exists.
@@ -625,8 +655,10 @@ KNOWN LIMITATIONS / BLOCKERS:
 PENDING SECURITY TASKS (separate approval):
   - S-F07-1: restaurant_app has DELETE on ingredients although the application never deletes ingredients (soft archive)
     - same least-privilege gap as S-F06-1; to be handled together with S-F06-1.
-HUMAN APPROVAL: Proposal approved 2026-12-07 with corrections. Completion NOT yet approved.
-COMMIT RECOMMENDATION: Gate 1 checkpoint: feat(ingredients): add owner ingredient catalog with exact quantities
+HUMAN APPROVAL: Proposal approved 2026-12-07 with corrections; Gate 2 approved 2026-12-07 (option a);
+  completion approved 2026-12-09 after the human browser test ("now we have to move on ... f08").
+COMMIT RECOMMENDATION: Gate 1 code: feat(ingredients): add owner ingredient catalog with exact quantities (9eb5faa);
+  verification records: docs(ingredients): record live and browser verification for F07
 
 PHASE 08 | FEATURE F08: Inventory restock and adjustments
 STATUS: PENDING
