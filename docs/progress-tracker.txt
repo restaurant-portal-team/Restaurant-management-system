@@ -4,8 +4,9 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-11 (SM-03 frontend dependency remediation; SM-02 committed 40300fd; phase statuses unchanged)
-Current Phase: F07 - Ingredient inventory catalog (PENDING; proposal and approval required)
+Last Updated: 2026-12-11 (F07 + security maintenance SM-01/SM-02/SM-03 integration; combined offline verification PASS;
+  combined live database/browser verification not executed)
+Current Phase: F08 - Inventory restock and adjustments (PENDING; proposal and approval required)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,13 +15,14 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 6 / 21 (F01, F02, F03, F04, F05, F06)
+- Completed Phases: 7 / 21 (F01, F02, F03, F04, F05, F06, F07)
 - In Progress: 0
-- Pending Phases: 15 (F07-F21)
-- Verified Tasks: 121 / 322 (F01-F06 120, F11 1 decision item)
+- Pending Phases: 14 (F08-F21)
+- Verified Tasks: 138 / 322 (F01-F07 137, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
-  none open for S-DEP-1/S-DEP-2 (remediated by SM-01/SM-02/SM-03; no authorized online audit). The second developer must run db:migrate:deploy and D5 after
+  S-F07-1 (DELETE on ingredients). S-DEP-1/S-DEP-2 remediated by SM-01/SM-02/SM-03 within the reviewed advisory
+  scope (no authorized online audit; zero vulnerabilities not claimed). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
 
@@ -285,38 +287,40 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F07 - Ingredient inventory catalog
-Status: PENDING
+Status: COMPLETED (2026-12-09)
 Dependencies: Prior approved foundation and relevant completed modules (F03)
-Progress: 0 / 17
+Progress: 17 / 17
 
 Backend:
-[ ] GET, POST and PATCH /api/v1/ingredients
-[ ] Units limited to g, ml and pcs
-[ ] Stock and minimum threshold validation (non-negative)
-[ ] Archive instead of unsafe deletion
-[ ] Case-insensitive unique names via name_key (pgSimpleLower)
+[x] GET, POST and PATCH /api/v1/ingredients (e2e; live isolated 2026-12-07)
+[x] Units limited to g, ml and pcs (DB enum + DTO; e2e/unit; live 2026-12-07)
+[x] Stock and minimum threshold validation (non-negative, exact decimals, PCS whole) (unit/e2e; live 2026-12-07)
+[x] Archive instead of unsafe deletion (no DELETE route; archive blocked by recipe; live 2026-12-07)
+[x] Case-insensitive unique names via name_key (pgSimpleLower) + NFC (live, incl. concurrency 2026-12-07)
 
 Frontend:
-[ ] Ingredient list with create/edit forms
-[ ] Archive action
+[x] Ingredient list with create/edit forms (tests; human browser test PASS 2026-12-09)
+[x] Archive action (tests; human browser test PASS 2026-12-09)
 
 Security:
-[ ] Owner-only access
-[ ] Ingredient and stock data never exposed to customers
+[x] Owner-only access (e2e 2026-12-07: 401/403 matrix, CSRF Origin)
+[x] Ingredient and stock data never exposed to customers (OWNER-only routes; guest 401 in e2e 2026-12-07)
 
 Testing / Verification:
-[ ] CRUD and validation tests
-[ ] Unit consistency tests
-[ ] Permission tests
+[x] CRUD and validation tests (unit 59, e2e 27, live 7; 2026-12-07)
+[x] Unit consistency tests (unit-lock rules unit + live 2026-12-07)
+[x] Permission tests (e2e 401/403 matrix + CSRF 2026-12-07)
 
 Documentation:
-[ ] Ingredient endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
-[ ] Plan closeout with OWASP review and test results
+[x] Ingredient endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-07)
+[x] Plan closeout with OWASP review and test results (2026-12-09)
 
 Human Approval:
-[ ] NFC name-normalization decision (deferred from F02)
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] NFC name-normalization decision (deferred from F02): NFC for ingredient names (2026-12-07)
+[x] Proposal approved (2026-12-07, with corrections)
+[x] Completion approved after verification (2026-12-09)
+
+F07 notes: approved shells.test.tsx example swap done 2026-12-07; pending security task S-F07-1 (DELETE on ingredients).
 
 ---------------------------------------------------------------------------------------------------
 
@@ -834,8 +838,8 @@ Not executed: online npm audit (no disclosure approval; zero vulnerabilities not
 
 SECURITY MAINTENANCE SM-03 - Frontend dependency remediation (S-DEP-1: cross-spawn 7.1.2, minimatch 11.0.12,
 typescript-eslint 8.75.0). Details: docs/implementation-plan.txt, SECURITY MAINTENANCE RECORD SM-03.
-Status: COMPLETED - LOCAL (2026-12-11; not committed; no push or deployment)
-SM-03 progress: 7 / 8
+Status: COMPLETED - LOCAL (2026-12-11; committed by the owner as 7390e23; no push or deployment)
+SM-03 progress: 8 / 8
 [x] Parents identified (eslint, @eslint/config-array, typescript-estree); compatibility checked; no override needed
 [x] Backups created and verified (manifests, eslint config, QR test, node_modules, docs; SHA-256 + 10180 files)
 [x] typescript-eslint ^8.75.0; offline lockfile update; full delta reviewed, no unrelated drift
@@ -843,8 +847,22 @@ SM-03 progress: 7 / 8
 [x] Single resolved cross-spawn 7.1.2, minimatch 11.0.12, brace-expansion 5.0.13, typescript-eslint 8.75.0
 [x] QR test per-test timeout 15_000 ms (only that test; assertions unchanged; stale local baseline recorded)
 [x] lint PASS; typecheck PASS; build PASS; tests 94/94 x3 default workers (QR 5642/5627/5365 ms) (re-verified 2026-12-11)
-[ ] Commit by the human (Git is human-only)
+[x] Commit by the human (Git is human-only): 7390e23 (owner-reported)
 Not executed: online npm audit (no disclosure approval; zero vulnerabilities not claimed). Backend unchanged (144 files).
+
+F07 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-11; details: docs/implementation-plan.txt, same heading)
+[x] QR test conflict resolved: incoming approved quiet-zone optimisation kept; SM-03 15_000 ms timeout superseded and
+    removed (SM-03 timing kept above as historical evidence)
+[x] Tracker conflicts resolved with both developers' records; implementation plan auto-merge reviewed; F17 stale
+    acceptance criterion corrected (exact minimum with stock > 0 is HEALTHY; F17 email decision still pending)
+[x] Security integration intact: verify-lock PASS; engine-verify PASS; verify-install PASS; npm ls --all PASS (backend +
+    frontend); 5 backend overrides, no frontend override; cross-spawn 7.1.2, minimatch 11.0.12, brace-expansion
+    5.0.13, typescript-eslint 8.75.0 in both apps; @nestjs/cli 12.0.15 (re-verified 2026-12-11)
+[x] Combined offline verification: backend lint/typecheck/build PASS, unit 410/410, e2e 107/107; frontend
+    lint/typecheck/build PASS, QR suite 7/7, full suite 125/125 x3 (quiet-zone test 26/35/22 ms) (re-verified 2026-12-11)
+[ ] Merge commit by the human (Git is human-only)
+Not executed for the merged tree: live database tests, migrations, browser verification (F07 live/browser evidence is
+historical, PHASE F07); online npm audit (zero vulnerabilities not claimed).
 
 ===================================================================================================
 

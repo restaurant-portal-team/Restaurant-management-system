@@ -13,3 +13,6 @@ GET /api/v1/tables
 POST /api/v1/tables
 PATCH /api/v1/tables/:id
 POST /api/v1/tables/:id/ordering-link
+GET /api/v1/ingredients
+POST /api/v1/ingredients
+PATCH /api/v1/ingredients/:id

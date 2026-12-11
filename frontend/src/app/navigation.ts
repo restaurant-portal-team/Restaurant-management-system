@@ -20,7 +20,7 @@ export interface NavItem {
     | { kind: 'planned'; feature: PlannedFeature }
     | { kind: 'profile' }
     /** A built section (F05 onward): the router maps the id to its page component. */
-    | { kind: 'section'; id: 'staff' | 'tables' };
+    | { kind: 'section'; id: 'staff' | 'tables' | 'ingredients' };
 }
 
 export interface NavGroup {
@@ -65,7 +65,7 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
     {
       label: 'Inventory',
       items: [
-        { label: 'Ingredients', to: '/owner/inventory/ingredients', icon: 'inventory', page: { kind: 'planned', feature: F.F07 } },
+        { label: 'Ingredients', to: '/owner/inventory/ingredients', icon: 'inventory', page: { kind: 'section', id: 'ingredients' } },
         { label: 'Stock In & Adjustments', to: '/owner/inventory/adjustments', icon: 'list', page: { kind: 'planned', feature: F.F08 } },
         { label: 'Stock History', to: '/owner/inventory/history', icon: 'history', page: { kind: 'planned', feature: F.F08 } },
         { label: 'Low Stock Alerts', to: '/owner/inventory/alerts', icon: 'alert', page: { kind: 'planned', feature: F.F17 } },
