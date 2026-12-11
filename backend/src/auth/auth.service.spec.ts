@@ -6,6 +6,7 @@ import * as passwords from './password.js';
 import type { SessionService } from './session.service.js';
 
 const PASSWORD = 'correct horse battery';
+const REQUEST_ID = 'req-12345678';
 let passwordHash: string;
 
 beforeAll(async () => {
@@ -38,7 +39,7 @@ describe('AuthService.login', () => {
   it('normalises the email, verifies the password and creates a session', async () => {
     const { service, findUnique, create } = setup(activeUser());
 
-    const result = await service.login('  Owner@Example.com ', PASSWORD, 'req-12345678');
+    const result = await service.login('  Owner@Example.com ', PASSWORD, REQUEST_ID);
 
     expect(findUnique.mock.calls[0]?.[0].where).toEqual({ email: 'owner@example.com' });
     expect(create).toHaveBeenCalledWith('user-1');
@@ -57,7 +58,7 @@ describe('AuthService.login', () => {
     const dummy = vi.spyOn(passwords, 'verifyAgainstDummy');
     const password = reason === 'bad_password' ? 'wrong password!!' : PASSWORD;
 
-    const attempt = service.login('owner@example.com', password, 'req-12345678');
+    const attempt = service.login('owner@example.com', password, REQUEST_ID);
 
     await expect(attempt).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(attempt).rejects.toThrow(INVALID_CREDENTIALS_MESSAGE);
