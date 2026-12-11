@@ -899,8 +899,8 @@ COMMIT RECOMMENDATION: integration committed and merged locally as be34b90. This
 
 SECURITY MAINTENANCE RECORD SM-02: Backend dependency remediation (cross-spawn, minimatch, NestJS CLI and
 typescript-eslint chains)
-STATUS: COMPLETED - LOCAL (2026-12-11) on branch fix/backend-dependency-security; backend only. Not committed
-  (Git is human-only); no push, deployment, migration or database access.
+STATUS: COMPLETED - LOCAL (2026-12-11) on branch fix/backend-dependency-security; backend only. Committed by the
+  owner as 40300fd (Git is human-only; reported by the owner 2026-12-11); no push, deployment, migration or database access.
 SCOPE (approved by the owner 2026-12-11, Option B): @nestjs/cli ^12.0.13 -> ^12.0.15; typescript-eslint ^8.72.2 ->
   ^8.75.0; transitive cross-spawn 7.0.6 -> 7.1.2; one TEMPORARY scoped override "@nestjs/cli": { "minimatch":
   "11.0.12" } (the original four overrides unchanged); approved-prisma.json data-only authorization of that override
@@ -961,7 +961,48 @@ REMAINING LIMITATIONS:
   - Live database tests and migrations not executed (not required; no schema or data-access change).
 HUMAN APPROVAL: plan approved 2026-12-11 (option (b) advisory verification); Option C then Option B approved;
   public cache warming approved; Option 1 test-only ESLint exception approved; all by the owner on 2026-12-11.
-COMMIT RECOMMENDATION: fix(deps): remediate backend cross-spawn and minimatch advisories
+COMMIT RECOMMENDATION: fix(deps): remediate backend cross-spawn and minimatch advisories (committed by the owner as
+  40300fd).
+
+SECURITY MAINTENANCE RECORD SM-03: Frontend dependency remediation (S-DEP-1: cross-spawn, minimatch,
+typescript-eslint chain)
+STATUS: COMPLETED - LOCAL (2026-12-11) on branch fix/backend-dependency-security (after SM-02 commit 40300fd);
+  frontend only. Not committed (Git is human-only); no push, deployment, backend change or database access.
+SCOPE (approved by the owner 2026-12-11): frontend typescript-eslint ^8.72.2 -> ^8.75.0; transitive cross-spawn
+  7.0.6 -> 7.1.2 and minimatch 11.0.8 -> 11.0.12 via semver-compatible npm update; no override. Parents: eslint
+  10.15.0 (cross-spawn ^7.0.6, minimatch ^11.0.5), @eslint/config-array 0.23.6 (minimatch ^11.0.5),
+  @typescript-eslint/typescript-estree 8.72.2 (minimatch ^10.2.2 -> 8.75.0 uses ^11.0.1). Compatible with React
+  19.3.1, Vite 8.3.8, TypeScript 6.0.3 (peer <6.1.0), ESLint 10.15.0, Node 24.18.0. Advisory findings reused from
+  SM-02 (cross-spawn 7.1.2, minimatch 11.0.12 and brace-expansion 5.0.13 outside every reviewed range).
+FILES CHANGED: frontend/package.json (one range), frontend/package-lock.json,
+  frontend/src/features/tables/qr-image.test.ts (one per-test timeout + comment), docs/implementation-plan.txt,
+  docs/progress-tracker.txt. Production QR code, assertions, fixtures, Vitest config and ESLint config unchanged.
+LOCKFILE DELTA (reviewed; no unrelated drift): typescript-eslint and @typescript-eslint/* 8.72.2 -> 8.75.0; nested
+  ignore 7.0.14 -> 7.0.17 (eslint-plugin child, ^7.0.5); cross-spawn 7.1.2; minimatch 11.0.12; nested minimatch
+  10.2.6 removed. Resolved (lockfile and node_modules, one instance each): cross-spawn 7.1.2, minimatch 11.0.12,
+  brace-expansion 5.0.13, typescript-eslint 8.75.0; no @typescript/native.
+INSTALLATION: npm install --package-lock-only and npm update cross-spawn minimatch --package-lock-only (both
+  --ignore-scripts --offline --no-audit --no-fund); final clean npm ci --ignore-scripts --offline --no-audit
+  --no-fund (240 packages; lockfile SHA-256 unchanged c8e521f8...). Public cache warming (isolated directory, empty
+  npm config, https://registry.npmjs.org/ only): qrcode-generator@2.0.4 (existing exact lockfile pin; integrity
+  matches the lockfile). Finding: the previous local frontend node_modules did NOT contain qrcode-generator (stale
+  local tree), so the historical local runtime baseline for the QR tests is incomplete.
+TEST TIMEOUT ADJUSTMENT (approved Option 1): "uses integer module scaling and a white quiet zone" in
+  qr-image.test.ts got a 15_000 ms per-test timeout. It scans every pixel of a >= 1024 px bitmap: ~1.7 s alone, but
+  timed out at the 5 s default in 4 of 6 full parallel default-worker runs (94/94 with --maxWorkers=2 and when run
+  alone). No assertion, decoder check, fixture or expected result changed; no global timeout, worker setting, skip
+  or retry. The dependency updates are not expected to affect test runtime (lint tooling and cross-spawn), but
+  because the earlier baseline could not run this test, a contributing effect is NOT conclusively ruled out.
+VERIFICATION (executed 2026-12-11, all exit 0): npm ls --all PASS; lint PASS; typecheck PASS; build PASS (177
+  modules); complete test suite 3 consecutive default-worker runs: 94/94, 94/94, 94/94 (12 files); affected QR test
+  duration 5642 ms, 5627 ms, 5365 ms. Backend: 144 tracked backend files (excluding node_modules, dist) SHA-256
+  identical before/after.
+BACKUP: pre-change frontend package.json, package-lock.json, eslint.config.js, qr-image.test.ts, node_modules and
+  both docs preserved locally (Claude scratchpad, sm03-frontend-backup-20261211; SHA-256 manifest files.sha256).
+REMAINING LIMITATIONS: no authorized online npm audit (zero vulnerabilities NOT claimed); advisory coverage limited
+  to the SM-02 reviewed advisories; the QR test runs close to 5.5 s under full parallel load.
+HUMAN APPROVAL: targeted frontend remediation approved 2026-12-11; Option 1 per-test timeout approved 2026-12-11.
+COMMIT RECOMMENDATION: fix(deps): remediate frontend cross-spawn and minimatch advisories
 
 # Additional Mandatory Implementation Requirements
 

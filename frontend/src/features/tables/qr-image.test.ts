@@ -38,7 +38,8 @@ describe('QR image generation (verified with an independent decoder)', () => {
         if (!inside) expect(bitmap.data[(y * bitmap.width + x) * 4], `${String(x)},${String(y)}`).toBe(255);
       }
     }
-  });
+    // Per-pixel scan of a >= 1024 px bitmap: ~1.7 s alone, can exceed 5 s under a fully parallel jsdom suite (SM-03).
+  }, 15_000);
 
   it('a corrupted image fails independent verification (the decoder is not a rubber stamp)', () => {
     const matrix = qrMatrix(URLS[1] ?? '');

@@ -4,7 +4,7 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-11 (SM-02 backend dependency remediation; phase statuses unchanged)
+Last Updated: 2026-12-11 (SM-03 frontend dependency remediation; SM-02 committed 40300fd; phase statuses unchanged)
 Current Phase: F07 - Ingredient inventory catalog (PENDING; proposal and approval required)
 
 LEGEND
@@ -20,7 +20,7 @@ OVERALL PROGRESS
 - Verified Tasks: 121 / 322 (F01-F06 120, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
-  S-DEP-1 (frontend dependency findings; backend chains and S-DEP-2 remediated by SM-01/SM-02). The second developer must run db:migrate:deploy and D5 after
+  none open for S-DEP-1/S-DEP-2 (remediated by SM-01/SM-02/SM-03; no authorized online audit). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
 
@@ -818,8 +818,8 @@ remote push, deployment or public disclosure approved. This documentation update
 
 SECURITY MAINTENANCE SM-02 - Backend dependency remediation (cross-spawn 7.1.2, minimatch 11.0.12, @nestjs/cli
 12.0.15, typescript-eslint 8.75.0). Details: docs/implementation-plan.txt, SECURITY MAINTENANCE RECORD SM-02.
-Status: COMPLETED - LOCAL (2026-12-11; not committed; no push or deployment)
-SM-02 progress: 9 / 10
+Status: COMPLETED - LOCAL (2026-12-11; committed by the owner as 40300fd; no push or deployment)
+SM-02 progress: 10 / 10
 [x] Public advisory verification (GitHub Advisory Database): cross-spawn 4, minimatch 10, brace-expansion 6 advisories
 [x] Backups created and verified (manifests, node_modules, generated client; SHA-256 + file count 27492/27492)
 [x] package.json ranges + temporary scoped override "@nestjs/cli": { "minimatch": "11.0.12" } (removal criteria recorded)
@@ -829,8 +829,22 @@ SM-02 progress: 9 / 10
 [x] Single resolved minimatch 11.0.12, cross-spawn 7.1.2, brace-expansion 5.0.13 (lockfile + node_modules)
 [x] Test-only ESLint exception (no-unsafe-class-instance-assignment); effective config error for src, off for tests
 [x] lint PASS; typecheck PASS; build PASS; unit 351/351 (22 files); e2e 80/80 (4 files) (re-verified 2026-12-11)
-[ ] Commit by the human (Git is human-only); frontend S-DEP-1 remains a separate pending task
+[x] Commit by the human (Git is human-only): 40300fd (owner-reported 2026-12-11); frontend S-DEP-1 handled in SM-03
 Not executed: online npm audit (no disclosure approval; zero vulnerabilities not claimed); live database tests.
+
+SECURITY MAINTENANCE SM-03 - Frontend dependency remediation (S-DEP-1: cross-spawn 7.1.2, minimatch 11.0.12,
+typescript-eslint 8.75.0). Details: docs/implementation-plan.txt, SECURITY MAINTENANCE RECORD SM-03.
+Status: COMPLETED - LOCAL (2026-12-11; not committed; no push or deployment)
+SM-03 progress: 7 / 8
+[x] Parents identified (eslint, @eslint/config-array, typescript-estree); compatibility checked; no override needed
+[x] Backups created and verified (manifests, eslint config, QR test, node_modules, docs; SHA-256 + 10180 files)
+[x] typescript-eslint ^8.75.0; offline lockfile update; full delta reviewed, no unrelated drift
+[x] Clean npm ci --ignore-scripts --offline (lockfile unchanged); npm ls --all PASS
+[x] Single resolved cross-spawn 7.1.2, minimatch 11.0.12, brace-expansion 5.0.13, typescript-eslint 8.75.0
+[x] QR test per-test timeout 15_000 ms (only that test; assertions unchanged; stale local baseline recorded)
+[x] lint PASS; typecheck PASS; build PASS; tests 94/94 x3 default workers (QR 5642/5627/5365 ms) (re-verified 2026-12-11)
+[ ] Commit by the human (Git is human-only)
+Not executed: online npm audit (no disclosure approval; zero vulnerabilities not claimed). Backend unchanged (144 files).
 
 ===================================================================================================
 
