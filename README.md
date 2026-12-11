@@ -91,13 +91,32 @@ Credential separation guarantees:
 
 ## 3. Install and run
 
-```powershell
-# Backend
-cd backend
-npm install            # also runs `prisma generate`
-npm run start:dev      # http://127.0.0.1:3000/api/v1/health
+### Backend (authorized developers only)
 
-# Frontend (second terminal)
+This repository is public, but the backend depends on an approved, security-patched Prisma build that is published
+as **private** packages (`@zainab-mujahid/*` on GitHub Packages). Installing the backend therefore requires
+authorized GitHub Packages access (`read:packages`); contributors without that access cannot complete the backend
+dependency installation. Keep the access token only in your user-level npm configuration (or a CI secret): never
+commit it, never add it to `backend/.npmrc` and never share it.
+
+Install only with the approved prisma-lock workflow (details: `backend/tools/prisma-lock/README.md`):
+
+```powershell
+cd backend
+node tools/prisma-lock/verify-lock.mjs              # verify the approved lockfile: must print PRISMA-LOCK-VERIFY-PASS
+npm ci --ignore-scripts --no-audit --no-fund        # exact lockfile; lifecycle scripts disabled
+$env:PRISMA_SCHEMA_ENGINE_BINARY = 'C:\path\to\verified\schema-engine.exe'   # approved engine for this platform
+node tools/prisma-lock/engine-verify.mjs            # must print ENGINE-VERIFY-PASS
+node node_modules/prisma/build/index.js generate    # installed local Prisma CLI (never npx)
+node tools/prisma-lock/verify-install.mjs           # must print PRISMA-INSTALL-VERIFY-PASS
+npm run start:dev                                   # http://127.0.0.1:3000/api/v1/health
+```
+
+Never run a plain `npm install` or `npm audit fix` in `backend/`, and never let Prisma download an engine itself.
+
+### Frontend (second terminal)
+
+```powershell
 cd frontend
 npm install
 npm run dev            # http://localhost:5173
@@ -284,7 +303,7 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
 - **CSRF:** every POST/PUT/PATCH/DELETE must carry an `Origin` header from `CORS_ORIGIN` (403 otherwise), in addition to `SameSite=Strict`.
 - **Passwords:** Argon2id (m=19 MiB, t=2, p=1) via `@node-rs/argon2`; new passwords 12–128 characters. Login failures return one generic `401 Invalid email or password.` with equalised timing; login is limited to 5 attempts per minute per IP.
 - **First Owner (D3):** in `backend/`, run `npm run auth:bootstrap-owner` in an interactive terminal and type the name, email and password (hidden). There are no default or seeded credentials; the script refuses if an Owner already exists and prints only the new account id. Further staff accounts are created by the Owner in F05.
-- **After pulling F03 on another laptop:** `npm install`, `npm run db:migrate:check-shadow`, `npm run db:migrate:deploy`, then run D5 (section 6.7) as `postgres`, then `npm run test:db`.
+- **After pulling F03 on another laptop:** the backend install workflow (section 3), `npm run db:migrate:check-shadow`, `npm run db:migrate:deploy`, then run D5 (section 6.7) as `postgres`, then `npm run test:db`.
 
 ### 7.2 Staff management and onboarding (F05)
 

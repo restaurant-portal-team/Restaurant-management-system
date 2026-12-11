@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-11 (F07 + security maintenance SM-01/SM-02/SM-03 integration; combined offline verification PASS;
-  combined live database/browser verification not executed)
+Last Updated: 2026-12-11 (public-repository documentation sanitization; F07 + SM-01/SM-02/SM-03 integration combined
+  offline verification PASS; combined live database/browser verification not executed; push NOT yet performed)
 Current Phase: F08 - Inventory restock and adjustments (PENDING; proposal and approval required)
 
 LEGEND
@@ -21,7 +21,8 @@ OVERALL PROGRESS
 - Verified Tasks: 138 / 322 (F01-F07 137, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
-  S-F07-1 (DELETE on ingredients). S-DEP-1/S-DEP-2 remediated by SM-01/SM-02/SM-03 within the reviewed advisory
+  S-F07-1 (DELETE on ingredients) - both open, candidates for a future separately approved SM-04 database
+  least-privilege hardening task. S-DEP-1/S-DEP-2 remediated by SM-01/SM-02/SM-03 within the reviewed advisory
   scope (no authorized online audit; zero vulnerabilities not claimed). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
@@ -761,12 +762,12 @@ Human Approval:
 
 SECURITY MAINTENANCE SM-01 - Patched Prisma integration (@zainab-mujahid/*@7.10.1-security.1, GHSA-7589-6fvf-x4pw)
 Not a phase: excluded from phase and task totals above. Integration worktree only. Details: docs/implementation-plan.txt
-(SECURITY MAINTENANCE RECORD SM-01). Evidence: D:\1Asli\PrismaIntegrationEvidence\step4 and \step5 (SHA-256 manifests).
+(SECURITY MAINTENANCE RECORD SM-01). Evidence: private owner-held evidence store, step4 and step5 (SHA-256 manifests).
 Status: COMPLETED (2026-12-09; scoped to the verified local branch integrate/prisma-7.10.1-security.1, commit
 e177d85146b731ddde92352c8175d85532289d6d; Step 5 COMPLETE; merge, push and production deployment NOT approved)
 Progress: 18 / 18
 
-Testing (temporary PostgreSQL 17.10 cluster 127.0.0.1:55432; approved successful executions: child exit code 0,
+Testing (temporary isolated loopback-only PostgreSQL 17.10 cluster; approved successful executions: child exit code 0,
 0 failed, 0 skipped; historical failed attempts (G1 run 1) recorded separately, not exit code 0):
 [x] Package/lockfile/tooling/engine verification (verify-lock, engine-verify, verify-install PASS; Step 4 + Step 5 G0)
 [x] Unit 123/123 and e2e 48/48 (historical: Step 4 evidence B5)
@@ -784,13 +785,13 @@ Testing (temporary PostgreSQL 17.10 cluster 127.0.0.1:55432; approved successful
 Security / Integrity:
 [x] G4: 13 Step 5 manifests verified, reported manifest hashes MATCH, pins and DB inputs OK (SHA-256 only, no Git)
 [x] Server log classified (136 ERROR/FATAL lines, 0 PANIC/WARNING: 133 expected incl. 116 negative-test errors;
-    2 documented G1 run-1 auth failures; 1 historical step5_admin auth failure, cause UNCONFIRMED); secret scan of
+    2 documented G1 run-1 auth failures; 1 historical temporary-cluster admin-role auth failure, cause UNCONFIRMED); secret scan of
     236 files PASS
 
 Cleanup / Approval:
 [x] Human cleanup: synthetic backend/.env and backend/.env.migrate removed (re-verified 2026-12-09: absent)
-[x] Human cleanup: temporary cluster (port 55432) stopped and D:\1Asli\PrismaStep5PG removed; original service unaffected
-    (re-verified 2026-12-09: directory absent, no 55432 listener, 5432 listeners = baseline)
+[x] Human cleanup: temporary cluster stopped and its temporary data directory removed; original service unaffected
+    (re-verified 2026-12-09: directory absent, no temporary-cluster listener, original service listeners = baseline)
 [x] Cleanup verification recorded (evidence step5\cleanup-run manifest 702427bd..., step5\closure)
 [x] Final integration review and commit by the human (Git is human-only) (human-verified 2026-12-09: commit
     e177d85146b731ddde92352c8175d85532289d6d, 11/11 approved files, staged SHA-256 11/11 MATCH, STAGED-INTEGRITY-PASS exit 0,
@@ -863,6 +864,16 @@ F07 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-11; details: docs/imple
 [ ] Merge commit by the human (Git is human-only)
 Not executed for the merged tree: live database tests, migrations, browser verification (F07 live/browser evidence is
 historical, PHASE F07); online npm audit (zero vulnerabilities not claimed).
+
+PUBLIC REPOSITORY DECISION (2026-12-11; details: docs/implementation-plan.txt, same heading)
+[x] Owner decision recorded: application repository stays PUBLIC (subject to final pre-push review); lab and packages PRIVATE
+[x] Documentation sanitized (local paths, temporary cluster identifiers, PIDs, temporary username, local account name);
+    historical evidence, hashes and limitations preserved; earlier publication-restriction statements kept as history
+[x] Root README backend install corrected to the prisma-lock workflow; approved-prisma.json trustReferences labels
+    genericized (metadata only); verify-lock, engine-verify, verify-install PASS (re-verified 2026-12-11)
+[ ] Owner review of outgoing Git history and owner-run local secret scan (pending)
+[ ] Push by the human (not performed; final push clearance NOT granted)
+Note: sanitizing the current tree does not remove information from earlier commits.
 
 ===================================================================================================
 

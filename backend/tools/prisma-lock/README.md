@@ -19,7 +19,7 @@ verify every install. Zero dependencies; Node.js ≥ 22.18 and npm 11.16.0; test
 ```sh
 cd backend
 node tools/prisma-lock/verify-lock.mjs                 # must print PRISMA-LOCK-VERIFY-PASS
-npm ci --ignore-scripts                                 # dependency lifecycle scripts stay disabled
+npm ci --ignore-scripts --no-audit --no-fund           # lifecycle scripts disabled; no online audit
 # set PRISMA_SCHEMA_ENGINE_BINARY to the absolute path of the verified engine for this platform (see below)
 node tools/prisma-lock/engine-verify.mjs                # must print ENGINE-VERIFY-PASS
 node node_modules/prisma/build/index.js generate      # verified local Prisma CLI (never npx, see below)
@@ -49,7 +49,7 @@ Ordinary add/update/remove of unrelated packages keeps the corrected graph.
 ```sh
 node tools/prisma-lock/remediate-lock.mjs check        # read-only; exit 3 = needed
 node tools/prisma-lock/remediate-lock.mjs apply        # restores peer metadata, removes the two unwanted peers
-npm install --package-lock-only --ignore-scripts --offline   # separate explicit step: npm recomputes dep flags
+npm install --package-lock-only --ignore-scripts --offline --no-audit --no-fund   # separate explicit step: npm recomputes dep flags
 node tools/prisma-lock/verify-lock.mjs
 ```
 
@@ -82,7 +82,7 @@ Limitation: `overridePins` are checked only at the root path `node_modules/<name
 ## Prisma upgrade
 
 1. Build, assess and publish the new patched release (outside RMS); record its tarball checksums.
-2. Regenerate `approved-prisma.json` with the generator kept in the security-lab evidence, from the new release record and tarballs (versions, integrity,
+2. Regenerate `approved-prisma.json` with the generator kept in the private release record, from the new release record and tarballs (versions, integrity,
    declarations, peer metadata, placements, engine commit) and review the diff in a pull request.
 3. Obtain and verify the engine for every supported platform, update `engine.pins`.
 4. Update the two alias specifiers, install, remediate if needed, run the full workflow above.
@@ -105,7 +105,7 @@ and fail closed until an engine is downloaded, verified and pinned.
 
 ## Docker / CI/CD (future, not implemented)
 
-Use `npm ci --ignore-scripts` with the committed lockfile, run `verify-lock.mjs` before it and
+Use `npm ci --ignore-scripts --no-audit --no-fund` with the committed lockfile, run `verify-lock.mjs` before it and
 `verify-install.mjs` after `prisma generate`, provide the pinned engine through a build secret or verified
 artifact (not by download during the build) with `PRISMA_SCHEMA_ENGINE_BINARY`, and use npm 11.16.0.
 Base images need the matching Prisma target (Debian/Ubuntu glibc with OpenSSL 3 for the current Linux pin).
@@ -121,7 +121,7 @@ run time. These tools never read credentials or contact a registry.
 Revert the integration commits: the two alias specifiers in `package.json`, `package-lock.json`, the `.npmrc`
 scope/save-exact lines and `tools/prisma-lock/`. Then:
 
-1. `npm ci --ignore-scripts` with the restored lockfile (lifecycle scripts stay disabled, so no engine is downloaded).
+1. `npm ci --ignore-scripts --no-audit --no-fund` with the restored lockfile (lifecycle scripts stay disabled, so no engine is downloaded).
 2. Provide a schema engine verified for the RESTORED version: its commit must equal the restored
    `@prisma/engines-version`, and its checksum must be verified before use; set `PRISMA_SCHEMA_ENGINE_BINARY` to it.
 3. Confirm `node_modules/prisma/package.json` is the restored upstream version, then generate with the local CLI:

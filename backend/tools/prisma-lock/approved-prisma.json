@@ -10,11 +10,11 @@
   },
   "trustReferences": {
     "releaseRecord": {
-      "path": "prisma-security-lab:release/7.10.1-security.1/release-record.json",
+      "path": "private-release-record:7.10.1-security.1/release-record.json",
       "sha256": "097b0b436e56c39c99f830dcc3794445dcbe8f5aaf2576bd40f4037c2212d479"
     },
     "approvedPackagesManifest": {
-      "path": "prisma-security-lab:release/7.10.1-security.1/approved-packages.sha256",
+      "path": "private-release-record:7.10.1-security.1/approved-packages.sha256",
       "sha256": "c8fbcbb92825c1e07a8c4baa32e38c43ac9bc04242b1099f862d082b7d6bb7a8"
     },
     "derivation": "Generated from the release record, the committed tarball checksum manifest and the approved tarballs' package/package.json; placements, overrides and retained upstream pins from the verified RMS lockfiles; engine pins from B5c and Step 2 evidence."

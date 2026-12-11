@@ -865,7 +865,7 @@ FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 
 SECURITY MAINTENANCE RECORD SM-01: Patched Prisma integration (@zainab-mujahid/*@7.10.1-security.1)
 (Not a phase/feature; does not change phase statuses or counts. Integration worktree only:
-D:\1Asli\Restaurant-prisma-integration, branch integrate/prisma-7.10.1-security.1.)
+a separate local integration worktree, branch integrate/prisma-7.10.1-security.1.)
 STATUS: COMPLETED (2026-12-09) - scoped to the verified LOCAL integration branch integrate/prisma-7.10.1-security.1,
   commit e177d85146b731ddde92352c8175d85532289d6d. Step 5 COMPLETE (compatibility testing, final integrity verification and human cleanup
   verified 2026-12-09); human integration review and local commit completed 2026-12-09. Merge, push and production
@@ -880,8 +880,8 @@ FILES CHANGED (integration worktree, before Step 5): backend/package.json (two a
   records in docs/implementation-plan.txt and docs/progress-tracker.txt, and on 2026-12-09 a human-approved
   documentation-only correction of backend/tools/prisma-lock/README.md; executable tooling and approved-prisma.json
   unchanged).
-STEP 5 TEST ENVIRONMENT: human-created temporary Windows-native PostgreSQL 17.10 cluster rms-step5-184b65fc956b,
-  127.0.0.1:55432, postmaster PID 24536, data dir D:\1Asli\PrismaStep5PG\data; synthetic roles restaurant_app /
+STEP 5 TEST ENVIRONMENT: human-created temporary Windows-native PostgreSQL 17.10 cluster (isolated,
+  loopback-only, non-default port, separate temporary data directory); synthetic roles restaurant_app /
   restaurant_migrator and synthetic backend/.env + backend/.env.migrate (passwords set interactively by the human, never
   recorded). Original PostgreSQL service and databases were not used.
 EXECUTION SAFEGUARDS: approved G1 sentinel (cluster identity, URL validation, 42501 shadow denial) before every RMS
@@ -907,7 +907,7 @@ TESTS / VERIFICATION (every approved, successful execution listed below: PASS, c
     133 EXPECTED (116 deliberately provoked D02/D03 negative-test errors, 14 shadow-database 42501 denials from
     sentinel/verify-roles checks, 2 deliberate S1 identity-guard test errors, 1 Prisma _prisma_migrations probe in
     M03), 2 documented G1 run-1 restaurant_app authentication failures (cause known: wrong password, fixed by the
-    human), and 1 historical step5_admin authentication failure (2026-12-08 12:59) whose cause remains UNCONFIRMED.
+    human), and 1 historical authentication failure of the temporary cluster administrative role (2026-12-08 12:59) whose cause remains UNCONFIRMED.
 SECURITY CHECKS: least-privilege role model verified (Gate D/E, F03, F05 S6 ACLs on restaurant_dev and restaurant_test);
   runtime role denied on shadow DB (42501); no credentials or full DB URLs in evidence/logs/docs (secret scan PASS).
 CORRECTIONS (append-only, documented in evidence):
@@ -919,21 +919,21 @@ CORRECTIONS (append-only, documented in evidence):
   - G4-7: Claude's Edit tool rewrote both docs files with CRLF; restored to LF with byte-identical content; the docs
     hashes recorded in final-g4 are superseded by later SM-01 updates.
 STEP 5 CLEANUP AND CLOSURE (human-executed 2026-12-09, verified by Claude 2026-12-09):
-  - Human: temporary cluster identity verified (PID 24536, port 55432, rms-step5-184b65fc956b); synthetic
+  - Human: temporary cluster identity verified (process, port and cluster identity); synthetic
     backend/.env and backend/.env.migrate removed (example files kept); pg_ctl fast shutdown rc 0; postmaster.pid,
-    55432 listener and PID 24536 absent, pg_ctl status 3; server.log and postmaster.opts copied (hashes equal);
-    D:\1Asli\PrismaStep5PG removed after 7 safety checks (no reparse points); original service postgresql-x64-17
-    Running/Automatic, port 5432 listener PID 8012, before/after identical.
+    temporary listener and postmaster process absent, pg_ctl status 3; server.log and postmaster.opts copied (hashes equal);
+    temporary data directory removed after 7 safety checks (no reparse points); original PostgreSQL service
+    Running/Automatic, its listener before/after identical.
   - Claude verification: cleanup-run manifest 702427bd762ddea7ba05016a0b60dc5d238d42a87b0bc7cc9ed3e76a8e9ba756 and
-    all 8 entries MATCH; evidence ACL Dell-only (step5 protected, 15 subdirs inherit); .env/.env.migrate and
-    D:\1Asli\PrismaStep5PG absent; no 55432 listener/socket/process; 5432 listeners equal the recorded baseline
-    (PID 8012 is the child of the service process pg_ctl.exe 5520); pins, DB inputs and 16 Step 5 manifest checks OK;
+    all 8 entries MATCH; evidence ACL owner-only (step5 protected, 15 subdirs inherit); .env/.env.migrate and
+    the temporary data directory absent; no temporary-cluster listener/socket/process; original service listeners
+    equal the recorded baseline (owned by the original service process); pins, DB inputs and 16 Step 5 manifest checks OK;
     preserved server.log = G4-reviewed 394 lines (prefix hash match) + 7 normal shutdown LOG lines, 0 ERROR/FATAL;
     pattern secret scan PASS. Exact synthetic-password matching is no longer possible (env files deleted; passwords
     not recovered or requested). No database of the original service was connected to.
-  - Observation (cause unconfirmed): 2026-12-08 12:59 FATAL password authentication failed for user step5_admin,
+  - Observation (cause unconfirmed): 2026-12-08 12:59 FATAL password authentication failed for the temporary cluster administrative role,
     during the human S1-S4 period before Claude's involvement; preserved as-is.
-EVIDENCE (restricted, Dell-only ACL): D:\1Asli\PrismaIntegrationEvidence\step5\ (subdirs g0g1-run1, g1-run2, m01-m05,
+EVIDENCE (restricted, owner-only ACL; private owner-held evidence store, not in this repository): step5\ (subdirs g0g1-run1, g1-run2, m01-m05,
   setup2-prep, setup2-run, fixture-run, g1b-d01-d04, d01b-d04, final-g4, cleanup-run, closure) and ...\step4\.
   Key manifest SHA-256: d01b-d04/SHA256SUMS-d01b-final 48207e6845540756c6ccdd5083ab86f17e7146fa001bf87245df3508ec6bab50;
   final-g4/SHA256SUMS-final-g4 fd021fc365af5e13ff4497a89c9e577d726cfa5edbfece7362d1916dc5cef94b (+ addendum
@@ -972,7 +972,7 @@ STATUS: COMPLETED - LOCAL INTEGRATION (2026-12-09): compatibility verification P
   final integration commit be34b904c70f17990b90399e4dc822cfde39a704 and local fast-forward merge into main completed
   and verified by the owner. Production approval NOT GRANTED. No remote push, deployment or public disclosure
   approved.
-CONTEXT: worktree D:\1Asli\Restaurant-prisma-main, branch integrate/prisma-main, main baseline
+CONTEXT: separate local worktree, branch integrate/prisma-main, main baseline
   afcbefe0f27777a874d96755af27aac3f02b9f7e; approved patched Prisma @zainab-mujahid/prisma@7.10.1-security.1
   (integration commit e177d85 applied by the human with cherry-pick --no-commit; docs/progress-tracker.txt header
   conflict resolved as approved).
@@ -1087,7 +1087,7 @@ VERIFICATION (executed 2026-12-11, all exit 0): verify-lock PRISMA-LOCK-VERIFY-P
   (0 problems); typecheck PASS; nest build PASS (NestJS CLI with overridden minimatch); unit 351/351 (22 files);
   mocked-database e2e 80/80 (4 files).
 BACKUP: pre-change package.json, package-lock.json, approved-prisma.json, eslint.config.js, node_modules and
-  src/generated preserved locally (Claude scratchpad, dep-remediation-backup-20261211; SHA-256 manifest files.sha256).
+  src/generated preserved in a local rollback backup outside the repository (SHA-256 manifest).
 REMAINING LIMITATIONS:
   - No authorized online npm audit; zero vulnerabilities is NOT claimed. Coverage is limited to the advisories above.
   - S-DEP-2 cross-spawn and the S-DEP-1-type backend chains are remediated; the effect finding was already fixed by
@@ -1133,7 +1133,7 @@ VERIFICATION (executed 2026-12-11, all exit 0): npm ls --all PASS; lint PASS; ty
   duration 5642 ms, 5627 ms, 5365 ms. Backend: 144 tracked backend files (excluding node_modules, dist) SHA-256
   identical before/after.
 BACKUP: pre-change frontend package.json, package-lock.json, eslint.config.js, qr-image.test.ts, node_modules and
-  both docs preserved locally (Claude scratchpad, sm03-frontend-backup-20261211; SHA-256 manifest files.sha256).
+  both docs preserved in a local rollback backup outside the repository (SHA-256 manifest).
 REMAINING LIMITATIONS: no authorized online npm audit (zero vulnerabilities NOT claimed); advisory coverage limited
   to the SM-02 reviewed advisories; the QR test runs close to 5.5 s under full parallel load.
 HUMAN APPROVAL: targeted frontend remediation approved 2026-12-11; Option 1 per-test timeout approved 2026-12-11.
@@ -1169,6 +1169,27 @@ owner, backup branch backup/security-before-f07-merge created by the owner; Clau
     F07 evidence (recorded in PHASE 07). Combined live database and browser verification of the merged tree were NOT
     executed and are not claimed.
   - Remaining: no authorized online npm audit (zero vulnerabilities not claimed); S-F06-1 and S-F07-1 pending.
+
+PUBLIC REPOSITORY DECISION AND DOCUMENTATION SANITIZATION (2026-12-11)
+  - The owner has approved keeping this application repository PUBLIC, subject to a final pre-push review. The
+    push has NOT occurred. The Prisma security lab and the private @zainab-mujahid/* packages remain PRIVATE.
+    Earlier statements that push or public disclosure were not approved are historical records of the decision
+    state at that time and are kept unchanged.
+  - Owner-approved documentation sanitization (current working tree only): absolute local worktree, data-directory,
+    evidence and rollback-backup paths replaced with generic descriptions; temporary cluster name, port, process IDs,
+    temporary administrative username and the local account name in ACL wording removed. Historical dates, test
+    counts, results, commit hashes, SHA-256 integrity hashes, approvals and security limitations are preserved. The
+    historical authentication-failure observation is kept with its cause still UNCONFIRMED.
+  - Descriptive trustReferences paths in backend/tools/prisma-lock/approved-prisma.json changed to generic
+    private-release-record labels (metadata only, consumed by no verification code; every SHA-256 value and every
+    functional field unchanged; verify-lock, engine-verify and verify-install re-run PASS).
+  - Root README backend installation corrected to the approved prisma-lock workflow (private package access required;
+    npm ci --ignore-scripts --no-audit --no-fund; verified engine; local CLI; installation verifier).
+  - S-F06-1 (DELETE on restaurant_tables) and S-F07-1 (DELETE on ingredients) remain OPEN; candidates for a future,
+    separately approved SM-04 database least-privilege hardening task (not started; no permission changed).
+  - This sanitization does NOT remove information from earlier commits. Final push clearance is NOT granted: owner
+    review of the outgoing Git history and an owner-run local secret scan remain pending.
+
 
 # Additional Mandatory Implementation Requirements
 
