@@ -67,6 +67,18 @@ names and versions, to the registry's audit service), and
 `npm ls --all` must stay clean. The strict whole-lockfile allow-list used for the integration checkpoint is
 not part of this tooling. `.npmrc` sets `save-exact=true` so new specifiers are exact.
 
+## Temporary scoped override (SM-02, 2026-12-11)
+
+`package.json` carries a fifth, temporary override `"@nestjs/cli": { "minimatch": "11.0.12" }`: @nestjs/cli 12.0.15
+pins minimatch 11.0.9, affected by GHSA-3924-r96c-gp9w. It is authorized in `approved-prisma.json`
+(`lockfile.packageJsonOverrides` and `lockfile.overridePins.minimatch`, integrity from the public registry), so
+`verify-lock.mjs` keeps failing closed on any other override set. Remove the override and both manifest entries
+together once an official @nestjs/cli release depends on minimatch >= 11.0.10, then re-run the full verification.
+
+Limitation: `overridePins` are checked only at the root path `node_modules/<name>`. A nested copy such as
+`node_modules/@nestjs/cli/node_modules/minimatch` is not detected by these tools; review the lockfile delta (every
+`minimatch` entry must be 11.0.12) and `npm ls minimatch --all` whenever dependencies change.
+
 ## Prisma upgrade
 
 1. Build, assess and publish the new patched release (outside RMS); record its tarball checksums.

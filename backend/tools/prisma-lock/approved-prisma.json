@@ -180,7 +180,10 @@
       "@types/lodash": "4.17.27",
       "@types/react": "19.3.0",
       "csstype": "3.2.3",
-      "sql-escaper": "1.7.0"
+      "sql-escaper": "1.7.0",
+      "@nestjs/cli": {
+        "minimatch": "11.0.12"
+      }
     },
     "overridePins": {
       "@types/lodash": {
@@ -202,6 +205,11 @@
         "version": "1.7.0",
         "integrity": "sha512-ZgP6E9SPnhrhWXxd8+nLKPot3Euzyo3Rpxe6EFAYz2Ffaq9Xg2SH+6d4yJi7vsQDHaQlhzQ1phAopgE6+a1UCQ==",
         "resolved": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.7.0.tgz"
+      },
+      "minimatch": {
+        "version": "11.0.12",
+        "integrity": "sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==",
+        "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.12.tgz"
       }
     },
     "retainedUpstream": {

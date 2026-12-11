@@ -47,6 +47,8 @@ export default defineConfig([
   {
     files: ['**/*.spec.ts', '**/*.e2e-spec.ts', '**/*.db-spec.ts'],
     rules: {
+      // Test fixtures pass plain object literals for data-only DTOs and Nest options (typescript-eslint 8.75 rule).
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
       '@typescript-eslint/unbound-method': 'off',
