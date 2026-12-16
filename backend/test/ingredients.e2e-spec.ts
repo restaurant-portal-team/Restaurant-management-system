@@ -22,6 +22,9 @@ const FLOUR_ID = '0190a000-0000-7000-8000-0000000000b1';
 const UNKNOWN_ID = '0190a000-0000-7000-8000-0000000000ff';
 
 let passwordHash: string;
+/** JSON snapshot that also serialises the F08 bigint stockVersion. */
+const snapshot = (rows: unknown): string =>
+  JSON.stringify(rows, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
 const logged: string[] = [];
 
 function combinedDb(ingredients: FakeIngredientsDb) {
@@ -125,11 +128,11 @@ describe('F07 ingredients (e2e)', () => {
       async (email) => {
         const cookie = await login(email);
         expect((await http().get('/api/v1/ingredients').set('Cookie', cookie)).status).toBe(403);
-        const before = JSON.stringify(db.ingredients);
+        const before = snapshot(db.ingredients);
         for (const [method, path, body] of mutations) {
           expect((await send(method, path).set('Origin', ORIGIN).set('Cookie', cookie).send(body)).status).toBe(403);
         }
-        expect(JSON.stringify(db.ingredients)).toBe(before);
+        expect(snapshot(db.ingredients)).toBe(before);
       },
     );
 

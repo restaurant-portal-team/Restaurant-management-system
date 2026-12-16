@@ -10,6 +10,8 @@ import { LoginPage } from '../routes/login-page';
 import { NotFoundPage } from '../routes/not-found-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
 import { StaffPage } from '../routes/staff-page';
+import { StockAdjustmentsPage } from '../routes/stock-adjustments-page';
+import { StockHistoryPage } from '../routes/stock-history-page';
 import { TablesPage } from '../routes/tables-page';
 import { ComingSoonPage, OverviewPage, ProfilePage } from '../routes/workspace-pages';
 import { type NavItem, navItems, type ShellKind } from './navigation';
@@ -29,6 +31,8 @@ function pageFor(shell: ShellKind, item: NavItem) {
     case 'section':
       if (item.page.id === 'tables') return <TablesPage />;
       if (item.page.id === 'ingredients') return <IngredientsPage />;
+      if (item.page.id === 'adjustments') return <StockAdjustmentsPage />;
+      if (item.page.id === 'history') return <StockHistoryPage />;
       return <StaffPage />;
   }
 }

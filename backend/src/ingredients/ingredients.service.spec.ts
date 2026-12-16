@@ -210,6 +210,42 @@ describe('IngredientsService.create', () => {
   });
 });
 
+describe('F08 stock-version protocol in F07 edits', () => {
+  it('starts new ingredients at version 0 (also with initial stock)', async () => {
+    const db = createFakeIngredientsDb();
+    await service(db).create({ name: 'Rice', unit: 'G', initialStock: '10', minimumStock: '1' }, OWNER);
+    expect(db.ingredients[0]?.stockVersion).toBe(0n);
+  });
+
+  it.each([
+    ['minimum stock change', { minimumStock: '7' }],
+    ['unit change', { unit: 'ML' as const }],
+    ['archive', { isArchived: true }],
+  ])('increments exactly once on an actual %s', async (_label, changes) => {
+    const i = fakeIngredient({ name: 'Oil', nameKey: 'oil', minimumStock: '2.000' });
+    const db = createFakeIngredientsDb([i]);
+    await service(db).update(i.id, changes, OWNER);
+    expect(db.ingredients[0]?.stockVersion).toBe(1n);
+  });
+
+  it('does not increment for name-only changes, identical values or failed updates', async () => {
+    const i = fakeIngredient({ name: 'Oil', nameKey: 'oil', minimumStock: '2.000', stockQuantity: '5.000' });
+    const db = createFakeIngredientsDb([i]);
+    await service(db).update(i.id, { name: 'Olive Oil' }, OWNER);
+    await service(db).update(i.id, { minimumStock: '2', unit: 'G', isArchived: false }, OWNER);
+    await expect(service(db).update(i.id, { unit: 'ML' }, OWNER)).rejects.toThrow(ConflictException);
+    db.failNext('update', new Error('connection lost'));
+    await expect(service(db).update(i.id, { minimumStock: '9' }, OWNER)).rejects.toThrow('connection lost');
+    expect(db.ingredients[0]?.stockVersion).toBe(0n);
+    expect(db.ingredients[0]?.minimumStock).toBe('2.000');
+  });
+
+  it('keeps the F07 API contract unchanged (no stockVersion in the view)', async () => {
+    const db = createFakeIngredientsDb([fakeIngredient({ name: 'Oil', nameKey: 'oil' })]);
+    expect((await service(db).list())[0]).not.toHaveProperty('stockVersion');
+  });
+});
+
 describe('IngredientsService.update', () => {
   it('rejects an empty update and unknown ids', async () => {
     const svc = service(createFakeIngredientsDb());

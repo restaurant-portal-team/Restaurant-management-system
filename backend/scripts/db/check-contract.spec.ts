@@ -33,13 +33,23 @@ const normalized = new Map(
   ]),
 );
 
+/** CHECK constraint names left in place after applying the migrations in order (adds minus drops). */
+function liveCheckNames(sqls: string[]): string[] {
+  const live = new Set<string>();
+  for (const sql of sqls) {
+    for (const m of sql.matchAll(/DROP CONSTRAINT "([a-z0-9_]+)"/g)) live.delete(m[1] ?? '');
+    for (const m of sql.matchAll(/ADD CONSTRAINT "([a-z0-9_]+)" CHECK/g)) live.add(m[1] ?? '');
+  }
+  return [...live].sort();
+}
+
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 describe('reviewed CHECK constraint contract vs approved migrations (offline)', () => {
   it('lists unique constraint names', () => {
     const names = CHECK_CONSTRAINTS.map((c) => c.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toHaveLength(45);
+    expect(names).toHaveLength(48);
   });
 
   it.each(CHECK_CONSTRAINTS.map((c) => [c.name, c] as const))(
@@ -60,14 +70,16 @@ describe('reviewed CHECK constraint contract vs approved migrations (offline)', 
   );
 
   it('covers every CHECK constraint the migrations leave in place, and no migration renames a constraint', () => {
-    const live = new Set<string>();
-    for (const folder of folders) {
-      const sql = normalized.get(folder) ?? '';
-      expect(sql, folder).not.toMatch(/RENAME CONSTRAINT/i);
-      for (const m of sql.matchAll(/DROP CONSTRAINT "([a-z0-9_]+)"/g)) live.delete(m[1] ?? '');
-      for (const m of sql.matchAll(/ADD CONSTRAINT "([a-z0-9_]+)" CHECK/g)) live.add(m[1] ?? '');
-    }
-    expect([...live].sort()).toEqual(CHECK_CONSTRAINTS.map((c) => c.name).sort());
+    for (const folder of folders) expect(normalized.get(folder), folder).not.toMatch(/RENAME CONSTRAINT/i);
+    expect(liveCheckNames(folders.map((f) => normalized.get(f) ?? ''))).toEqual(CHECK_CONSTRAINTS.map((c) => c.name).sort());
+  });
+
+  it('detects a CHECK constraint missing from the migrations (negative test)', () => {
+    const withoutLast = folders.map((f) =>
+      (normalized.get(f) ?? '').replace(/, ADD CONSTRAINT "inventory_movements_request_hash_format_chk" CHECK \(.*?\$'\)/, ''),
+    );
+    expect(liveCheckNames(withoutLast)).not.toEqual(CHECK_CONSTRAINTS.map((c) => c.name).sort());
+    expect(liveCheckNames(withoutLast)).not.toContain('inventory_movements_request_hash_format_chk');
   });
 
   it('records canonical definitions in PostgreSQL deparse form', () => {

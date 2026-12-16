@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-09
-Current Phase: F08 - Inventory restock and adjustments (PENDING; proposal and approval required)
+Last Updated: 2026-12-13
+Current Phase: F08 - Inventory restock and adjustments (PROCESSING)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -15,9 +15,9 @@ README.md, docs/api-endpoints.txt or prior approved session records, not re-run 
 
 OVERALL PROGRESS
 - Completed Phases: 7 / 21 (F01, F02, F03, F04, F05, F06, F07)
-- In Progress: 0
-- Pending Phases: 14 (F08-F21)
-- Verified Tasks: 138 / 322 (F01-F07 137, F11 1 decision item)
+- In Progress: 1 (F08)
+- Pending Phases: 13 (F09-F21)
+- Verified Tasks: 141 / 322 (F01-F07 137, F08 3, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients). The second developer must run db:migrate:deploy and D5 after
@@ -323,9 +323,9 @@ F07 notes: approved shells.test.tsx example swap done 2026-12-07; pending securi
 ---------------------------------------------------------------------------------------------------
 
 PHASE F08 - Inventory restock and adjustments
-Status: PENDING
+Status: PROCESSING (approved 2026-12-10)
 Dependencies: Prior approved foundation and relevant completed modules (F07)
-Progress: 0 / 15
+Progress: 3 / 15 (Gate 1 offline 2026-12-13; migration execution, live gates and browser test pending)
 
 Backend:
 [ ] POST /api/v1/inventory/adjustments for stock-in, waste and correction, with a mandatory reason
@@ -338,7 +338,7 @@ Frontend:
 [ ] Movement history view
 
 Security:
-[ ] Owner-only access
+[x] Owner-only access (e2e 2026-12-13: 401/403 incl. replays, CSRF)
 [ ] inventory_movements stays append-only (consistent with E1)
 
 Testing / Verification:
@@ -347,11 +347,11 @@ Testing / Verification:
 [ ] Audit trail completeness tests
 
 Documentation:
-[ ] Inventory endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
+[x] Inventory endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-13)
 [ ] Plan closeout with OWASP review and test results
 
 Human Approval:
-[ ] Proposal approved
+[x] Proposal approved (2026-12-10, A2 Option 1 + additive migration files)
 [ ] Completion approved after verification
 
 ---------------------------------------------------------------------------------------------------

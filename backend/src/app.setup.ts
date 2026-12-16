@@ -32,7 +32,8 @@ export function configureApp(app: INestApplication): void {
       callback(null, origin === undefined || allowedOrigins.has(origin));
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Accept', 'X-Request-Id'],
+    // Idempotency-Key: F08 stock mutations (human-approved 2026-12-13).
+    allowedHeaders: ['Content-Type', 'Accept', 'X-Request-Id', 'Idempotency-Key'],
     exposedHeaders: ['X-Request-Id'],
     credentials: true,
     maxAge: 600,

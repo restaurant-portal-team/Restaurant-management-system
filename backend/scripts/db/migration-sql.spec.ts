@@ -33,6 +33,9 @@ const REMEDIATION_ALLOWED_DROPS = [
 /** F03 (decision D1): additive staff_sessions table. */
 const SESSIONS_MIGRATION = '20261120100000_staff_sessions';
 
+/** F08 (human-approved 2026-12-10): additive stock_version and idempotency columns. */
+const F08_MIGRATION = '20261210120000_f08_stock_version_idempotency';
+
 /** Removes the approved DROP CONSTRAINT clauses (remediation migration only) before forbidden-statement scans. */
 function withoutApprovedDrops(folder: string, code: string): string {
   if (folder !== REMEDIATION_MIGRATION) return code;
@@ -71,6 +74,38 @@ function sqlStatements(sql: string): string[] {
     .split(';')
     .map((statement) => statement.trim().replace(/\s+/g, ' '))
     .filter(Boolean);
+}
+
+const ADD_COLUMNS = /^ALTER TABLE "([a-z_]+)" (ADD COLUMN .+)$/;
+const COLUMN_DEFINITION = /^"[a-z_]+" [A-Za-z0-9_"(),. ]+$/;
+
+/**
+ * Folds approved additive `ALTER TABLE "t" ADD COLUMN ...` statements (Prisma-generated, in a LATER migration) into the
+ * earlier `CREATE TABLE "t"` statement, at the position `prisma migrate diff --from-empty` uses (after the last column,
+ * before the primary-key constraint). Strict: an ALTER TABLE that is not purely ADD COLUMN is left unchanged (so it must
+ * match the fresh diff verbatim), and an ADD COLUMN whose definition or target CREATE TABLE cannot be recognised throws
+ * instead of being discarded. Column types, defaults and nullability are compared verbatim afterwards.
+ */
+function foldAdditiveColumns(statements: string[]): string[] {
+  const result = [...statements];
+  for (let i = 0; i < result.length; i += 1) {
+    const match = ADD_COLUMNS.exec(result[i] ?? '');
+    if (!match) continue;
+    const table = match[1] ?? '';
+    const definitions = (match[2] ?? '').split(/, ?ADD COLUMN /).map((d) => d.replace(/^ADD COLUMN /, '').trim());
+    for (const definition of definitions) {
+      if (!COLUMN_DEFINITION.test(definition)) throw new Error(`Unrecognised ADD COLUMN definition on ${table}`);
+    }
+    const createIndex = result.findIndex((st) => st.startsWith(`CREATE TABLE "${table}" (`));
+    if (createIndex === -1 || createIndex > i) throw new Error(`ADD COLUMN on ${table} without an earlier CREATE TABLE`);
+    const pkey = `CONSTRAINT "${table}_pkey"`;
+    const create = result[createIndex] ?? '';
+    if (create.split(pkey).length !== 2) throw new Error(`CREATE TABLE ${table} has no single primary-key constraint`);
+    result[createIndex] = create.replace(pkey, `${definitions.join(', ')}, ${pkey}`);
+    result.splice(i, 1);
+    i -= 1;
+  }
+  return result;
 }
 
 function generatedBlock(sql: string): string {
@@ -309,6 +344,69 @@ describe('Prisma migrations (offline)', () => {
     });
   });
 
+  describe('F08 stock version and idempotency migration (approved 2026-12-10)', () => {
+    const code = stripComments(readMigration(F08_MIGRATION));
+    const statements = code
+      .split(';')
+      .map((st) => st.trim().replace(/\s+/g, ' '))
+      .filter(Boolean);
+
+    it('exists and sorts after the F03 migration', () => {
+      const folders = migrationFolders();
+      expect(folders).toContain(F08_MIGRATION);
+      expect(folders.indexOf(F08_MIGRATION)).toBeGreaterThan(folders.indexOf(SESSIONS_MIGRATION));
+    });
+
+    it('is additive only: exactly the approved columns, one unique index and three CHECK constraints', () => {
+      expect(statements).toEqual([
+        'BEGIN',
+        "SET LOCAL lock_timeout = '5s'",
+        "SET LOCAL statement_timeout = '60s'",
+        'ALTER TABLE "ingredients" ADD COLUMN "stock_version" BIGINT NOT NULL DEFAULT 0',
+        'ALTER TABLE "inventory_movements" ADD COLUMN "idempotency_key" UUID, ADD COLUMN "request_hash" CHAR(64)',
+        'CREATE UNIQUE INDEX "inventory_movements_idempotency_key_key" ON "inventory_movements"("idempotency_key")',
+        'ALTER TABLE "ingredients" ADD CONSTRAINT "ingredients_stock_version_non_negative_chk" CHECK ("stock_version" >= 0)',
+        'ALTER TABLE "inventory_movements" ADD CONSTRAINT "inventory_movements_idempotency_pair_chk" CHECK (("idempotency_key" IS NULL) = ("request_hash" IS NULL)), ADD CONSTRAINT "inventory_movements_request_hash_format_chk" CHECK ("request_hash" IS NULL OR "request_hash" ~ \'^[0-9a-f]{64}$\')',
+        'COMMIT',
+      ]);
+    });
+  });
+
+  describe('additive-column drift normalisation (negative tests)', () => {
+    const base = [
+      'CREATE TABLE "t" ( "id" UUID NOT NULL, "a" INTEGER NOT NULL, CONSTRAINT "t_pkey" PRIMARY KEY ("id") )',
+    ];
+    const fresh = (columns: string, extra: string[] = []) => [
+      `CREATE TABLE "t" ( "id" UUID NOT NULL, "a" INTEGER NOT NULL, ${columns}, CONSTRAINT "t_pkey" PRIMARY KEY ("id") )`,
+      ...extra,
+    ];
+    const folded = (alter: string, extra: string[] = []) => foldAdditiveColumns([...base, alter, ...extra]).sort();
+    const target = fresh('"v" BIGINT NOT NULL DEFAULT 0', ['CREATE UNIQUE INDEX "t_v_key" ON "t"("v")']).sort();
+    const alterV = 'ALTER TABLE "t" ADD COLUMN "v" BIGINT NOT NULL DEFAULT 0';
+    const index = ['CREATE UNIQUE INDEX "t_v_key" ON "t"("v")'];
+
+    it('matches when the additive column and index are exactly right', () => {
+      expect(folded(alterV, index)).toEqual(target);
+    });
+
+    it.each([
+      ['wrong column type', 'ALTER TABLE "t" ADD COLUMN "v" INTEGER NOT NULL DEFAULT 0', index],
+      ['missing column', 'ALTER TABLE "t" ADD COLUMN "w" BIGINT NOT NULL DEFAULT 0', index],
+      ['wrong default', 'ALTER TABLE "t" ADD COLUMN "v" BIGINT NOT NULL DEFAULT 1', index],
+      ['nullability difference', 'ALTER TABLE "t" ADD COLUMN "v" BIGINT DEFAULT 0', index],
+      ['missing index', alterV, []],
+    ] as const)('still detects drift: %s', (_label, alter, extra) => {
+      expect(folded(alter, [...extra])).not.toEqual(target);
+    });
+
+    it('never discards unrecognised or misplaced statements', () => {
+      expect(() => foldAdditiveColumns([...base, 'ALTER TABLE "t" ADD COLUMN "v" BIGINT; DROP TABLE x'])).toThrow(/Unrecognised/);
+      expect(() => foldAdditiveColumns(['ALTER TABLE "t" ADD COLUMN "v" BIGINT', ...base])).toThrow(/earlier CREATE TABLE/);
+      const other = 'ALTER TABLE "t" ALTER COLUMN "a" TYPE BIGINT';
+      expect(foldAdditiveColumns([...base, other])).toContain(other);
+    });
+  });
+
   it(
     'Prisma-generated blocks of all migrations together match an offline diff of the current schema (no DB connection)',
     () => {
@@ -327,10 +425,12 @@ describe('Prisma migrations (offline)', () => {
       );
       // Each Prisma-generated statement must appear exactly once across the migrations (order-insensitive),
       // so drift in any migration - or a schema change without a migration - fails this test.
-      const generated = migrationFolders()
-        .map(readMigration)
-        .filter((sql) => sql.includes(GENERATED_START))
-        .flatMap((sql) => sqlStatements(generatedBlock(sql)));
+      const generated = foldAdditiveColumns(
+        migrationFolders()
+          .map(readMigration)
+          .filter((sql) => sql.includes(GENERATED_START))
+          .flatMap((sql) => sqlStatements(generatedBlock(sql))),
+      );
       expect(generated.sort()).toEqual(sqlStatements(fresh).sort());
     },
     60_000,

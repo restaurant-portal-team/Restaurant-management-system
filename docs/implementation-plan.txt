@@ -661,17 +661,95 @@ COMMIT RECOMMENDATION: Gate 1 code: feat(ingredients): add owner ingredient cata
   verification records: docs(ingredients): record live and browser verification for F07
 
 PHASE 08 | FEATURE F08: Inventory restock and adjustments
-STATUS: PENDING
+STATUS: PROCESSING
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner records stock-in, waste and corrections with reasons and audit movements; protect against negative stock.
 ACCEPTANCE CRITERIA: Atomic stock updates and movement records; audit trail; concurrent adjustments tested.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-12-10, "Confirm, implement F08"; branch feature/inventory-adjustments):
+  - OWNER-only POST /api/v1/inventory/adjustments (STOCK_IN quantity > 0, optional note; WASTE quantity > 0 + reason;
+    ADJUSTMENT countedStock + reason, server-computed non-zero delta; STOCK_OUT never accepted; conflicting or unknown
+    fields -> 400; no cost fields) and GET /api/v1/inventory/movements (keyset pagination by created_at DESC, id DESC;
+    strict cursor/filters; archived ingredients included; current - not historical - ingredient and actor names).
+  - Exact F07 quantity utilities; PCS whole numbers; stock 0..10,000,000; insufficient stock -> 409; archived -> 409.
+  - Concurrency (A2 Option 1): SELECT ... FOR UPDATE per the F07 row-locking protocol; mandatory expectedStock AND
+    expectedStockVersion; persistent Idempotency-Key (UUID header, required) with SHA-256 request_hash of a canonical
+    validated request incl. actor; replay check before stale/version/archive checks; same key + same request -> replay
+    of the stored movement (reconstructed response, never a new movement or version increment); same key + different
+    request -> 409 without disclosing details; unique-violation follow-up lookup in a fresh transaction.
+  - Additive migration 20261210120000_f08_stock_version_idempotency (approved 2026-12-10): ingredients.stock_version
+    BIGINT NOT NULL DEFAULT 0 (+ non-negative CHECK); inventory_movements.idempotency_key UUID NULL UNIQUE,
+    request_hash CHAR(64) NULL (+ pair CHECK and lowercase-hex format CHECK). Migration files only; EXECUTION NOT
+    APPROVED (a guarded execution proposal is required before Gate 2).
+  - F07 integration: stock_version increments on actual unit / minimum / archive changes (not on name-only or identical
+    values); new ingredients start at 0; F07 API contracts unchanged.
+  - Approved test maintenance: migration-sql.spec.ts (additive ALTER folding + negative drift tests), migration-history
+    list, CHECK contract (48), check-contract.spec.ts, shells.test.tsx example -> F17 page, F07 tests/support.
+  - No AWS/F17; costs deferred to the financial phase; S-F06-1 and S-F07-1 stay pending.
+IMPLEMENTATION SUMMARY (2026-12-13, Gate 1 offline only; migration NOT executed anywhere):
+  - Migration backend/prisma/migrations/20261210120000_f08_stock_version_idempotency/migration.sql: Prisma-generated block
+    taken verbatim from an OFFLINE `prisma migrate diff --from-schema <F07 schema> --to-schema <F08 schema> --script`
+    (ADD COLUMN stock_version BIGINT NOT NULL DEFAULT 0; ADD COLUMN idempotency_key UUID, request_hash CHAR(64); CREATE
+    UNIQUE INDEX inventory_movements_idempotency_key_key) + three hand-written CHECKs (stock_version >= 0; key/hash
+    pair; request_hash lowercase 64-hex). BEGIN/COMMIT, lock_timeout 5s, statement_timeout 60s. Locking/scanning impact
+    documented in the file header (ACCESS EXCLUSIVE until COMMIT; index build scans and blocks writes; CHECK validation
+    scans each table).
+  - Backend backend/src/inventory/: InventoryController (OWNER; POST adjustments 201 / replay 200; GET movements; no
+    update/delete), InventoryService (row lock -> idempotency lookup -> archive/stale/version checks -> exact bigint
+    arithmetic -> stock + stock_version + 1 + movement insert in one transaction; fresh-statement lookup after an
+    idempotency unique violation; only that index is treated as an idempotency conflict), request-hash.ts (UUID key,
+    canonical SHA-256 incl. actor), inventory.types.ts (views, strict keyset cursor). Reuses the F07 quantity utilities.
+  - F07 integration: IngredientsService.update increments stock_version on actual unit / minimum / archive changes
+    only; protocol documented in ingredients.types.ts (mandatory for F12 and every future stock mutation path).
+  - CORS allowlist +Idempotency-Key (backend/src/app.setup.ts); api-client optional request headers
+    (frontend/src/lib/api-client.ts) - both human-approved 2026-12-13.
+  - Frontend: /owner/inventory/adjustments (ingredient picker of active ingredients, current stock + status, Stock in /
+    Waste / Count correction tabs, exact g/kg ml/L preview with new stock and status, required reason, duplicate-click
+    guard, confirmed success vs confirmed rejection vs UNKNOWN outcome with "Retry safely" reusing the same key and
+    payload, 409 -> authoritative stock reloaded and review required) and /owner/inventory/history (filters, keyset
+    "Load more", archived ingredients included, current names).
+API ENDPOINTS: POST /api/v1/inventory/adjustments, GET /api/v1/inventory/movements (docs/api-endpoints.txt and
+  docs/endpoints.txt).
+FILES CHANGED:
+  NEW backend: prisma/migrations/20261210120000_f08_stock_version_idempotency/migration.sql;
+    src/inventory/{inventory.module,inventory.controller,inventory.service,inventory.service.spec,inventory.types,
+    request-hash}.ts, src/inventory/dto/inventory.dto.ts; test/inventory.e2e-spec.ts; test/support/fake-inventory-db.ts;
+    test/db-isolated/f08-inventory.db-spec.ts (NOT RUN; needs the migration in restaurant_test).
+  NEW frontend: src/features/inventory/{inventory-api,use-inventory,idempotency,idempotency.test,stock-math}.ts;
+    src/routes/stock-adjustments-page.tsx (+ .test.tsx), src/routes/stock-history-page.tsx (+ .test.tsx).
+  MODIFIED (approved integration): backend/prisma/schema.prisma (3 fields; Prisma formatter realigned the
+    InventoryMovement field columns only), backend/src/app.module.ts, backend/src/app.setup.ts (CORS header),
+    backend/src/ingredients/{ingredients.service,ingredients.types}.ts, backend/src/ingredients/ingredients.service.spec.ts
+    (+6 tests), backend/test/support/fake-ingredients-db.ts, backend/test/ingredients.e2e-spec.ts (bigint-safe snapshot),
+    backend/scripts/db/migration-sql.spec.ts (strict additive-ALTER folding, F08 policy block, negative drift tests),
+    backend/scripts/db/check-contract.spec.ts (count 48, negative test), backend/test/contracts/check-constraints.ts
+    (+3), backend/test/db/migration-history.db-spec.ts (+1 name), frontend/src/lib/api-client.ts (headers option),
+    frontend/src/app/{navigation,router}.ts(x), frontend/src/layouts/shells.test.tsx (example -> F17 Low Stock Alerts,
+    verified route/heading/description/label), docs.
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-13; no command connected to a database):
+  - Backend: lint PASS, typecheck PASS, build PASS, prisma validate PASS, prisma generate (local client only); unit
+    432/432 PASS (was 377: inventory 32, F07 version protocol 6, migration policy/negative drift and contract tests);
+    e2e 130/130 PASS (was 107; +23 inventory: CORS preflight allows Idempotency-Key only for the web origin, 401/403
+    incl. replays, CSRF, create 201 / replay 200 / reused key 409 without details, validation and mass assignment incl.
+    STOCK_OUT and cost fields, stale/archived/insufficient 409, history validation, no update/delete routes).
+  - migration-sql.spec.ts 42/42 (drift test with folding of the approved ADD COLUMN statements; negative tests: wrong
+    type, missing column, wrong default, nullability, missing index all detected; unrecognised statements throw);
+    check-contract.spec.ts 54/54 (48 contracts; missing-CHECK negative test).
+  - Frontend: lint PASS, typecheck PASS, build PASS; tests 142/142 PASS (was 125; +17).
+  - Known reliability concern: the offline Prisma CLI diff tests stalled once more during development (35 s) and passed
+    on re-run; timeouts unchanged.
+  - NOT RUN (separate approval): migration execution anywhere; test:db (Gate C CHECK contract and migration-history
+    will FAIL until restaurant_dev is migrated - expected ordering), test:db:isolated (incl. f08), schema-check (incl.
+    deparse probe that verifies the 3 new canonical CHECK forms), verify-roles; human browser test.
+KNOWN LIMITATIONS / BLOCKERS:
+  - The 3 new CHECK canonical forms in the contract are the expected PostgreSQL deparse; verified only at Gate 2.
+  - Replay responses are rebuilt from the stored movement (balanceAfter) plus the CURRENT ingredient state; they are
+    not stored copies of the original response.
+  - History shows current ingredient/actor names (no historical snapshots in the schema).
+  - Purchase costs deferred to the financial phase (no cost fields accepted).
+PENDING SECURITY TASKS: S-F06-1, S-F07-1 unchanged.
+HUMAN APPROVAL: Proposal approved 2026-12-10; A2 Option 1 + migration files 2026-12-10; header changes 2026-12-13.
+  Migration execution and Gate 2 NOT yet approved. Completion NOT approved.
+COMMIT RECOMMENDATION: Gate 1 checkpoint: feat(inventory): add stock adjustments with idempotent movements
 
 PHASE 09 | FEATURE F09: Menu categories and dishes
 STATUS: PENDING

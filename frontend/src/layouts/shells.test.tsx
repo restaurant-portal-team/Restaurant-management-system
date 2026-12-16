@@ -54,14 +54,14 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
 
   it('shows an honest "coming soon" state (no fake data) for sections not built yet', async () => {
     mockApi(signedInAs(OWNER));
-    renderRoute('/owner/inventory/adjustments');
+    renderRoute('/owner/inventory/alerts');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Stock In & Adjustments' })).toBeInTheDocument();
-    expect(screen.getByText('Coming in F08')).toBeInTheDocument();
-    expect(screen.getByText(/Inventory restock and adjustments/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Low Stock Alerts' })).toBeInTheDocument();
+    expect(screen.getByText('Coming in F17')).toBeInTheDocument();
+    expect(screen.getByText(/Automatic low-stock alerts/)).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Owner navigation' });
-    expect(within(nav).getByRole('link', { name: 'Stock In & Adjustments' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Low Stock Alerts' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
   });
 

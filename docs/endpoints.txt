@@ -16,3 +16,5 @@ POST /api/v1/tables/:id/ordering-link
 GET /api/v1/ingredients
 POST /api/v1/ingredients
 PATCH /api/v1/ingredients/:id
+POST /api/v1/inventory/adjustments
+GET /api/v1/inventory/movements
