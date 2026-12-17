@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-16
-Current Phase: none in progress (F08 COMPLETED 2026-12-16; next pending: F09)
+Last Updated: 2026-12-17
+Current Phase: none in progress (F09 COMPLETED 2026-12-17; next pending: F10)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,13 +14,13 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 8 / 21 (F01, F02, F03, F04, F05, F06, F07, F08)
+- Completed Phases: 9 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09)
 - In Progress: 0
-- Pending Phases: 13 (F09-F21)
-- Verified Tasks: 153 / 322 (F01-F08 152, F11 1 decision item)
+- Pending Phases: 12 (F10-F21)
+- Verified Tasks: 171 / 322 (F01-F09 170, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
-  S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients). After pulling F08 the second developer must run db:migrate:deploy
+  S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables). After pulling F08 the second developer must run db:migrate:deploy
   (and the restaurant_test config if used). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
@@ -358,39 +358,39 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F09 - Menu categories and dishes
-Status: PENDING
+Status: COMPLETED (2026-12-17)
 Dependencies: Prior approved foundation and relevant completed modules (F03)
-Progress: 0 / 18
+Progress: 18 / 18
 
 Backend:
-[ ] Menu category endpoints (GET/POST /api/v1/menu/categories and update)
-[ ] Menu item endpoints (GET/POST/PATCH /api/v1/menu-items)
-[ ] Price validation (positive, money precision)
-[ ] Availability toggle
-[ ] Optional image handling (only if approved)
-[ ] Public customer menu returns only public fields and excludes inactive items
+[x] Menu category endpoints (GET/POST /api/v1/menu/categories and update) (unit + e2e 2026-12-17; PATCH /menu/categories/:id)
+[x] Menu item endpoints (GET/POST/PATCH /api/v1/menu-items) (unit + e2e 2026-12-17)
+[x] Price validation (positive, money precision) (unit + e2e 2026-12-17: 0.01..1000000.00, 2 dp, strings only)
+[x] Availability toggle (unit + e2e 2026-12-17; D1 recipe rule, archive rules)
+[x] Optional image handling (only if approved) - N/A by D2: not approved for F09; imageUrl rejected (e2e 2026-12-17)
+[x] Public customer menu returns only public fields and excludes inactive items (unit + e2e 2026-12-17: exact allowlist)
 
 Frontend:
-[ ] Owner category and dish management pages
-[ ] Availability toggle UI
+[x] Owner category and dish management pages (frontend tests; human browser test 2026-12-17)
+[x] Availability toggle UI (disabled without recipe per D1; frontend tests; browser 2026-12-17)
 
 Security:
-[ ] Owner-only writes
-[ ] No recipe, cost or stock leakage in public responses
-[ ] Image upload type/size validation (if images are approved)
+[x] Owner-only writes (unit + e2e 2026-12-17: 401/403 matrix, CSRF, state unchanged)
+[x] No recipe, cost or stock leakage in public responses (unit + e2e 2026-12-17)
+[x] Image upload type/size validation (if images are approved) - N/A by D2 (no upload route exists)
 
 Testing / Verification:
-[ ] CRUD and pricing validation tests
-[ ] Inactive-item filtering tests
-[ ] Role permission tests
+[x] CRUD and pricing validation tests (unit + e2e 2026-12-17)
+[x] Inactive-item filtering tests (unit + e2e 2026-12-17; live 2026-12-17)
+[x] Role permission tests (unit + e2e 2026-12-17)
 
 Documentation:
-[ ] Menu endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
-[ ] Plan closeout with OWASP review and test results
+[x] Menu endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-17)
+[x] Plan closeout with OWASP review and test results (2026-12-17)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-17, D1-D5)
+[x] Completion approved after verification (2026-12-17, "Browser test done")
 
 ---------------------------------------------------------------------------------------------------
 

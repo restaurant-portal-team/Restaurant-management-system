@@ -9,6 +9,7 @@ import { IngredientsPage } from '../routes/ingredients-page';
 import { LoginPage } from '../routes/login-page';
 import { NotFoundPage } from '../routes/not-found-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
+import { MenuPage } from '../routes/menu-page';
 import { StaffPage } from '../routes/staff-page';
 import { StockAdjustmentsPage } from '../routes/stock-adjustments-page';
 import { StockHistoryPage } from '../routes/stock-history-page';
@@ -33,6 +34,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'ingredients') return <IngredientsPage />;
       if (item.page.id === 'adjustments') return <StockAdjustmentsPage />;
       if (item.page.id === 'history') return <StockHistoryPage />;
+      if (item.page.id === 'menu') return <MenuPage />;
       return <StaffPage />;
   }
 }

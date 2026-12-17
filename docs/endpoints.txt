@@ -18,3 +18,10 @@ POST /api/v1/ingredients
 PATCH /api/v1/ingredients/:id
 POST /api/v1/inventory/adjustments
 GET /api/v1/inventory/movements
+GET /api/v1/menu/categories
+POST /api/v1/menu/categories
+PATCH /api/v1/menu/categories/:id
+GET /api/v1/menu-items
+POST /api/v1/menu-items
+PATCH /api/v1/menu-items/:id
+GET /api/v1/menu

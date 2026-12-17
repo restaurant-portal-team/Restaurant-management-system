@@ -755,6 +755,10 @@ LIVE VERIFICATION (Gate 2, guarded migration execution plan human-approved 2026-
     URL. Read-only `prisma migrate status --config prisma.test-db.config.ts` confirmed restaurant_test @ 127.0.0.1:5432
     with only the F08 migration pending. Prettier PASS, typecheck PASS, npm run lint PASS (root prisma.*.config.ts
     files are outside the ESLint project, same as the existing configs).
+    CORRECTION 2026-12-17 (human-approved): the lint statement above was wrong - the exit code shown was that of `tail`.
+    The file was missing from backend/tsconfig.json "include" (the other three prisma.*.config.ts files are listed),
+    so `npm run lint` failed on it and `npm run typecheck` skipped it. Fixed by adding it to "include" (one line);
+    re-verified in F09 Gate 2 (see the F09 record).
   - Backups (human asked Claude to take them, 2026-12-16): pg_dump -Fc as restaurant_migrator (credentials passed only in
     the child-process environment, never printed) -> E:/db-backups/restaurant_dev-before-f08-20261216.dump (54,980 bytes)
     and E:/db-backups/restaurant_test-before-f08-20261216.dump (81,495 bytes), outside the repository; pg_restore --list
@@ -811,17 +815,131 @@ COMMIT RECOMMENDATION: Gate 1 code: feat(inventory): add stock adjustments with 
   Gate 2/3 records + test-db config: chore(inventory): record F08 migration rollout and verification
 
 PHASE 09 | FEATURE F09: Menu categories and dishes
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-17)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner manages categories and menu items, price, description, availability and optional images; customer menu shows only public fields.
 ACCEPTANCE CRITERIA: Menu CRUD, pricing validation, inactive-item filtering and role permissions verified.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-12-17 "yes i approve f09", recommended decisions D1-D5; no migration):
+  - OWNER-only GET/POST /api/v1/menu/categories, PATCH /api/v1/menu/categories/:id (name, sortOrder, isActive),
+    GET/POST /api/v1/menu-items, PATCH /api/v1/menu-items/:id (name, categoryId, description, price, isAvailable,
+    isArchived). No DELETE routes (soft archive). Public read-only GET /api/v1/menu (D3) returning only category
+    {id, name} and item {id, name, description, price} for active categories and available, non-archived items;
+    stricter throttle; no table token (ordering token is F11).
+  - Names via F02 normalizeName (category 1-80, item 1-120; category unique globally, item unique per category).
+    Price: decimal string, <= 2 decimals, 0.01..1,000,000.00, currency Rs/PKR (D4); JSON numbers rejected.
+    Description optional, <= 500, no control characters. Limits 50 categories / 500 items (D5).
+  - D1: isAvailable=true refused unless the dish has at least one recipe ingredient (recipes arrive in F10); archived
+    dishes are never available (archive forces isAvailable=false; unarchive stays unavailable).
+  - D2: no images in F09 (imageUrl not accepted; UI placeholder); images deferred to the S3 pipeline phase.
+  - D5: categories with items may be deactivated (items hidden from the public menu).
+  - Concurrency: unique-index races -> 409; archive/availability decisions under SELECT ... FOR UPDATE; concurrent
+    edits of the same dish are last-write-wins (single Owner; documented limitation).
+  - S-F09-1 (to record, fix separately): restaurant_app has DELETE on menu tables although the app never deletes.
+IMPLEMENTATION SUMMARY (2026-12-17, Gate 1 offline only; no migration needed - the F03 schema already has the menu
+  tables, unique indexes and CHECKs):
+  - Backend backend/src/menu/: MenuCategoriesController (OWNER: GET/POST /menu/categories, PATCH /menu/categories/:id),
+    MenuItemsController (OWNER: GET/POST /menu-items, PATCH /menu-items/:id), PublicMenuController (@Public GET /menu,
+    throttle 60/min, rejects query parameters); MenuService; money.ts (exact BigInt cents); menu.types.ts (views and the
+    public allowlist); dto/menu.dto.ts. No DELETE routes.
+  - Rules: F02 name normalisation (NFC first); category names unique, dish names unique per category (real unique
+    indexes -> 409); price strings 0.01..1,000,000.00 with <= 2 decimals (JSON numbers rejected); description NFC,
+    CRLF -> LF, newlines allowed, other control characters rejected, <= 500 code points, empty -> null; limits 50
+    categories / 500 dishes under advisory locks (20261217,9) and (20261217,10); dish updates lock the row FOR UPDATE;
+    D1 isAvailable=true needs >= 1 recipe ingredient and a non-archived dish; archive forces isAvailable=false;
+    archive + available in one request -> 400; unarchive stays off the menu; identical values are no-ops.
+  - Public menu: active categories with available, non-archived dishes only; empty categories omitted; fields
+    category {id, name} and item {id, name, description, price} only.
+  - Audit logs: menu_category_created/updated, menu_item_created/updated with actor, target, request id and changed
+    field names only (no names, prices or text).
+  - Frontend: /owner/menu (MenuPage): category cards (counts, inactive badge, edit dialog with display order,
+    activate/deactivate), dish table (placeholder image tile per D2, Rs prices, status badges incl. "Recipe needed",
+    on-menu switch with role=switch disabled without a recipe or when archived, edit dialog with live "Customers will
+    see Rs ..." preview, archive/unarchive confirmation), filters (search, category, status with counts), loading,
+    empty and retryable error states, duplicate-submit guards, aria-live notices, reduced-motion safe transitions.
+API ENDPOINTS: GET/POST /api/v1/menu/categories, PATCH /api/v1/menu/categories/:id, GET/POST /api/v1/menu-items,
+  PATCH /api/v1/menu-items/:id, GET /api/v1/menu (public) - docs/api-endpoints.txt and docs/endpoints.txt.
+FILES CHANGED:
+  NEW backend: src/menu/{menu.module,menu.controller,menu.service,menu.service.spec,menu.types,money,money.spec}.ts,
+    src/menu/dto/menu.dto.ts; test/menu.e2e-spec.ts; test/support/fake-menu-db.ts; test/db-isolated/f09-menu.db-spec.ts
+    (NOT RUN; Gate 2).
+  NEW frontend: src/features/menu/{menu-api,use-menu,money,money.test}.ts; src/routes/menu-page.tsx (+ .test.tsx).
+  MODIFIED (approved integration): backend/src/app.module.ts (MenuModule); frontend/src/app/navigation.ts and
+    router.tsx (/owner/menu becomes a section); docs.
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-17; no command connected to a database; exit codes recorded per command):
+  - Backend: typecheck exit 0, build exit 0, prisma validate exit 0; unit 484/484 PASS (was 432; +52 menu: money 36,
+    service 16 incl. D1, archive rules, limits, uniqueness, rollback, 503, filters, public allowlist); e2e 153/153 PASS
+    (was 130; +23 menu: 401/403 matrix with unchanged state, CSRF/Origin, no DELETE routes, workflow, 409/404/400,
+    mass assignment incl. imageUrl/isAvailable/nameKey, JSON-number and malformed prices, path/query validation,
+    script-like text stored verbatim, public allowlist without leaks, public query rejection, public throttle 429 after
+    60). backend lint exit 1 at Gate 1: the ONLY error was the F08 file prisma.test-db.config.ts (see discrepancy
+    below; fixed at Gate 2 -> exit 0); all F09 files lint clean.
+  - Frontend: lint exit 0, typecheck exit 0, build exit 0; tests 166/166 PASS (was 142; +24: money 14, menu page 10).
+  - Live steps were NOT RUN at Gate 1; executed at Gate 2 (below). Human browser test pending.
+LIVE VERIFICATION (Gate 2, human-approved 2026-12-17 "Approve Gate 2 + fix"; no migration):
+  - Approved F08 tooling fix applied first: backend/tsconfig.json "include" += "prisma.test-db.config.ts" (one line;
+    correction note added to the F08 record). Backend npm run lint exit 0, npm run typecheck exit 0.
+  - Read-only preflight (BEGIN READ ONLY): no PG* variables; restaurant_dev/restaurant_app and restaurant_test/
+    restaurant_app on port 5432; no other sessions; backend not running. Dev: users 2, tables 1, ingredients 5,
+    movements 6 (4 at F08 Gate 2 + 2 from the human F08 browser test), menu categories/items/recipes 0. Test: users 177,
+    ingredients 11, movements 14, menu rows 0, zz-f09 rows 0.
+  - npm run test:db:isolated: exit 0, 36/36 PASS in 5 files (F05 6, F06 8, F07 7, F08 8, F09 7). F09 on real
+    PostgreSQL 17.12: Unicode/NFC names accepted by the real name-key CHECKs and exact DECIMAL price (350.50); 6 concurrent
+    category creates with the same name (with/without trailing space) -> 1 + 5 x 409; 6 concurrent dish creates -> 1 + 5 x
+    409; D1 with a real recipe_ingredients row (409 before, available after), public menu shows exactly the allowlisted
+    dish, inactive category hides it, archive takes it off the menu; 5 rounds of concurrent archive vs publish never
+    leave a dish archived AND available; 50-category limit with 5 concurrent creates and room for 2 -> exactly 2 created,
+    3 x 409; DB CHECKs reject a wrong name key and a negative price.
+  - npm run test:db: exit 0, 52/52 PASS (restaurant_dev, rollback-only). npm run db:verify-roles: exit 0, 24/24.
+  - Read-only post-check: restaurant_dev unchanged (users 2, tables 1, ingredients 5, movements 6, menu rows 0).
+    restaurant_test: 0 zz-f09 categories/items/ingredients left (suite deletes its rows), menu rows 0; ingredients 21,
+    movements 27, users 199 = approved accumulation from re-running the F05/F07/F08 suites (archived zz-f07/zz-f08 rows,
+    F05 users).
+  - S-F09-1 confirmed live: restaurant_app has DELETE on menu_categories, menu_items, recipe_ingredients (and
+    ingredients, S-F07-1); the application never deletes them. Pending, separate approval.
+  - Gate 3 human browser verification 2026-12-17: PASS, reported by the human ("Browser test done") for the 13-step
+    checklist: empty states and disabled "Add dish"; add category, duplicate-name and display-order validation; reorder
+    via display order; add dish with "Customers will see Rs 1,450.50" preview, saved as Draft with "Recipe needed";
+    invalid price blocked; on-menu switch disabled with the recipe hint; price edit; archive/unarchive; category
+    deactivate/activate; search, category and status filters; public GET /api/v1/menu returns {"categories":[]} (D1);
+    Kitchen/Waiter cannot open the page; mobile, dark mode and keyboard. No per-step defects were reported.
+SECURITY IMPACT & OWASP / STRIDE CLOSEOUT (evidence, not a guarantee):
+  - A01 / E: OWNER-only management routes (RolesGuard; 401/403 e2e matrix with state unchanged; Kitchen/Waiter blocked
+    in browser); the only public route is read-only GET /menu. No DELETE routes.
+  - A03 Injection: DTO whitelist + forbidNonWhitelisted; Prisma parameterised queries and one tagged $queryRaw with a
+    bound UUID; strict UUID/enum/length validation; script-like text stored and returned as data (React escapes it).
+  - A04 / T: prices validated as exact strings (BigInt cents; JSON numbers rejected) with the DB CHECK as backstop;
+    isAvailable/imageUrl/nameKey not mass-assignable; D1 recipe rule and archive rules decided under a row lock (live
+    race test); limits under advisory locks (live).
+  - I: public allowlist {category id/name, item id/name/description/price} verified exactly (unit, e2e, live); no
+    stock, recipe, cost, flags or timestamps; owner views expose only hasRecipe, never recipe contents.
+  - D: public throttle 60/min (e2e 429), bounded result sizes (50/500), no query parameters accepted.
+  - R / A09: menu_category_* / menu_item_* logs with actor, target, request id and field names only.
+  - A05: Cache-Control no-store; CORS unchanged.
+  - Remaining risks: S-F09-1 (with S-F06-1, S-F07-1) least-privilege DELETE grants; last-write-wins on concurrent edits
+    of the same dish; images deferred (D2).
+DISCREPANCY FOUND IN COMPLETED F08 (reported 2026-12-17; fix human-approved and applied at F09 Gate 2):
+  - backend/prisma.test-db.config.ts (F08 Gate 2) is not listed in backend/tsconfig.json "include", unlike the other
+    three prisma.*.config.ts files, so `npm run lint` fails with a project-service parsing error and `npm run
+    typecheck` skips the file. The F08 Gate 2 record says "npm run lint PASS (root prisma.*.config.ts files are outside
+    the ESLint project, same as the existing configs)": that statement is WRONG - the shell reported the exit code of
+    `tail`, not of lint. Severity: low (tooling only; no runtime or security impact).
+  - Offline evidence for the proposed fix: a temporary tsconfig in the session scratchpad extending backend/tsconfig.json
+    with only that file: tsc exit 0 and ESLint (strict type-checked rules) exit 0.
+  - Proposed smallest fix: add "prisma.test-db.config.ts" to backend/tsconfig.json "include" (one line) and correct the
+    F08 Gate 2 sentence with a dated correction note (history preserved).
+KNOWN LIMITATIONS / BLOCKERS:
+  - D1: every dish stays a draft until F10 adds recipes (the on-menu switch is disabled with an explanation).
+  - D2: no dish images in F09 (imageUrl rejected; placeholder tile); images belong to the later S3 pipeline phase.
+  - Concurrent edits of the same dish from two Owner sessions are last-write-wins for plain fields.
+  - Category display order is a number (0-999) edited in the dialog; no drag-and-drop.
+  - S-F09-1 (pending, separate approval): restaurant_app holds DELETE on menu_categories / menu_items although the API
+    never deletes (same least-privilege gap as S-F06-1 / S-F07-1).
+  - F10 must keep D1 consistent: when a recipe becomes empty (or its last ingredient is removed), the dish must go off
+    the menu in the same transaction.
+HUMAN APPROVAL: Proposal approved 2026-12-17 (D1-D5). Gate 2 + F08 tsconfig fix approved and executed 2026-12-17.
+  Gate 3 browser test passed and completion approved 2026-12-17 ("Browser test done").
+COMMIT RECOMMENDATION: feat(menu): add owner menu management and public menu
+  (one commit for code, the F08 tsconfig fix and docs; or a separate fix(db): include test-db prisma config in tsconfig)
 
 PHASE 10 | FEATURE F10: Recipe ingredient mapping
 STATUS: PENDING
