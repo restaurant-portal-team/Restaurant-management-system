@@ -390,8 +390,9 @@ NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections). A
 
 FEATURE ID: F08
 METHOD + PATH: POST /api/v1/inventory/adjustments
-STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-13. Requires migration 20261210120000_f08_stock_version_idempotency
-        (NOT yet executed). Live PostgreSQL verification and human browser verification: PENDING.
+STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-13; migration 20261210120000_f08_stock_version_idempotency applied
+        to restaurant_dev and restaurant_test and live PostgreSQL verification PASS 2026-12-16. Human browser
+        verification: PASS 2026-12-16.
 AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard; session cookie), also for idempotent replays.
         KITCHEN_STAFF/WAITER -> 403, no session -> 401. Origin required (CSRF guard). CORS allows the Idempotency-Key
         request header for the configured web origin only.
@@ -421,13 +422,14 @@ FRONTEND CONSUMER: frontend/src/features/inventory/inventory-api.ts submitAdjust
 TEST EVIDENCE: backend unit (inventory.service.spec.ts: replay, same-key concurrency, key reuse incl. other actor and
         other ingredient, unique-index race with fresh lookup, ABA, stale version, rollback, archived, PCS, limits);
         backend e2e (inventory.e2e-spec.ts); frontend (stock-adjustments-page.test.tsx, idempotency.test.ts).
-        Live: test/db-isolated/f08-inventory.db-spec.ts written, NOT RUN.
+        Live: test/db-isolated/f08-inventory.db-spec.ts 8/8 PASS 2026-12-16.
 NOTES / CHANGE HISTORY: 2026-12-13 created in F08 (A2 Option 1, human-approved 2026-12-10).
 
 FEATURE ID: F08
 METHOD + PATH: GET /api/v1/inventory/movements
-STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-13. Requires migration 20261210120000_f08_stock_version_idempotency
-        (NOT yet executed). Live PostgreSQL verification and human browser verification: PENDING.
+STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-13; migration 20261210120000_f08_stock_version_idempotency applied
+        to restaurant_dev and restaurant_test and live PostgreSQL verification PASS 2026-12-16. Human browser
+        verification: PASS 2026-12-16.
 AUTH / ROLES: OWNER only. KITCHEN_STAFF/WAITER -> 403, no session -> 401.
 REQUEST QUERY: ListMovementsQuery {ingredientId?: UUID; type?: INITIAL_STOCK|STOCK_IN|STOCK_OUT|ADJUSTMENT|WASTE; limit?:
         1-100 (default 50); cursor?: opaque base64url}. Unknown parameters, malformed cursors (strict round-trip and
@@ -441,7 +443,7 @@ ERROR RESPONSES: 400; 401; 403; 404 (unknown ingredientId).
 BACKEND CONTROLLER / SERVICE: backend/src/inventory/ (InventoryController.history -> InventoryService.history)
 FRONTEND CONSUMER: use-inventory.ts useIngredientStock (adjustment form) and useMovementHistory -> routes/stock-history-page.tsx
 TEST EVIDENCE: backend unit (pagination without duplicates, insertion between pages, filters, strict validation); e2e;
-        frontend (stock-history-page.test.tsx). Live: f08-inventory.db-spec.ts written, NOT RUN.
+        frontend (stock-history-page.test.tsx). Live: f08-inventory.db-spec.ts PASS 2026-12-16 (keyset order, no duplicates).
 NOTES / CHANGE HISTORY: 2026-12-13 created in F08.
 
 GLOBAL API CONVENTIONS (F01)
@@ -474,8 +476,8 @@ F06  POST   /api/v1/tables/:id/ordering-link    IMPLEMENTED (new in F06; see abo
 F07  GET    /api/v1/ingredients                 IMPLEMENTED (see above)
 F07  POST   /api/v1/ingredients                 IMPLEMENTED (see above)
 F07  PATCH  /api/v1/ingredients/:id             IMPLEMENTED (see above)
-F08  POST   /api/v1/inventory/adjustments       IMPLEMENTED (offline verified; migration + live pending; see above)
-F08  GET    /api/v1/inventory/movements         IMPLEMENTED (offline verified; migration + live pending; see above)
+F08  POST   /api/v1/inventory/adjustments       IMPLEMENTED (verified offline, live and in browser 2026-12-16)
+F08  GET    /api/v1/inventory/movements         IMPLEMENTED (verified offline, live and in browser 2026-12-16)
 F09  GET    /api/v1/menu/categories             PLANNED
 F09  POST   /api/v1/menu/categories             PLANNED
 F09  GET    /api/v1/menu-items                  PLANNED

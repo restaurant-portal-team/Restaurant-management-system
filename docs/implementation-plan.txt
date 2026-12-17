@@ -661,7 +661,7 @@ COMMIT RECOMMENDATION: Gate 1 code: feat(ingredients): add owner ingredient cata
   verification records: docs(ingredients): record live and browser verification for F07
 
 PHASE 08 | FEATURE F08: Inventory restock and adjustments
-STATUS: PROCESSING
+STATUS: COMPLETED (2026-12-16)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner records stock-in, waste and corrections with reasons and audit movements; protect against negative stock.
 ACCEPTANCE CRITERIA: Atomic stock updates and movement records; audit trail; concurrent adjustments tested.
@@ -713,7 +713,8 @@ FILES CHANGED:
   NEW backend: prisma/migrations/20261210120000_f08_stock_version_idempotency/migration.sql;
     src/inventory/{inventory.module,inventory.controller,inventory.service,inventory.service.spec,inventory.types,
     request-hash}.ts, src/inventory/dto/inventory.dto.ts; test/inventory.e2e-spec.ts; test/support/fake-inventory-db.ts;
-    test/db-isolated/f08-inventory.db-spec.ts (NOT RUN; needs the migration in restaurant_test).
+    test/db-isolated/f08-inventory.db-spec.ts (8/8 PASS live 2026-12-16);
+    prisma.test-db.config.ts (Gate 2, guarded restaurant_test migration config).
   NEW frontend: src/features/inventory/{inventory-api,use-inventory,idempotency,idempotency.test,stock-math}.ts;
     src/routes/stock-adjustments-page.tsx (+ .test.tsx), src/routes/stock-history-page.tsx (+ .test.tsx).
   MODIFIED (approved integration): backend/prisma/schema.prisma (3 fields; Prisma formatter realigned the
@@ -737,19 +738,77 @@ TESTS / VERIFICATION (Gate 1, offline, 2026-12-13; no command connected to a dat
   - Frontend: lint PASS, typecheck PASS, build PASS; tests 142/142 PASS (was 125; +17).
   - Known reliability concern: the offline Prisma CLI diff tests stalled once more during development (35 s) and passed
     on re-run; timeouts unchanged.
-  - NOT RUN (separate approval): migration execution anywhere; test:db (Gate C CHECK contract and migration-history
-    will FAIL until restaurant_dev is migrated - expected ordering), test:db:isolated (incl. f08), schema-check (incl.
-    deparse probe that verifies the 3 new canonical CHECK forms), verify-roles; human browser test.
+  - Live steps were NOT RUN at Gate 1; they were executed at Gate 2 (below). Human browser test still pending.
+LIVE VERIFICATION (Gate 2, guarded migration execution plan human-approved 2026-12-16):
+  - Read-only preflight (every session BEGIN READ ONLY): no PG* variables; all URLs loopback; one PostgreSQL 17.12
+    cluster, port 5432; identities restaurant_dev/restaurant_app, restaurant_dev/restaurant_migrator, restaurant_test/
+    restaurant_app, restaurant_test/restaurant_migrator, restaurant-dev-shadow/restaurant_migrator,
+    restaurant_schema_check/restaurant_schema_checker. History on dev and test: 3 earlier migrations applied with matching
+    checksums, F08 migration NOT APPLIED, 0 DB-only migrations. restaurant_app cannot read _prisma_migrations in
+    restaurant_test (42501, expected; read with the migrator). Dev: users 2, tables 1, ingredients 5, movements 4. Test:
+    users 155, ingredients 1, movements 1, 0 zz-f08 rows. No other sessions on dev/test; backend not running.
+  - npm run db:migrate:check-shadow: isolation PASS; "No difference detected" (shadow only).
+  - npm run test:db:schema-check: 10/10 PASS (disposable restaurant_schema_check). fresh-schema compares all 48 CHECK
+    contracts with pg_get_constraintdef: the 3 new canonical forms are confirmed on PostgreSQL 17.12.
+  - NEW backend/prisma.test-db.config.ts (human-approved): restaurant_migrator URL with only the database name replaced
+    by restaurant_test; refuses any other name and refuses targets equal to the migration or shadow database; no shadow
+    URL. Read-only `prisma migrate status --config prisma.test-db.config.ts` confirmed restaurant_test @ 127.0.0.1:5432
+    with only the F08 migration pending. Prettier PASS, typecheck PASS, npm run lint PASS (root prisma.*.config.ts
+    files are outside the ESLint project, same as the existing configs).
+  - Backups (human asked Claude to take them, 2026-12-16): pg_dump -Fc as restaurant_migrator (credentials passed only in
+    the child-process environment, never printed) -> E:/db-backups/restaurant_dev-before-f08-20261216.dump (54,980 bytes)
+    and E:/db-backups/restaurant_test-before-f08-20261216.dump (81,495 bytes), outside the repository; pg_restore --list
+    readable, 120 TOC entries each, table data for all 14 tables incl. _prisma_migrations.
+  - npm run db:migrate:deploy (restaurant_dev; isolation PASS): F08 migration applied; migrate status "Database schema is
+    up to date!". prisma migrate deploy --config prisma.test-db.config.ts (restaurant_test): applied; status up to date.
+  - npm run test:db: 52/52 PASS (incl. Gate C CHECK contract and migration-history with 4 migrations).
+  - npm run test:db:isolated: 29/29 PASS (F05 6, F06 8, F07 7, F08 8). F08 on real PostgreSQL: stock-in atomically
+    updates stock, stock_version + 1 and writes one movement with key + hash; same key in parallel -> exactly one
+    movement, the others replay; same key on two ingredients in parallel -> one success, one 409 (unique index); ABA
+    stale correction rejected after +x/-x; parallel waste never drives stock negative; real FK failure rolls back stock
+    and version; append-only (UPDATE/DELETE 42501) and CHECK backstops hold; history keyset order without duplicates.
+  - npm run db:verify-roles: 24/24 PASS. Totals Gate 2: 115 checks PASS (52 + 29 + 10 + 24) + shadow dry run, 0 failed.
+  - Read-only post-check: restaurant_dev data unchanged (users 2, tables 1, ingredients 5, movements 4) with the 3 new
+    columns present; restaurant_test now users 177, ingredients 11, movements 14 (approved accumulation, option (a):
+    9 archived zz-f08 + 1 archived zz-f07 ingredients from this run, F05 test users); 0 active ingredients.
+  - Gate 3 human browser verification 2026-12-16: PASS, reported by the human ("Browser test done") for the 8-step
+    checklist: ingredient picker and current stock/status; stock in with kg preview; waste reason and insufficient-stock
+    guard; count correction equal-stock guard; stale two-tab conflict (409, stock reloaded); offline save -> unknown
+    outcome panel -> "Retry safely" producing one movement; Stock History order, type filter and Load more; Kitchen and
+    Waiter cannot open the pages. No per-step defects were reported.
+  - Git (from the repository snapshot given to this session; Claude ran no git commands): Gate 1 code committed by the
+    human as 5ea65da "feat(inventory): add stock adjustments with idempotent movements"; F07 records as 669c0eb.
+SECURITY IMPACT & OWASP / STRIDE CLOSEOUT (evidence, not a guarantee):
+  - A01 Broken Access Control / E: OWNER-only at controller level (RolesGuard), incl. replays; 401/403 e2e matrix;
+    Kitchen/Waiter blocked in browser. IDOR: single-restaurant data, ingredient existence checked under lock (404).
+  - A03 Injection: DTO whitelist + forbidNonWhitelisted; only tagged/parameterised $queryRaw with fixed positions; strict
+    UUID/enum/limit/cursor validation (e2e 400 cases).
+  - A04 Insecure Design / T: server-computed deltas from the locked row; STOCK_OUT and cost fields rejected; stock bounds
+    0..10,000,000 plus DB CHECKs; expectedStock + stock_version (ABA) proven live; idempotency key + request hash.
+  - A05 Misconfiguration: CORS allows Idempotency-Key only for the configured web origin; no-store on both endpoints.
+  - A08 Integrity / R: append-only inventory_movements (UPDATE/DELETE 42501 live), actor, type, signed delta, balance
+    after, reason, key and hash on every movement; atomic rollback proven live.
+  - A09 Logging: inventory_adjusted / inventory_adjustment_replayed with type, ingredient, actor and request id only
+    (no bodies, keys or hashes).
+  - A10 Exceptional conditions / D: lock_timeout 3 s -> 503; unique-race resolved by a fresh lookup; unknown network
+    outcome handled in the UI without automatic resubmission; history limit max 100 with keyset pagination; global
+    throttle unchanged.
+  - I: key-reuse conflicts disclose nothing about the original request; responses carry only stock summary fields.
+  - Remaining risks: S-F06-1 and S-F07-1 (least-privilege DELETE grants) remain pending; history shows current names.
 KNOWN LIMITATIONS / BLOCKERS:
-  - The 3 new CHECK canonical forms in the contract are the expected PostgreSQL deparse; verified only at Gate 2.
+  - The 3 new CHECK canonical forms were confirmed on PostgreSQL 17.12 by schema-check at Gate 2.
   - Replay responses are rebuilt from the stored movement (balanceAfter) plus the CURRENT ingredient state; they are
     not stored copies of the original response.
   - History shows current ingredient/actor names (no historical snapshots in the schema).
   - Purchase costs deferred to the financial phase (no cost fields accepted).
 PENDING SECURITY TASKS: S-F06-1, S-F07-1 unchanged.
 HUMAN APPROVAL: Proposal approved 2026-12-10; A2 Option 1 + migration files 2026-12-10; header changes 2026-12-13.
-  Migration execution and Gate 2 NOT yet approved. Completion NOT approved.
-COMMIT RECOMMENDATION: Gate 1 checkpoint: feat(inventory): add stock adjustments with idempotent movements
+  Guarded migration execution (Gate 2) approved and executed 2026-12-16. Gate 3 browser test passed and completion
+  approved 2026-12-16 ("Browser test done").
+  Second developer after pulling F08: run `npm run db:migrate:deploy` (restaurant_dev) and, if they use the isolated
+  suite, `npx prisma migrate deploy --config prisma.test-db.config.ts` (restaurant_test).
+COMMIT RECOMMENDATION: Gate 1 code: feat(inventory): add stock adjustments with idempotent movements (5ea65da);
+  Gate 2/3 records + test-db config: chore(inventory): record F08 migration rollout and verification
 
 PHASE 09 | FEATURE F09: Menu categories and dishes
 STATUS: PENDING

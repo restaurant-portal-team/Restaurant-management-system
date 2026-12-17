@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-13
-Current Phase: F08 - Inventory restock and adjustments (PROCESSING)
+Last Updated: 2026-12-16
+Current Phase: none in progress (F08 COMPLETED 2026-12-16; next pending: F09)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,13 +14,14 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 7 / 21 (F01, F02, F03, F04, F05, F06, F07)
-- In Progress: 1 (F08)
+- Completed Phases: 8 / 21 (F01, F02, F03, F04, F05, F06, F07, F08)
+- In Progress: 0
 - Pending Phases: 13 (F09-F21)
-- Verified Tasks: 141 / 322 (F01-F07 137, F08 3, F11 1 decision item)
+- Verified Tasks: 153 / 322 (F01-F08 152, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
-  S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients). The second developer must run db:migrate:deploy and D5 after
+  S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients). After pulling F08 the second developer must run db:migrate:deploy
+  (and the restaurant_test config if used). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
 
@@ -323,36 +324,36 @@ F07 notes: approved shells.test.tsx example swap done 2026-12-07; pending securi
 ---------------------------------------------------------------------------------------------------
 
 PHASE F08 - Inventory restock and adjustments
-Status: PROCESSING (approved 2026-12-10)
+Status: COMPLETED (2026-12-16)
 Dependencies: Prior approved foundation and relevant completed modules (F07)
-Progress: 3 / 15 (Gate 1 offline 2026-12-13; migration execution, live gates and browser test pending)
+Progress: 15 / 15
 
 Backend:
-[ ] POST /api/v1/inventory/adjustments for stock-in, waste and correction, with a mandatory reason
-[ ] GET /api/v1/inventory/movements
-[ ] Stock update and movement record in one atomic transaction
-[ ] Negative stock rejected
+[x] POST /api/v1/inventory/adjustments for stock-in, waste and correction, with a mandatory reason (unit, e2e, live 2026-12-16)
+[x] GET /api/v1/inventory/movements (unit, e2e, live 2026-12-16 keyset order)
+[x] Stock update and movement record in one atomic transaction (live 2026-12-16: real FK failure rolls back stock + version)
+[x] Negative stock rejected (live 2026-12-16: parallel waste never below zero)
 
 Frontend:
-[ ] Restock/adjustment form
-[ ] Movement history view
+[x] Restock/adjustment form (frontend tests; human browser test 2026-12-16)
+[x] Movement history view (frontend tests; human browser test 2026-12-16)
 
 Security:
 [x] Owner-only access (e2e 2026-12-13: 401/403 incl. replays, CSRF)
-[ ] inventory_movements stays append-only (consistent with E1)
+[x] inventory_movements stays append-only (consistent with E1) (live 2026-12-16: UPDATE/DELETE 42501; Gate C; verify-roles 24/24)
 
 Testing / Verification:
-[ ] Concurrent adjustment tests
-[ ] Negative-stock prevention tests
-[ ] Audit trail completeness tests
+[x] Concurrent adjustment tests (live 2026-12-16: same key parallel, cross-ingredient key, ABA, parallel waste)
+[x] Negative-stock prevention tests (live 2026-12-16 + unit/e2e)
+[x] Audit trail completeness tests (unit/e2e movement fields incl. actor; live 2026-12-16 key + hash + append-only)
 
 Documentation:
 [x] Inventory endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-13)
-[ ] Plan closeout with OWASP review and test results
+[x] Plan closeout with OWASP review and test results (2026-12-16)
 
 Human Approval:
 [x] Proposal approved (2026-12-10, A2 Option 1 + additive migration files)
-[ ] Completion approved after verification
+[x] Completion approved after verification (2026-12-16, "Browser test done")
 
 ---------------------------------------------------------------------------------------------------
 
