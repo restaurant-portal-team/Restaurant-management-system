@@ -28,6 +28,7 @@ import {
 } from '../features/menu/use-menu';
 import { ApiError } from '../lib/api-client';
 import { cn } from '../lib/cn';
+import { RecipeDialog } from './recipe-dialog';
 
 const CATEGORY_NAME_MAX = 80;
 const ITEM_NAME_MAX = 120;
@@ -36,7 +37,7 @@ const STATUS_TONE: Record<ItemStatus, StatusTone> = { draft: 'neutral', availabl
 const FILTERS = ['all', 'draft', 'available', 'archived'] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_LABEL: Record<Filter, string> = { all: 'All', draft: 'Draft', available: 'On menu', archived: 'Archived' };
-const RECIPE_HINT = 'Add a recipe first (recipes arrive in F10).';
+const RECIPE_HINT = 'Add a recipe first (use the Recipe button).';
 const alertClasses = 'rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger';
 
 function errorMessage(error: unknown, fallback = 'The change could not be saved. Please try again.'): string {
@@ -53,6 +54,7 @@ type DialogState =
   | { kind: 'category'; category: MenuCategory | null }
   | { kind: 'item'; item: MenuItem | null }
   | { kind: 'archive'; item: MenuItem; archive: boolean }
+  | { kind: 'recipe'; item: MenuItem }
   | null;
 
 /** F09 Owner menu management. Data comes from /api/v1/menu/categories and /api/v1/menu-items (OWNER only). */
@@ -206,6 +208,18 @@ export function MenuPage() {
       align: 'right',
       cell: (i) => (
         <div className="flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            className="h-11"
+            aria-label={`Recipe for ${i.name}`}
+            onClick={() => {
+              setNotice(null);
+              setDialog({ kind: 'recipe', item: i });
+            }}
+          >
+            <Icon name="list" className="size-4" />
+            <span className="hidden sm:inline">Recipe</span>
+          </Button>
           <Button
             variant="ghost"
             className="h-11"
@@ -455,6 +469,19 @@ export function MenuPage() {
           onClose={close}
           onSaved={(i, created) => {
             done(created ? `${i.name} was added as a draft.` : `${i.name} was saved.`);
+          }}
+        />
+      ) : null}
+      {dialog?.kind === 'recipe' ? (
+        <RecipeDialog
+          item={dialog.item}
+          onClose={close}
+          onSaved={(result) => {
+            done(
+              result.takenOffMenu
+                ? `The recipe for ${dialog.item.name} is empty, so the dish was taken off the menu.`
+                : `Recipe for ${dialog.item.name} was saved.`,
+            );
           }}
         />
       ) : null}

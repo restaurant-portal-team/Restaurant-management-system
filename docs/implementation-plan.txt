@@ -942,17 +942,149 @@ COMMIT RECOMMENDATION: feat(menu): add owner menu management and public menu
   (one commit for code, the F08 tsconfig fix and docs; or a separate fix(db): include test-db prisma config in tsconfig)
 
 PHASE 10 | FEATURE F10: Recipe ingredient mapping
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-20)
+APPROVED SCOPE (human-approved 2026-12-20 "Approve F10", decisions D1-D5 as recommended):
+  - OWNER-only GET /api/v1/menu-items/:id/recipe and PUT /api/v1/menu-items/:id/recipe (atomic full replace).
+  - Lines: existing, non-archived ingredients; one line per ingredient; quantityPerDish in the ingredient's own unit,
+    exact decimal string (F07 parser), PCS whole numbers.
+  - D1 at most 30 lines per recipe. D2 quantity 0.001..100,000. D3 saving an empty recipe for a dish that is on the
+    menu takes the dish off the menu in the same transaction (UI notice). D4 archived dishes may have their recipe
+    edited. D5 concurrent edits of the same recipe are last-write-wins (documented limitation).
+  - Concurrency: dish row FOR UPDATE (serialises with F09 publish/archive); ingredient rows FOR SHARE (serialises with
+    the F07 archive/unit-change row lock). No changes to F07/F09 backend code. No migration.
+  - Approved integration edits: backend/src/app.module.ts; frontend/src/routes/menu-page.tsx ("Recipe" action, hint
+    text) and menu-page.test.tsx.
+  - Recipes are never exposed publicly. S-F09-1: DELETE on recipe_ingredients is REQUIRED by the replace and stays.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner edits dish recipe using existing ingredients and per-dish quantities; unique dish/ingredient mappings; no recipe exposure to customers.
 ACCEPTANCE CRITERIA: Recipe CRUD/replace, units/positive amounts validated; referential integrity tests.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+IMPLEMENTATION SUMMARY (2026-12-20, Gate 1 offline only; no migration - recipe_ingredients, its PK, FKs and the
+  quantity > 0 CHECK exist since F03):
+  - Backend backend/src/recipes/: RecipesController (OWNER: GET and PUT /menu-items/:id/recipe; GET rejects query
+    parameters), RecipesService, recipes.types.ts, dto/recipe.dto.ts (nested lines validated via ValidateNested +
+    Type, so unknown line fields are rejected; quantities are strings).
+  - PUT = one READ COMMITTED transaction: lock_timeout 3s; dish row FOR UPDATE; referenced ingredient rows FOR SHARE
+    in id order (= ANY(uuid[])); 400 unknown ingredient, 409 archived ingredient, 400 PCS fraction (checked against
+    the locked unit); identical recipe = no-op (no writes, no audit); otherwise deleteMany + createMany; D3 empty
+    recipe on an available dish sets isAvailable=false in the same transaction (takenOffMenu=true). Duplicates
+    (case-insensitive ids) and the D2 range 0.001..100000 are rejected before any database access. D1 max 30 lines
+    (DTO). D4 archived dishes may be edited. Transient DB errors -> 503.
+  - Response: {recipe:{menuItemId, lines:[{ingredientId, name, unit, quantityPerDish "N.ddd"}]}, item: MenuItemView,
+    takenOffMenu}. Lines sorted by ingredient name key. No stock, minimums or costs.
+  - Audit: recipe_replaced actor= target= lines=N [taken_off_menu=true] [reqId] - no names or quantities.
+  - Frontend: "Recipe" action per dish on /owner/menu opens RecipeDialog: current lines with quantity fields labelled
+    "<name> (<g|ml|pcs>)", per-line errors (aria-invalid), remove buttons, ingredient search with "Add <name>" buttons
+    (archived and already-used ingredients hidden), "n of 30 ingredients" counter, D3 warning before emptying a dish
+    that is on the menu, unsaved-changes guard on Cancel/Close/Escape/backdrop, loading skeleton, retryable error,
+    link to Inventory -> Ingredients when none exist, saving state; notices on the page. The on-menu switch hint now
+    reads "Add a recipe first (use the Recipe button)."
+  - Human-approved additional integration change (2026-12-20, asked mid-implementation): frontend/src/lib/api-client.ts
+    gained an exported apiPut helper and 'PUT' in the internal method type (no change to existing functions).
+API ENDPOINTS: GET /api/v1/menu-items/:id/recipe, PUT /api/v1/menu-items/:id/recipe (docs/api-endpoints.txt,
+  docs/endpoints.txt).
+FILES CHANGED:
+  NEW backend: src/recipes/{recipes.module,recipes.controller,recipes.service,recipes.service.spec,recipes.types}.ts,
+    src/recipes/dto/recipe.dto.ts; test/recipes.e2e-spec.ts; test/support/fake-recipe-db.ts (built on the F09 menu
+    fake, unchanged); test/db-isolated/f10-recipes.db-spec.ts (NOT RUN; Gate 2).
+  NEW frontend: src/features/recipes/{recipe-api,recipe-api.test,use-recipe}.ts; src/routes/recipe-dialog.tsx
+    (+ .test.tsx).
+  MODIFIED (approved integration): backend/src/app.module.ts (RecipesModule); frontend/src/routes/menu-page.tsx
+    (Recipe action, recipe dialog state, hint text); frontend/src/lib/api-client.ts (apiPut); docs.
+  No F07/F09 backend code changed. menu-page.test.tsx needed no change (its hint assertion is a prefix match).
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-20; no command connected to a database; exit code recorded per command):
+  - Backend: lint exit 0, typecheck exit 0, build exit 0, prisma validate exit 0; unit 509/509 PASS (was 484; +25
+    recipes: get/404, atomic replace + sort + canonical quantities, stale lines dropped, no-op, D3, D4, duplicates
+    before DB access, 12 malformed quantities, D2 bounds, PCS rule + rollback, unknown/archived ingredient, unknown
+    dish, 503, serialised concurrent saves); e2e 176/176 PASS (was 153; +23: 401, 403 cook/waiter with state
+    unchanged and no recipe in the body, CSRF/Origin, no DELETE route, owner workflow incl. publish via F09 PATCH,
+    public menu without recipe data, audit ids only, D3 via HTTP, 409/400/404, 15 validation cases incl. nested
+    mass assignment, JSON number, 31 lines, bad ids and query parameters, no internals in error bodies).
+  - Frontend: lint exit 0, typecheck exit 0, build exit 0; tests 186/186 PASS (was 166; +20: parseRecipeQuantity 13,
+    recipe dialog 7 incl. exact PUT body, client-side blocking, D3 warning/notice, 409 message, discard guard,
+    unchanged save sends nothing, no-ingredients link, malformed response + retry).
+  - NOT RUN (separate approval): test:db:isolated incl. f10-recipes.db-spec.ts (exact DECIMAL storage, rollback,
+    6 concurrent saves leave one complete submitted recipe, recipe save vs F07 archive race, D3 vs F09 publish race,
+    F07 archive/unit lock integration, PK/FK/CHECK backstops; rows deleted afterwards), test:db, browser test.
+    -> executed at Gate 2 (below), except the browser test.
+LIVE VERIFICATION (Gate 2, human-approved 2026-12-20 "yes i approve gate 2"; no migration; branch feature/recipe-mapping):
+  - Read-only preflight (BEGIN READ ONLY): no PG* variables; restaurant_app on restaurant_dev and restaurant_test,
+    port 5432, no other sessions, backend not running. Dev: users 2, tables 1, ingredients 5, movements 6,
+    menu categories 2 / dishes 1 (from the human F09 browser test), recipe lines 0. Test: users 199, ingredients 21,
+    movements 27, menu rows 0, zz-f10 rows 0.
+  - test:db:isolated (vitest.config.db-isolated.ts, verbose): exit 0, 43/43 PASS in 6 files (F05-F09 36 + F10 7). F10
+    on real PostgreSQL 17.12: exact DECIMAL 0.001 stored and returned; failed save (PCS fraction) rolled back with the
+    previous recipe intact; 6 concurrent saves -> all succeed and the final recipe equals exactly one submitted set;
+    5 rounds recipe save vs F07 archive -> exactly one side wins, the other 409, never an archived ingredient in a
+    recipe; 5 rounds empty-recipe save vs F09 publish -> never available with an empty recipe; F07 refuses archive
+    and unit change for an ingredient in a recipe (409); PK duplicate, FK unknown ingredient and quantity 0 CHECK
+    rejected by the database.
+  - db:verify-roles: exit 0, 24/24.
+  - test:db (restaurant_dev, rollback-only): exit 1, 51/52. The ONE failure is NOT caused by F10: completed F02 test
+    test/db/gate-c.db-spec.ts "Q1b rejects duplicate normalised names ... including Urdu" inserts a menu category
+    named "Pizza" into restaurant_dev (inside a rolled-back transaction) and expects it to succeed; restaurant_dev
+    now holds a real "Pizza" category (name_key 'pizza', created by the human during the F09 browser test), so the
+    first insert hits the unique index. The test assumed an empty menu_categories table. Reported 2026-12-20; fixed
+    the same day after approval (see the closeout below): test:db now 52/52 PASS.
+  - Read-only post-check: restaurant_dev unchanged (users 2, tables 1, ingredients 5, movements 6, categories 2,
+    dishes 1, recipe lines 0). restaurant_test: zz-f10 rows 0 (deleted by the suite); users 221, ingredients 31,
+    movements 40 = approved accumulation from re-running the F05/F07/F08 suites.
+  - Gate 3 browser test (2026-12-20): at the human's request ("browser test tum kar lo") Claude ran it in the built-in
+    browser against the local dev servers (localhost:5173 / localhost:3000); the HUMAN signed in to the Owner
+    account (Claude never typed a password). Results, all PASS:
+    1 recipe dialog opens empty ("0 of 30 ingredients") with 5 active ingredients and their units;
+    2 search "moz" narrows to Mozzarella; Add moves an ingredient into the recipe; labels associated ("egg (pcs)");
+    3 empty / PCS 1.5 / 1.2345 show per-line errors and NO PUT request is sent (network log);
+    4 save Mozzarella 150, egg 2, Flour "1,200.5" -> notice, "Recipe needed" badge gone; PUT body canonical
+      (150.000, 2.000, 1200.500), CORS preflight for PUT 204;
+    5 on-menu switch now works -> "Chicken Pizza is now on the menu.";
+    6 public GET /menu (no cookies) shows only id/name/description/price, no recipe/ingredient data; recipe GET
+      without a session -> 401;
+    7 reopened recipe shows the saved values (1200.5);
+    8 unsaved change + Escape and + Close each ask "Discard your unsaved recipe changes?"; Keep editing keeps 99;
+      Discard closes; no PUT;
+    10 archiving Mozzarella (used in the recipe) is refused with the F07 message (409);
+    9 removing all lines (last one via keyboard Enter) shows the D3 warning; save -> "...taken off the menu",
+      dish back to Draft, public menu {"categories":[]};
+    12 1280x800 dark mode readable; narrow (mobile-width) pane layout usable; Enter submits the form; Escape closes
+      an unchanged dialog. Console: only expected errors (pre-start connection refusals, 401 before login and from
+      the unauthenticated probe, the intended 409).
+    DEFECT FOUND AND FIXED during the test: after removing a line with the keyboard, focus fell to <body>. Fix in
+    frontend/src/routes/recipe-dialog.tsx: focus moves to "Find an ingredient" after a removal (ref flag + effect);
+    regression assertion added to recipe-dialog.test.tsx; re-verified in the browser (focus on the search input).
+    Frontend re-run after the fix: lint exit 0, typecheck exit 0, tests 186/186 PASS, build exit 0.
+    NOT executed in the browser: step 11 (Kitchen/Waiter sign-in) - no staff credentials may be typed by Claude;
+    server-side 403 for both roles is covered by the e2e suite (state unchanged, no recipe data in the body).
+    Dev data left by the test (approved manual test data): Chicken Pizza has its recipe (egg 2, Flour 1200.5,
+    Mozzarella 150) and is a Draft (off the menu), as before the test apart from the recipe.
+SECURITY IMPACT & OWASP / STRIDE CLOSEOUT (evidence, not a guarantee):
+  - A01 / E: OWNER-only routes (RolesGuard; e2e 401/403 matrix with unchanged state); recipe GET without a session
+    -> 401 in the browser; no DELETE route; public menu allowlist unchanged and verified live and in the browser.
+  - A03: DTO whitelist incl. nested lines (unknown line fields rejected), UUID validation, Prisma parameterised
+    queries and two tagged $queryRaw locks with bound parameters.
+  - A04 / T: quantities exact (BigInt thousandths, strings only), unit rule checked under the ingredient lock; atomic
+    replace; D3 and F09 publish serialised by the dish row lock; F07 archive/unit change serialised by FOR SHARE vs
+    FOR UPDATE (live race tests).
+  - I: responses carry ingredient id, name, unit and quantity only (no stock, minimums, costs); errors carry no
+    internals (e2e).
+  - D: 30-line limit, lock_timeout 3s -> 503, global throttling.
+  - R / A09: recipe_replaced audit with actor, dish, line count and request id; no names or quantities logged.
+  - Remaining risks: D5 last-write-wins; S-F06-1 / S-F07-1 / S-F09-1 least-privilege DELETE grants (recipe_ingredients
+    keeps DELETE by design); F02 test fragility (below).
+  - Separate item (not F10): test/db/gate-c.db-spec.ts Q1b failed on restaurant_dev because it inserted a category
+    named "Pizza" that now exists in dev. FIXED 2026-12-20 (human-approved "Fix the F02 test"): the sample pairs get
+    one shared per-run suffix (" zz-q1b-<hex>"), so each pair still normalises to one key and cannot collide with real
+    rows; assertions unchanged; still rollback-only. Re-run: npm run test:db exit 0, 52/52 PASS; backend lint exit 0,
+    typecheck exit 0; read-only post-check: restaurant_dev unchanged (categories 2, dishes 1, recipe lines 3).
+KNOWN LIMITATIONS / BLOCKERS:
+  - D5: two Owner sessions saving the same recipe at once -> last write wins (never a mix of both).
+  - Quantities are entered in the ingredient's base unit only (g, ml, pcs); no kg/L conversion in the recipe editor.
+  - Recipe changes affect future orders only; F11/F12 will snapshot requirements per order.
+  - S-F09-1 note: restaurant_app needs DELETE on recipe_ingredients (the replace deletes old lines); a future
+    least-privilege fix must keep it for this table.
+HUMAN APPROVAL: Proposal approved 2026-12-20 (D1-D5); api-client apiPut addition approved 2026-12-20; Gate 2
+  approved and executed 2026-12-20; browser test delegated to Claude and completion requested by the human
+  2026-12-20 ("f10 complete kar lo compeletly").
+COMMIT RECOMMENDATION: feat(recipes): add owner recipe editor with atomic replace
 
 PHASE 11 | FEATURE F11: Customer menu and order placement
 STATUS: PENDING

@@ -11,6 +11,7 @@ import { HealthModule } from './health/health.module.js';
 import { IngredientsModule } from './ingredients/ingredients.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { MenuModule } from './menu/menu.module.js';
+import { RecipesModule } from './recipes/recipes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { TablesModule } from './tables/tables.module.js';
@@ -42,6 +43,7 @@ import { TablesModule } from './tables/tables.module.js';
     IngredientsModule,
     InventoryModule,
     MenuModule,
+    RecipesModule,
   ],
   providers: [
     // Order matters: rate limit -> CSRF origin check -> authentication (deny by default) -> roles.

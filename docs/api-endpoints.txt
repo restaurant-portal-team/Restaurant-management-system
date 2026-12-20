@@ -563,6 +563,45 @@ FRONTEND CONSUMER: none yet (customer menu UI arrives in F11).
 TEST EVIDENCE: unit (allowlist) and e2e (exact body, no leaks, no Set-Cookie, query rejection, throttle).
 NOTES / CHANGE HISTORY: 2026-12-17 created in F09 (decision D3; requirements section 13 path).
 
+FEATURE ID: F10
+METHOD + PATH: GET /api/v1/menu-items/:id/recipe
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and browser verification PASS 2026-12-20
+        (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. PUT requires an allowed Origin (CSRF guard).
+REQUEST: :id dish UUID (else 400); no query parameters (any -> 400).
+SUCCESS RESPONSE: 200 {"recipe":{menuItemId, lines:[{ingredientId, name, unit (G|ML|PCS), quantityPerDish "N.ddd" for ONE
+        dish}]}} sorted by ingredient name. Empty lines for a dish without a recipe. No stock, minimums or costs.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Dish not found.".
+BACKEND CONTROLLER / SERVICE: backend/src/recipes/ (RecipesController.get -> RecipesService.getRecipe)
+FRONTEND CONSUMER: frontend/src/features/recipes/recipe-api.ts fetchRecipe -> routes/recipe-dialog.tsx
+TEST EVIDENCE: unit (recipes.service.spec.ts), e2e (recipes.e2e-spec.ts), frontend recipe-dialog.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-20 created in F10.
+
+FEATURE ID: F10
+METHOD + PATH: PUT /api/v1/menu-items/:id/recipe
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and browser verification PASS 2026-12-20
+        (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. PUT requires an allowed Origin (CSRF guard).
+REQUEST: :id dish UUID. ReplaceRecipeDto {lines: array (max 30, D1) of {ingredientId: UUID, quantityPerDish: decimal
+        string}}. Unknown fields at any level -> 400; JSON numbers -> 400. Quantity 0.001..100000 with <= 3 decimals
+        in the ingredient's own unit (D2); PCS whole numbers. Each ingredient at most once (case-insensitive) -> else
+        400. An empty array clears the recipe.
+RULES: full atomic replace in one transaction (dish row FOR UPDATE, ingredient rows FOR SHARE); ingredients must
+        exist (400) and not be archived (409); identical recipe = no-op; D3 empty recipe on a dish that is on the menu
+        takes it off the menu in the same transaction; D4 archived dishes may be edited; D5 concurrent saves -> last
+        write wins, never mixed. Affects future orders only.
+SUCCESS RESPONSE: 200 {"recipe": RecipeView, "item": MenuItemView (F09 owner view), "takenOffMenu": boolean}.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403 (role or Origin); 404 "Dish not found."; 409 "Archived ingredients cannot be used in a
+        recipe. Unarchive them first."; 503 busy (safe message).
+BACKEND CONTROLLER / SERVICE: RecipesController.replace -> RecipesService.replaceRecipe
+FRONTEND CONSUMER: recipe-api.ts saveRecipe (via lib/api-client.ts apiPut) -> routes/recipe-dialog.tsx
+TEST EVIDENCE: unit (25), e2e (23 incl. 15 validation cases), frontend tests; live suite f10-recipes.db-spec.ts pending.
+NOTES / CHANGE HISTORY: 2026-12-20 created in F10 (requirements section 7 path).
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -602,8 +641,8 @@ F09  GET    /api/v1/menu-items                  IMPLEMENTED (verified offline, l
 F09  POST   /api/v1/menu-items                  IMPLEMENTED (verified offline, live and in browser 2026-12-17)
 F09  PATCH  /api/v1/menu-items/:id              IMPLEMENTED (verified offline, live and in browser 2026-12-17)
 F09  GET    /api/v1/menu                        IMPLEMENTED (public, D3; see above)
-F10  GET    /api/v1/menu-items/:id/recipe       PLANNED
-F10  PUT    /api/v1/menu-items/:id/recipe       PLANNED
+F10  GET    /api/v1/menu-items/:id/recipe       IMPLEMENTED (verified offline, live and in browser 2026-12-20)
+F10  PUT    /api/v1/menu-items/:id/recipe       IMPLEMENTED (verified offline, live and in browser 2026-12-20)
 F11  POST   /api/v1/orders                      PLANNED
 F12  GET    /api/v1/kitchen/orders              PLANNED
 F12  POST   /api/v1/orders/:id/start-preparing  PLANNED

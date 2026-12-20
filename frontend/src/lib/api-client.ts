@@ -26,7 +26,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
  * Returns undefined for 204 No Content.
  */
 async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
   path: string,
   body: unknown,
   options: RequestOptions,
@@ -88,6 +88,11 @@ export function apiPost<T>(path: string, body?: unknown, options: RequestOptions
 /** JSON PATCH (partial update). */
 export function apiPatch<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
   return request<T>('PATCH', path, body, options);
+}
+
+/** JSON PUT (full replacement, e.g. a dish recipe - F10). */
+export function apiPut<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+  return request<T>('PUT', path, body, options);
 }
 
 function extractMessage(body: unknown): string | null {

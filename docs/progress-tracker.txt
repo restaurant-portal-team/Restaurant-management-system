@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-17
-Current Phase: none in progress (F09 COMPLETED 2026-12-17; next pending: F10)
+Last Updated: 2026-12-20
+Current Phase: none in progress (F10 COMPLETED 2026-12-20; next pending: F11)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,10 +14,10 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 9 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09)
+- Completed Phases: 10 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10)
 - In Progress: 0
-- Pending Phases: 12 (F10-F21)
-- Verified Tasks: 171 / 322 (F01-F09 170, F11 1 decision item)
+- Pending Phases: 11 (F11-F21)
+- Verified Tasks: 185 / 322 (F01-F10 184, F11 1 decision item)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables). After pulling F08 the second developer must run db:migrate:deploy
@@ -395,35 +395,35 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F10 - Recipe ingredient mapping
-Status: PENDING
+Status: COMPLETED (2026-12-20)
 Dependencies: Prior approved foundation and relevant completed modules (F07, F09)
-Progress: 0 / 14
+Progress: 14 / 14
 
 Backend:
-[ ] GET /api/v1/menu-items/:id/recipe
-[ ] PUT /api/v1/menu-items/:id/recipe replaces the recipe atomically
-[ ] Only existing, non-archived ingredients allowed
-[ ] Positive quantities with unit consistency
-[ ] Unique dish/ingredient mappings
+[x] GET /api/v1/menu-items/:id/recipe (unit + e2e 2026-12-20)
+[x] PUT /api/v1/menu-items/:id/recipe replaces the recipe atomically (unit + e2e 2026-12-20; live 2026-12-20)
+[x] Only existing, non-archived ingredients allowed (unit + e2e 2026-12-20)
+[x] Positive quantities with unit consistency (unit + e2e 2026-12-20: D2, PCS whole)
+[x] Unique dish/ingredient mappings (unit + e2e 2026-12-20: duplicates 400; DB PK)
 
 Frontend:
-[ ] Recipe editor on the dish page
+[x] Recipe editor on the dish page (frontend tests; browser test 2026-12-20 by Claude, human signed in)
 
 Security:
-[ ] Owner-only access
-[ ] Recipes never exposed to customers
+[x] Owner-only access (unit + e2e 2026-12-20: 401/403, CSRF)
+[x] Recipes never exposed to customers (unit + e2e 2026-12-20: public menu checked)
 
 Testing / Verification:
-[ ] Atomic replace tests
-[ ] Validation tests
-[ ] Referential integrity tests
+[x] Atomic replace tests (unit + e2e 2026-12-20; live 2026-12-20)
+[x] Validation tests (unit + e2e 2026-12-20; frontend tests 2026-12-20)
+[x] Referential integrity tests (live 2026-12-20: PK, FK, CHECK, F07 archive/unit lock)
 
 Documentation:
-[ ] Recipe endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
+[x] Recipe endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-20)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-20, D1-D5)
+[x] Completion approved after verification (2026-12-20)
 
 ---------------------------------------------------------------------------------------------------
 
