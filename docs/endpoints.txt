@@ -27,3 +27,5 @@ PATCH /api/v1/menu-items/:id
 GET /api/v1/menu
 GET /api/v1/menu-items/:id/recipe
 PUT /api/v1/menu-items/:id/recipe
+POST /api/v1/orders
+POST /api/v1/orders/verify-table

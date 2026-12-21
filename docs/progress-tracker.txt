@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-20
-Current Phase: none in progress (F10 COMPLETED 2026-12-20; next pending: F11)
+Last Updated: 2026-12-21
+Current Phase: none in progress (F11 COMPLETED 2026-12-21; next pending: F12)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,10 +14,10 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 10 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10)
+- Completed Phases: 11 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11)
 - In Progress: 0
-- Pending Phases: 11 (F11-F21)
-- Verified Tasks: 185 / 322 (F01-F10 184, F11 1 decision item)
+- Pending Phases: 10 (F12-F21)
+- Verified Tasks: 202 / 322 (F01-F11 202)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables). After pulling F08 the second developer must run db:migrate:deploy
@@ -428,39 +428,39 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F11 - Customer menu and order placement
-Status: PENDING (BLOCKED until the customer ordering mode is approved)
+Status: COMPLETED (2026-12-21)
 Dependencies: Prior approved foundation and relevant completed modules (F06, F09)
-Progress: 0 / 18
+Progress: 18 / 18
 
 Backend:
-[ ] POST /api/v1/orders creates an order with status PENDING
-[ ] Dine-in requires a verified active table; takeaway supported
-[ ] Server recalculates totals
-[ ] Item prices snapshotted on the order
-[ ] No stock deduction on placement
+[x] POST /api/v1/orders creates an order with status PENDING (offline verified 2026-12-21: unit + e2e)
+[x] Dine-in requires a verified active table; takeaway supported (D1 2026-12-21: takeaway excluded) (offline verified 2026-12-21: unit + e2e)
+[x] Server recalculates totals (offline verified 2026-12-21: unit + e2e)
+[x] Item prices snapshotted on the order (offline verified 2026-12-21: unit + e2e)
+[x] No stock deduction on placement (live restaurant_test 2026-12-21: f11-orders.db-spec.ts PASS)
 
 Frontend:
-[ ] Customer menu page
-[ ] Cart
-[ ] Order placement and confirmation
+[x] Customer menu page (frontend tests + browser Gate 3 PASS 2026-12-21)
+[x] Cart (frontend tests + browser Gate 3 PASS 2026-12-21)
+[x] Order placement and confirmation (browser Gate 3 PASS 2026-12-21: order #331 in restaurant_dev)
 
 Security:
-[ ] Client-sent price/total tampering rejected
-[ ] Rate limiting on order creation
-[ ] Unavailable or inactive items rejected
+[x] Client-sent price/total tampering rejected (e2e 2026-12-21: 9 tampered fields -> 400)
+[x] Rate limiting on order creation (e2e 2026-12-21: 10/min -> 429; per-table PENDING cap unit-tested)
+[x] Unavailable or inactive items rejected (offline verified 2026-12-21: unit + e2e)
 
 Testing / Verification:
-[ ] Valid orders persist with items and amounts
-[ ] Tampering tests
-[ ] Stock unchanged after placement
+[x] Valid orders persist with items and amounts (live restaurant_test 2026-12-21: f11-orders.db-spec.ts PASS)
+[x] Tampering tests (e2e 2026-12-21)
+[x] Stock unchanged after placement (live restaurant_test 2026-12-21: f11-orders.db-spec.ts PASS)
 
 Documentation:
-[ ] Order endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
+[x] Order endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-21)
 
 Human Approval:
-[ ] Guest ordering mode decision (QR/table token vs verified table)
-[x] Proposal with SECURITY IMPACT & OWASP REVIEW approved (2026-11-20)
-[ ] Completion approved after verification
+[x] Guest ordering mode decision (QR/table token vs verified table) (resolved in F06 2026-12-02; confirmed in the F11 approval 2026-12-21)
+[x] Proposal with SECURITY IMPACT & OWASP REVIEW approved (2026-11-20 planning record; F11 implementation proposal approved 2026-12-21, D1-D8)
+[x] Completion approved after verification (2026-12-21)
 
 ---------------------------------------------------------------------------------------------------
 

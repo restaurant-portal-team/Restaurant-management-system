@@ -4,6 +4,8 @@ import type { StaffRole } from '../features/auth/auth-api';
 import { GuestShell } from '../layouts/guest-shell';
 import { RootLayout } from '../layouts/root-layout';
 import { StaffShell } from '../layouts/staff-shell';
+import { CartPage } from '../routes/cart-page';
+import { CustomerMenuPage } from '../routes/customer-menu-page';
 import { HomePage } from '../routes/home-page';
 import { IngredientsPage } from '../routes/ingredients-page';
 import { LoginPage } from '../routes/login-page';
@@ -35,6 +37,8 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'adjustments') return <StockAdjustmentsPage />;
       if (item.page.id === 'history') return <StockHistoryPage />;
       if (item.page.id === 'menu') return <MenuPage />;
+      if (item.page.id === 'customer-menu') return <CustomerMenuPage />;
+      if (item.page.id === 'cart') return <CartPage />;
       return <StaffPage />;
   }
 }

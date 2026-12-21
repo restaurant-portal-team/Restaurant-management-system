@@ -1087,17 +1087,141 @@ HUMAN APPROVAL: Proposal approved 2026-12-20 (D1-D5); api-client apiPut addition
 COMMIT RECOMMENDATION: feat(recipes): add owner recipe editor with atomic replace
 
 PHASE 11 | FEATURE F11: Customer menu and order placement
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-21)
+APPROVED SCOPE (human-approved 2026-12-21 "Approve F11", decisions D1-D8 as recommended):
+  - Guests (decision A2, no login) order through the F06 table QR link /menu#table=<token>; the server resolves the
+    table only from the token (resolveOrderableTable, FOR SHARE, first lock). Never a client tableId.
+  - D1 dine-in only: takeaway is EXCLUDED (orders.table_id is NOT NULL; requirements default exclude). CORRECTION
+    2026-12-21: the "or takeaway order" wording in SCOPE above is superseded by D1.
+  - D2 PUBLIC POST /api/v1/orders (place order) and POST /api/v1/orders/verify-table (table number/label for the
+    header); tokens travel in the JSON body, never in URLs.
+  - D3 max 20 distinct dishes, quantity 1-20 per line, 50 items per order, instructions <= 300 chars without control
+    characters, duplicate dish lines -> 400.
+  - D4 no stock check and no stock deduction at placement; ingredient requirements are snapshotted at creation
+    (requirements section 128) into order_ingredient_requirements.
+  - D5 idempotency: the browser generates a 256-bit tracking token (same format as table tokens) and reuses it on
+    retry; only its hash is stored; a repeated token returns the existing order (200, replayed) instead of a new one.
+  - D6 throttles: POST /orders 10/min, verify-table 30/min per client; at most 10 PENDING orders per table
+    (per-table advisory lock).
+  - D7 server prices only; the confirmation shows the server total.
+  - D8 cart in sessionStorage per table, no account.
+  - Dishes are locked FOR SHARE (id order) after the table; each must be available, not archived, in an active
+    category and have a recipe (409 otherwise). Status PENDING, payment UNPAID. No migration.
+  - Approved integration edits: backend/src/app.module.ts; frontend/src/app/navigation.ts and router.tsx (/menu and
+    /cart become real pages). F06 tables code unchanged.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Customer views menu, cart and places dine-in order with verified table or takeaway order; server recalculates totals and snapshots item prices; status PENDING.
 ACCEPTANCE CRITERIA: Valid orders persist with items and amounts; no stock deduction on placement; tampering rejected.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+IMPLEMENTATION SUMMARY (2026-12-21, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-21):
+  Backend (new module backend/src/orders/, PUBLIC routes, no migration):
+  - POST /api/v1/orders: OrdersService.placeOrder in ONE READ COMMITTED transaction (lock_timeout 3s):
+    1. resolveOrderableTable(tx, tableToken) (F06, unchanged) locks the table row FOR SHARE - unknown, non-canonical,
+       rotated-away or inactive table -> 404 (same message for all; warn log "order_table_rejected", no token);
+    2. pg_advisory_xact_lock(1101, hashtext(table id)) serialises orders of one table;
+    3. D5 replay: an existing order with the same tracking-token hash is returned (200, replayed=true) only for the
+       same table and identical lines; otherwise 409 (reveals nothing); a concurrent duplicate on another table hits
+       orders_tracking_token_hash_key -> 409;
+    4. D6 PENDING cap: >= 10 PENDING orders on the table -> 429;
+    5. dishes JOIN categories FOR SHARE in id order: each must exist, be available, not archived, in an active
+       category, and have a recipe - otherwise 409 "One or more dishes are no longer available..." (no names);
+    6. totals from DB prices with exact BigInt cents; order (PENDING, UNPAID, subtotal) + order_items snapshots
+       (name, unit price, quantity, instructions) + order_ingredient_requirements aggregated per ingredient
+       (recipe quantity x dish quantity, exact thousandths; requirements section 128). Stock is never read or written
+       (D4). Audit log "order_placed order= number= table= lines= items= [reqId]" - no tokens, names or notes.
+  - POST /api/v1/orders/verify-table: returns {table:{number,label}} or 404.
+  - DTO whitelist rejects price/total/status/tableId/etc. (400); D3 limits; instructions NFC + trim, no control
+    characters, <= 300; duplicate dishes (case-insensitive ids) -> 400; tracking token must be canonical (400).
+  - Throttles: POST /orders 10/min, verify-table 30/min per client (D6); both pass the Origin (CSRF) guard.
+  Frontend (guest shell, no account):
+  - /menu (customer-menu-page.tsx): reads #table=<token> from the QR link, stores it for this tab (sessionStorage, D8)
+    and removes it from the address bar; verifies the table (badge "Table N · label"); category chips; dish cards with
+    Add / "- n +" stepper (44px targets, D3 limits with reasons); aria-live announcements; floating cart bar with
+    an estimate; browse-only notice without a QR link; clear alert for an invalid/rotated table.
+  - /cart (cart-page.tsx): lines with stepper, optional note (300 max with counter), remove, unavailable dishes
+    flagged and blocking; estimated subtotal; Place order sends ONLY ids, quantities and notes + table token +
+    tracking token (reused on retry, D5); errors 404/409/429/network handled with safe messages; confirmation
+    (order-confirmation.tsx) shows the server snapshot and total, a note when it differs from the estimate (D7),
+    focus moves to its heading; "Order more".
+  - Cart store (features/orders/cart-store.ts): sessionStorage, parsed as untrusted input; one table per tab.
+FILES CHANGED:
+  New backend: src/orders/orders.module.ts, orders.controller.ts, orders.service.ts, orders.types.ts,
+    dto/order.dto.ts, orders.service.spec.ts; test/orders.e2e-spec.ts; test/support/fake-order-db.ts;
+    test/db-isolated/f11-orders.db-spec.ts.
+  New frontend: src/features/orders/order-api.ts, cart-store.ts, use-orders.ts, use-guest-table.ts,
+    quantity-stepper.tsx, table-badge.tsx, order-confirmation.tsx, cart-store.test.ts, order-api.test.ts;
+    focus-button.ts (Gate 3 fix); src/routes/customer-menu-page.tsx, cart-page.tsx, customer-ordering.test.tsx.
+  Modified (approved integration): backend/src/app.module.ts (OrdersModule); frontend/src/app/navigation.ts and
+    router.tsx (/menu and /cart now real pages); frontend/src/layouts/shells.test.tsx (F04 test: removed the two
+    "Coming in F11" placeholder assertions that F11 replaces - the guest-shell checks are unchanged).
+  Unchanged: F06 tables code (resolver used as-is), F09/F10 code, schema and migrations.
+API ENDPOINTS: POST /api/v1/orders, POST /api/v1/orders/verify-table (docs/api-endpoints.txt, docs/endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-21), real exit codes:
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; unit 538/538 PASS (orders.service.spec.ts 29);
+    e2e 205/205 PASS (orders.e2e-spec.ts 29: tampering x9, validation x9, tokens, 409, XSS-as-text, no log leaks,
+    Origin 403, no read routes, throttles 10/min and 30/min). Note: the FIRST full unit run reported 1 failed test
+    (538 total) that could not be identified from the captured summary; 6 immediate re-runs (3x vitest run,
+    2x npm test, plus the run after the failure) all PASS 538/538 - recorded as an unreproduced intermittent result.
+  - frontend: lint 0, typecheck 0, build 0 (Vite warning: main chunk 516 kB > 500 kB advisory limit); tests 209/209
+    PASS (cart-store 8, order-api 4, customer-ordering 12).
+  Gate 2 live (human-approved 2026-12-21 "Approve Gate 2"; no migration; no writes to restaurant_dev):
+  - Read-only preflight (BEGIN READ ONLY, restaurant_app, port 5432, no other sessions): dev users 2, tables 1,
+    ingredients 5, movements 6, categories 2, dishes 1, recipe lines 3, orders 0, stock sum 655.500; test orders 0,
+    no zz-f11 rows; restaurant_app holds INSERT/DELETE on orders tables and USAGE on orders_order_number_seq.
+  - npm run test:db:isolated, first run: exit 1, 49/50 - the F11 spec itself selected a non-existent column
+    (ingredient "version" instead of "stockVersion"; PrismaClientValidationError before any order was placed).
+    afterAll cleanup ran (zz-f11 rows 0, orders 0). Test-only fix: stockVersion (2 lines).
+  - npm run test:db:isolated, re-run: exit 0, 50/50 PASS (7 files). F11 verbose run (7/7 PASS): exact snapshots +
+    aggregated requirements (450.000 / 801.500) with stock, stock_version and movements unchanged and no movement for
+    the order (D4); price change after ordering leaves the snapshot unchanged; 6 concurrent same-token submissions ->
+    1 order (D5); table deactivated / ordering link rotated while the order waits on the row lock -> 404, nothing
+    written; dish taken off the menu while waiting -> 409, rolled back; 12 concurrent orders on one table -> exactly
+    10 PENDING + two 429 (D6); FK, unique tracking hash and quantity CHECK backstops reject bad rows.
+  - npm run test:db (restaurant_dev, rollback-only): exit 0, 52/52 PASS. npm run db:verify-roles: exit 0, 24/24.
+  - Backend lint 0 and typecheck 0 re-run after the spec fix.
+  - Read-only post-check: restaurant_dev unchanged (same counts, orders 0, stock sum 655.500); restaurant_test
+    zz-f11 rows 0, orders/order_items/requirements 0 (users/ingredients/movements keep growing from the existing
+    suites, as before).
+  Gate 3 browser (2026-12-21, run by Claude in the built-in browser at the user's request "You run it"; the user
+  signed in as Owner - Claude typed no password; backend + Vite dev servers on localhost):
+  - Setup (dev data): added Table 2 "F11 test" (Table 1 was inactive; its QR left untouched) and put Chicken Pizza
+    (recipe from F10) on the menu for the test.
+  - PASS: QR link /menu#table=<token> -> table verified ("Table 2 · F11 test" badge), token removed from the address
+    bar, POST verify-table with the token in the body (CORS preflight 204, 200).
+  - PASS: Add / stepper, aria-live announcement, cart bar with estimate Rs 2,901; cart page with note (Urdu +
+    "<b>no onion</b>"), Place order -> 201, confirmation "Order #331 placed", focus on its heading, note rendered as
+    plain text (no <b> element); response body allowlisted (no ids, hashes, stock, recipe data).
+  - PASS (read-only DB check): order 331 PENDING / UNPAID, subtotal 2901.00, tracking hash 64 chars, inventory not
+    deducted; item snapshot Chicken Pizza 1450.50 x 2 with the note; requirements egg 4.000, Flour 2401.000,
+    Mozzarella 300.000; every ingredient's stock and stock_version unchanged; inventory_movements still 6.
+  - PASS: unknown (well-formed) table token -> alert "This table link is not valid any more...", no Add buttons,
+    stored table forgotten; deactivated table's real link -> same alert, cart cleared. F06 deactivate dialog counted
+    the F11 order as "1 open order" (occupancy integration).
+  - PASS: dark mode, narrow (~544 px) and 1280x800 desktop layouts (two-column cart).
+  - Backend log: order_placed and order_table_rejected lines contain ids/request ids only (no tokens or notes); no
+    5xx errors.
+  - DEFECTS FOUND AND FIXED during Gate 3 (frontend only, F11 files):
+    1. A malformed "#table=" link (wrong length) was ignored and the previously stored table stayed active. Fix:
+       use-guest-table.ts isMalformedTableHash -> forget the table and show the alert (new test). Re-verified in the
+       browser: alert shown, no table badge, no Add buttons.
+    2. Keyboard: Add -> stepper (and stepper -> Add) swapped the focused control and focus fell to <body>; removing a
+       cart line did the same. Fix: features/orders/focus-button.ts + per-render focus restore (menu: "One more X" /
+       "Add X"; cart: Order summary heading). Two new tests. Re-verified in the browser with Enter key presses.
+    3. Announcement grammar "1 items" -> "1 item" (test updated).
+    Re-run after fixes: frontend lint 0, typecheck 0, build 0, tests 212/212 PASS.
+  - Not browser-tested: the network-retry path (D5) - covered by frontend test, unit, e2e and the live 6-concurrent
+    test; Kitchen/Waiter have no F11 screens (public endpoints only).
+  - Dev data left by the test: Table 2 "F11 test" (now INACTIVE), order #331 (PENDING, Table 2; no cancel feature
+    until a later phase). Chicken Pizza restored to Draft. Servers stopped; temporary .claude/launch.json removed.
+    restaurant_dev now: tables 2, orders 1, order_items 1, requirements 3; stock sum still 655.500.
+KNOWN LIMITATIONS / BLOCKERS:
+  - Order status tracking for guests arrives in F15; staff order lists in F12+. No cancellation yet.
+  - D6 per-client throttling uses the in-memory throttler (per process), like the rest of the API.
+  - Vite main chunk 516 kB (advisory warning); route-level code splitting would need a separate approved change.
+HUMAN APPROVAL: Proposal approved 2026-12-21 (D1-D8); Gate 2 approved 2026-12-21; Gate 3 run by Claude at the user's
+  request; completion approved 2026-12-21 ("Approve completion").
+COMMIT RECOMMENDATION: feat(orders): add guest table ordering with server-priced cart
 
 PHASE 12 | FEATURE F12: Kitchen incoming orders and accept-to-prepare
 STATUS: PENDING
