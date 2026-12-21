@@ -1224,17 +1224,120 @@ HUMAN APPROVAL: Proposal approved 2026-12-21 (D1-D8); Gate 2 approved 2026-12-21
 COMMIT RECOMMENDATION: feat(orders): add guest table ordering with server-priced cart
 
 PHASE 12 | FEATURE F12: Kitchen incoming orders and accept-to-prepare
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-21)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Kitchen sees PENDING orders; authorized Accept & Start Preparing checks recipe stock and deducts once atomically, logs inventory movements, records acceptedBy, transitions to PREPARING.
 ACCEPTANCE CRITERIA: Concurrent accepts cannot double-deduct; insufficient stock leaves PENDING; transaction rollback verified.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (2026-12-21, "Approve F12", decisions D1-D8 as recommended; no database migration):
+  D1 POST /api/v1/orders/:id/start-preparing (catalog method; the requirements document's PATCH is a recorded
+     discrepancy). D2 KITCHEN_STAFF only for both endpoints (OWNER/WAITER 403). D3 insufficient stock -> 409 naming
+     each short ingredient with required and available quantity (staff-only). D4 order row FOR UPDATE, then
+     ingredient rows FOR UPDATE in id order; one accept wins, the rest 409; deduction exactly once. D5 retry by the
+     same cook on an order already accepted by that cook -> 200, no second deduction; other users -> 409. D6 archived
+     ingredient in the requirements -> 409, order stays PENDING. D7 kitchen view: order number, table, dishes,
+     quantities, notes, times; no prices, totals, payment or token hash. D8 10 s polling, paused while the tab is
+     hidden; refresh after accept.
+IMPLEMENTATION SUMMARY (2026-12-21, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-21):
+  Backend (backend/src/kitchen/, KITCHEN_STAFF only):
+  - GET /api/v1/kitchen/orders: PENDING orders oldest first (max 100), D7 kitchen view.
+  - POST /api/v1/orders/:id/start-preparing: one READ COMMITTED transaction (lock_timeout 3s): order row FOR UPDATE,
+    then ingredient rows FOR UPDATE in id order; checks every F11 requirement snapshot against stock; shortage or
+    archived ingredient -> 409 with nothing written; otherwise decrements stock (+ stock_version), inserts one
+    STOCK_OUT movement per ingredient (actor + order), and sets PREPARING / acceptedBy / acceptedAt /
+    inventoryDeductedAt / version+1 with a conditional update. Same-cook retry -> 200 replayed (D5).
+    No request body fields accepted (400). Logs: kitchen_order_accepted / kitchen_accept_rejected reason=... with ids
+    and request id only.
+  - No database migration: the existing schema already has the acceptance columns, the exactly-once marker, the
+    movement unique index and the stock / state CHECK constraints.
+  Frontend: Kitchen "New Orders" (/kitchen/new) replaces the F12 placeholder: order cards (order number, table, wait
+    time - red after 15 min, dishes, notes as text), "Accept & start preparing" with per-order busy state, success
+    status message, error alert with the server's actionable message, 10 s polling paused while hidden, Refresh,
+    loading / empty / error states, focus kept on the list after a card leaves.
+  Discrepancies recorded: requirements list PATCH .../start-preparing (catalog POST kept, D1) and a ?status= filter
+    on the kitchen queue (F12 serves PENDING only; PREPARING/READY views are F13).
+FILES CHANGED:
+  NEW backend: src/kitchen/kitchen.module.ts, kitchen.controller.ts, kitchen.service.ts, kitchen.types.ts,
+    kitchen.service.spec.ts; test/kitchen.e2e-spec.ts; test/support/fake-kitchen-db.ts;
+    test/db-isolated/f12-kitchen.db-spec.ts.
+  NEW frontend: src/features/kitchen/kitchen-api.ts, use-kitchen.ts; src/routes/kitchen-new-orders-page.tsx,
+    kitchen-new-orders-page.test.tsx.
+  MODIFIED (approved integration only): backend/src/app.module.ts (KitchenModule import);
+    frontend/src/app/navigation.ts (section id 'kitchen-new'); frontend/src/app/router.tsx (maps it to the page).
+  Docs: implementation-plan.txt, progress-tracker.txt, api-endpoints.txt, endpoints.txt.
+API ENDPOINTS: GET /api/v1/kitchen/orders; POST /api/v1/orders/:id/start-preparing (see api-endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-21): backend lint 0, typecheck 0, build 0, prisma validate 0, unit 550/550 PASS (F12 12),
+    e2e 213/213 PASS (F12 8: 401, 403 OWNER/WAITER on both routes, CSRF missing/foreign Origin 403, bad UUID 400,
+    body fields 400, unknown order 404, insufficient stock 409 with nothing written, concurrent accepts deduct once,
+    same-cook replay 200, other cook 409, D7 response allowlist, notes/cookies absent from logs).
+    Frontend lint 0, typecheck 0, build 0 (existing Vite chunk-size warning), tests 220/220 PASS (F12 8).
+    A test-only lint fix in kitchen-new-orders-page.test.tsx was re-run afterwards: lint 0, that file 8/8.
+  Gate 2 live (approved 2026-12-21 "Approve Gate 2"; restaurant_app @ restaurant_test only):
+    - Preflight (read-only): restaurant_dev users 2, tables 2, ingredients 5, movements 6, orders 1, stock sum 655.500,
+      no other sessions; restaurant_test orders 0, tables 0.
+    - Run 1: npm run test:db:isolated exit 1 - 49 passed, 8 skipped (57). All 7 F12 tests passed, but the F12 suite
+      left its per-run table (number 9213, inactive; undeletable because accepted test orders reference it and
+      movements are append-only) inside 9000-9999, so the F06 suite refused to run ("restaurant_test already has
+      tables numbered 9000-9999"). DEFECT IN THE NEW F12 TEST (not in application code).
+    - Fix: f12-kitchen.db-spec.ts now reuses ONE shared inactive fixture table number 8999 "zz-f12-fixture" (outside
+      F06's range) and only deletes its own run's orders. One-time data fix, human-approved 2026-12-21 ("Approve
+      renumber"): UPDATE of exactly one restaurant_test row (table 9213 "zz-f12-a40080bf" -> 8999 "zz-f12-fixture");
+      guarded to restaurant_test, 1 row updated. No delete, reset or permission change.
+    - Run 2: npm run test:db:isolated exit 0 - 8 files, 57/57 PASS (F12 7/7: exact deduction + STOCK_OUT movements +
+      actor + replay; 8 concurrent accepts deduct once; two orders racing for the last stock -> one 409, never
+      negative; insufficient and archived -> PENDING, nothing written; rollback via the unique backstop; waits behind
+      an ingredient lock, 503 with no change after lock_timeout; DB CHECK backstops). npm run test:db exit 0, 52/52.
+      npm run db:verify-roles exit 0, 24/24.
+    - Post-check (read-only): restaurant_dev unchanged (same counts, stock sum 655.500). restaurant_test residue by
+      design: table 8999 (inactive) with 10 orders (8 PREPARING, 2 PENDING rollback-test orders), 12 STOCK_OUT
+      movements, 22 archived zz-f12 ingredients (none negative), one fixture category + dish (never on the menu).
+      Each further run adds 5 orders, 6 movements and 11 archived ingredients.
+  Gate 3 browser (2026-12-21, run by Claude in the built-in browser at the user's request "You run it"; localhost
+  dev servers; the human signed in as Owner and as the kitchen user - Claude typed no Owner password):
+  - Setup: dev had no kitchen account the human could use. With the human's request and test values, Claude (as
+    Owner, F05 page) created KITCHEN_STAFF "Kitchen Test" (kitchen.test@example.com) and opened its one-time setup
+    link without showing it; the human-given 10-character password was rejected by the F03 12-character policy (no
+    change made); the human then set a compliant password and signed in.
+  - PASS: /kitchen/new shows order #331 (Table 2 · F11 test, 2× Chicken Pizza, note "کم مرچ <b>no onion</b>" as plain
+    text, wait time red after 15 min, "Waiting" badge); 10 s polling observed in network entries.
+  - PASS: accept with low stock (keyboard Enter) -> alert "Not enough stock to start order #331: egg (need 4 pcs, have
+    0 pcs), Flour (need 2,401 g, have 500 g), Mozzarella (need 300 g, have 6.5 g). Ask the owner to restock."; order
+    stays listed and PENDING; log kitchen_accept_rejected reason=insufficient_stock.
+  - PASS RBAC from real sessions: kitchen -> GET /inventory/movements 403, GET /staff 403, POST start-preparing with a
+    body field 400; owner -> GET /kitchen/orders 403, POST start-preparing 403. Queue response keys only id,
+    orderNumber, status, table, items, createdAt, acceptedAt.
+  - Restock (human-approved "Approve restock"; Owner, F08 page, note "F12 Gate 3 test restock"): egg +10 (0 -> 10),
+    Flour +3,000 g (500 -> 3,500), Mozzarella +500 g (6.5 -> 506.5) - three STOCK_IN movements in restaurant_dev.
+  - PASS accept (keyboard): "Order #331 is now preparing.", card removed, empty state, focus on the list heading.
+    Read-only DB check: order 331 PREPARING, version 1, accepted by Kitchen Test (KITCHEN_STAFF), accepted_at =
+    inventory_deducted_at; stock egg 6 (v2), Flour 1,099 (v2), Mozzarella 206.5 (v3); three STOCK_OUT movements
+    (-4, -2,401, -300) with order and actor; log kitchen_order_accepted ... ingredients=3 (ids only).
+  - PASS D5 in the browser: a second POST for #331 by the same cook -> 200 replayed:true; stock and movement count
+    (12) unchanged.
+  - PASS: dark mode and 1280x800 desktop layout; narrow (~544 px) layout.
+  - DEFECT FOUND AND FIXED (frontend, F12 file): after a failed accept, keyboard focus fell to <body> because the
+    button was disabled while the request ran. Fix: aria-disabled (click ignored while busy) instead of disabled;
+    test extended. Re-run: frontend lint 0, typecheck 0, build 0, tests 220/220. Re-verified in the browser (focus
+    stays on the button after the 409).
+  - Backend log: no 5xx; only the expected 401/403/409 warnings.
+  - Dev data after Gate 3: users 3 (new Kitchen Test, active), order #331 PREPARING, movements 12 (6 earlier + 3
+    STOCK_IN + 3 STOCK_OUT), stock as above. Servers stopped; temporary .claude/launch.json removed.
+SECURITY REVIEW (offline evidence): Broken access control - RolesGuard KITCHEN_STAFF only, 401/403 e2e; CSRF - Origin
+  guard e2e; injection - Prisma tagged templates / parameterised queries only; mass assignment - body fields 400;
+  information disclosure - D7 allowlist asserted in unit and e2e, no notes in logs; repudiation - acceptedBy,
+  movement actor_id and log lines; DoS - global throttle, list cap 100, lock_timeout 3s -> 503; integrity - order
+  lock + conditional update + unique movement index + stock CHECK (live proof pending Gate 2).
+KNOWN LIMITATIONS / BLOCKERS:
+  - Gate 2 leaves residue in restaurant_test by design (append-only movements, F08 precedent): accepted test orders,
+    their movements and the run's archived ingredients; one shared fixture table (8999) and dish/category are reused.
+  - Gate 3 needs a KITCHEN_STAFF account the human signs in with; dev order #331 needs Flour 2,401 g (stock 500 g)
+    and egg 4 (stock 0), so it demonstrates the insufficient-stock path; a successful accept needs a restock (F08)
+    or a smaller new order.
+HUMAN APPROVAL: Proposal approved 2026-12-21 (D1-D8); Gate 2 approved 2026-12-21; restaurant_test table renumber
+  approved 2026-12-21; Gate 3 run by Claude at the user's request; dev restock approved 2026-12-21; completion
+  approved 2026-12-21 ("Approve completion").
+COMMIT RECOMMENDATION: feat(kitchen): add order queue with atomic accept-to-prepare
 
 PHASE 13 | FEATURE F13: Kitchen preparation and ready handoff
 STATUS: PENDING

@@ -10,6 +10,7 @@ import { type AppConfig, validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
 import { IngredientsModule } from './ingredients/ingredients.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
+import { KitchenModule } from './kitchen/kitchen.module.js';
 import { MenuModule } from './menu/menu.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { RecipesModule } from './recipes/recipes.module.js';
@@ -46,6 +47,7 @@ import { TablesModule } from './tables/tables.module.js';
     MenuModule,
     RecipesModule,
     OrdersModule,
+    KitchenModule,
   ],
   providers: [
     // Order matters: rate limit -> CSRF origin check -> authentication (deny by default) -> roles.

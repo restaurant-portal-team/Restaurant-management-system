@@ -8,6 +8,7 @@ import { CartPage } from '../routes/cart-page';
 import { CustomerMenuPage } from '../routes/customer-menu-page';
 import { HomePage } from '../routes/home-page';
 import { IngredientsPage } from '../routes/ingredients-page';
+import { KitchenNewOrdersPage } from '../routes/kitchen-new-orders-page';
 import { LoginPage } from '../routes/login-page';
 import { NotFoundPage } from '../routes/not-found-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
@@ -39,6 +40,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'menu') return <MenuPage />;
       if (item.page.id === 'customer-menu') return <CustomerMenuPage />;
       if (item.page.id === 'cart') return <CartPage />;
+      if (item.page.id === 'kitchen-new') return <KitchenNewOrdersPage />;
       return <StaffPage />;
   }
 }

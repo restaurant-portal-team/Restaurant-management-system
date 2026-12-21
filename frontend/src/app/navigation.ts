@@ -22,7 +22,16 @@ export interface NavItem {
     /** A built section (F05 onward): the router maps the id to its page component. */
     | {
         kind: 'section';
-        id: 'staff' | 'tables' | 'ingredients' | 'adjustments' | 'history' | 'menu' | 'customer-menu' | 'cart';
+        id:
+          | 'staff'
+          | 'tables'
+          | 'ingredients'
+          | 'adjustments'
+          | 'history'
+          | 'menu'
+          | 'customer-menu'
+          | 'cart'
+          | 'kitchen-new';
       };
 }
 
@@ -114,7 +123,7 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           end: true,
           page: { kind: 'overview', feature: F.F19 },
         },
-        { label: 'New Orders', to: '/kitchen/new', icon: 'flame', page: { kind: 'planned', feature: F.F12 } },
+        { label: 'New Orders', to: '/kitchen/new', icon: 'flame', page: { kind: 'section', id: 'kitchen-new' } },
         {
           label: 'Preparing Orders',
           to: '/kitchen/preparing',

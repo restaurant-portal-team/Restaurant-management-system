@@ -5,7 +5,7 @@ Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
 Last Updated: 2026-12-21
-Current Phase: none in progress (F11 COMPLETED 2026-12-21; next pending: F12)
+Current Phase: none in progress (F12 COMPLETED 2026-12-21; next pending: F13)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,10 +14,10 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 11 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11)
+- Completed Phases: 12 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12)
 - In Progress: 0
-- Pending Phases: 10 (F12-F21)
-- Verified Tasks: 202 / 322 (F01-F11 202)
+- Pending Phases: 9 (F13-F21)
+- Verified Tasks: 217 / 322 (F01-F12 217)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables). After pulling F08 the second developer must run db:migrate:deploy
@@ -465,34 +465,34 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F12 - Kitchen incoming orders and accept-to-prepare
-Status: PENDING
+Status: COMPLETED (2026-12-21)
 Dependencies: Prior approved foundation and relevant completed modules (F08, F10, F11)
-Progress: 0 / 15
+Progress: 15 / 15
 
 Backend:
-[ ] GET /api/v1/kitchen/orders lists PENDING orders
-[ ] POST /api/v1/orders/:id/start-preparing (PENDING -> PREPARING)
-[ ] Recipe stock check before transition
-[ ] Stock deducted exactly once in an atomic transaction, with inventory movements
-[ ] acceptedBy recorded
-[ ] Insufficient stock leaves the order PENDING
+[x] GET /api/v1/kitchen/orders lists PENDING orders (unit + e2e PASS 2026-12-21)
+[x] POST /api/v1/orders/:id/start-preparing (PENDING -> PREPARING) (unit + e2e PASS 2026-12-21)
+[x] Recipe stock check before transition (unit + e2e PASS 2026-12-21)
+[x] Stock deducted exactly once in an atomic transaction, with inventory movements (live PASS 2026-12-21)
+[x] acceptedBy recorded (unit + e2e PASS 2026-12-21)
+[x] Insufficient stock leaves the order PENDING (unit + e2e PASS 2026-12-21)
 
 Frontend:
-[ ] Kitchen incoming orders list
-[ ] Accept & Start Preparing action with error feedback
+[x] Kitchen incoming orders list (frontend tests + browser Gate 3 PASS 2026-12-21)
+[x] Accept & Start Preparing action with error feedback (browser Gate 3 PASS 2026-12-21: 409 message, then order #331 accepted)
 
 Security:
-[ ] Only authorized kitchen roles may transition
-[ ] Inventory can never go negative
+[x] Only authorized kitchen roles may transition (e2e 401/403 PASS 2026-12-21)
+[x] Inventory can never go negative (live race + CHECK PASS 2026-12-21)
 
 Testing / Verification:
-[ ] Concurrent accepts cannot double-deduct
-[ ] Insufficient-stock tests
-[ ] Transaction rollback tests
+[x] Concurrent accepts cannot double-deduct (live 8-concurrent PASS 2026-12-21)
+[x] Insufficient-stock tests (live PASS 2026-12-21)
+[x] Transaction rollback tests (live PASS 2026-12-21)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-21, D1-D8)
+[x] Completion approved after verification (2026-12-21)
 
 ---------------------------------------------------------------------------------------------------
 
