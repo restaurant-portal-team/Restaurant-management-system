@@ -1,0 +1,11 @@
+*.retry
+*.log
+.env
+.env.*
+*.pem
+*.key
+*.tfplan
+.vault_pass
+secrets/
+private/
+artifacts/
