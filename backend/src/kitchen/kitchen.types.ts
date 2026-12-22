@@ -9,6 +9,7 @@ export interface KitchenOrderView {
   items: { name: string; quantity: number; instructions: string | null }[];
   createdAt: string;
   acceptedAt: string | null;
+  readyAt: string | null;
 }
 
 export interface StartPreparingResult {
@@ -17,7 +18,17 @@ export interface StartPreparingResult {
   replayed: boolean;
 }
 
-/** At most this many PENDING orders per queue response (F11 caps PENDING orders per table, so it stays small). */
+export interface MarkReadyResult {
+  order: KitchenOrderView;
+  /** F13 decision D4: true when this cook had already marked the order ready (retry); nothing was changed. */
+  replayed: boolean;
+}
+
+/** The kitchen's active lists (F13). SERVED and CANCELLED orders are never listed here. */
+export const KITCHEN_QUEUE_STATUSES = ['PENDING', 'PREPARING', 'READY'] as const;
+export type KitchenQueueStatus = (typeof KITCHEN_QUEUE_STATUSES)[number];
+
+/** At most this many orders per kitchen list response (F11 caps PENDING orders per table, so it stays small). */
 export const KITCHEN_QUEUE_LIMIT = 100;
 
 export const KITCHEN_ORDER_SELECT = {
@@ -26,6 +37,7 @@ export const KITCHEN_ORDER_SELECT = {
   status: true,
   createdAt: true,
   acceptedAt: true,
+  readyAt: true,
   table: { select: { number: true, label: true } },
   items: { select: { nameSnapshot: true, quantity: true, instructions: true, createdAt: true } },
 } as const;
@@ -36,6 +48,7 @@ export interface KitchenOrderRow {
   status: KitchenOrderView['status'];
   createdAt: Date;
   acceptedAt: Date | null;
+  readyAt: Date | null;
   table: { number: number; label: string | null };
   items: { nameSnapshot: string; quantity: number; instructions: string | null; createdAt: Date }[];
 }
@@ -52,6 +65,7 @@ export function toKitchenOrderView(row: KitchenOrderRow): KitchenOrderView {
     items,
     createdAt: row.createdAt.toISOString(),
     acceptedAt: row.acceptedAt === null ? null : row.acceptedAt.toISOString(),
+    readyAt: row.readyAt === null ? null : row.readyAt.toISOString(),
   };
 }
 

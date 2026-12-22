@@ -9,6 +9,8 @@ import { CustomerMenuPage } from '../routes/customer-menu-page';
 import { HomePage } from '../routes/home-page';
 import { IngredientsPage } from '../routes/ingredients-page';
 import { KitchenNewOrdersPage } from '../routes/kitchen-new-orders-page';
+import { KitchenPreparingPage } from '../routes/kitchen-preparing-page';
+import { KitchenReadyPage } from '../routes/kitchen-ready-page';
 import { LoginPage } from '../routes/login-page';
 import { NotFoundPage } from '../routes/not-found-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
@@ -41,6 +43,8 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'customer-menu') return <CustomerMenuPage />;
       if (item.page.id === 'cart') return <CartPage />;
       if (item.page.id === 'kitchen-new') return <KitchenNewOrdersPage />;
+      if (item.page.id === 'kitchen-preparing') return <KitchenPreparingPage />;
+      if (item.page.id === 'kitchen-ready') return <KitchenReadyPage />;
       return <StaffPage />;
   }
 }

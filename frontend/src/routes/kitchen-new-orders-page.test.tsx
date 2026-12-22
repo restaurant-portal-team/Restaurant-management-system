@@ -18,6 +18,7 @@ const order = (overrides: Record<string, unknown> = {}) => ({
   ],
   createdAt: minutesAgo(5),
   acceptedAt: null,
+  readyAt: null,
   ...overrides,
 });
 const O1 = order();

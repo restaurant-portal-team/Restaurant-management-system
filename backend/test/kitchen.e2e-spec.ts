@@ -149,6 +149,7 @@ describe('F12 kitchen (e2e)', () => {
           items: [{ name: 'Pizza', quantity: 2, instructions: '<script>alert(1)</script> no onion' }],
           createdAt: expect.any(String) as unknown,
           acceptedAt: null,
+          readyAt: null,
         },
       ],
     });
@@ -221,5 +222,76 @@ describe('F12 kitchen (e2e)', () => {
     expect((await http().post('/api/v1/kitchen/orders').set('Cookie', cookie).set('Origin', ORIGIN)).status).toBe(404);
     expect((await http().get(`/api/v1/orders/${orderId}/start-preparing`).set('Cookie', cookie)).status).toBe(404);
     unchanged();
+  });
+
+  describe('F13 mark ready and kitchen lists', () => {
+    const ready = (cookie: string, id = orderId, body: object = {}, origin: string | null = ORIGIN) => {
+      let r = http().post(`/api/v1/orders/${id}/mark-ready`).set('Cookie', cookie);
+      if (origin !== null) r = r.set('Origin', origin);
+      return r.send(body);
+    };
+    const list = (cookie: string, query: string) => http().get(`/api/v1/kitchen/orders${query}`).set('Cookie', cookie);
+    const row = () => db.state.orders.find((o) => o.id === orderId);
+
+    it('401 without a session, 403 for OWNER and WAITER; the order stays PREPARING', async () => {
+      await accept(await login('cook@example.com')).expect(200);
+      expect((await ready('')).status).toBe(401);
+      for (const email of ['owner@example.com', 'waiter@example.com']) {
+        const cookie = await login(email);
+        expect((await ready(cookie)).status).toBe(403);
+        expect((await list(cookie, '?status=READY')).status).toBe(403);
+      }
+      expect(row()).toMatchObject({ status: 'PREPARING', readyById: null, readyAt: null });
+    });
+
+    it('PREPARING -> READY: 200, lists move, stock unchanged, retry replays, another cook 409', async () => {
+      const cook = await login('cook@example.com');
+      const cook2 = await login('cook2@example.com');
+      await accept(cook).expect(200);
+      expect((await list(cook, '?status=PREPARING').expect(200)).body.orders).toHaveLength(1);
+      const stock = { ...db.state.ingredients[0] };
+
+      const first = await ready(cook2).expect(200);
+      expect(first.headers['cache-control']).toBe('no-store');
+      expect(first.body).toMatchObject({ replayed: false, order: { id: orderId, status: 'READY' } });
+      expect(typeof first.body.order.readyAt).toBe('string');
+      expect(JSON.stringify(first.body)).not.toMatch(/price|subtotal|payment|stock|hash|ById/i);
+      expect((await ready(cook2).expect(200)).body.replayed).toBe(true);
+      const other = await ready(cook);
+      expect(other.status).toBe(409);
+      expect(other.body.message).toBe(`Order #${String(orderNumber)} was already marked ready.`);
+
+      expect(row()).toMatchObject({ status: 'READY', acceptedById: COOK_ID, readyById: COOK_2_ID, version: 2 });
+      expect(db.state.ingredients[0]).toEqual(stock);
+      expect(db.state.movements).toHaveLength(1);
+      expect((await list(cook, '?status=PREPARING').expect(200)).body).toEqual({ orders: [] });
+      expect((await list(cook, '?status=READY').expect(200)).body.orders).toHaveLength(1);
+      expect(logged.join('\n')).toContain('kitchen_order_ready');
+      expect(logged.join('\n')).not.toMatch(/script|no onion|sid=|Cookie/i);
+    });
+
+    it('a PENDING order cannot skip to READY (409)', async () => {
+      const res = await ready(await login('cook@example.com'));
+      expect(res.status).toBe(409);
+      expect(res.body.message).toMatch(/has not been started yet/);
+      unchanged();
+    });
+
+    it('validation and CSRF on mark-ready: bad UUID 400, body field 400, Origin 403, unknown order 404', async () => {
+      const cookie = await login('cook@example.com');
+      expect((await ready(cookie, 'x')).status).toBe(400);
+      expect((await ready(cookie, orderId, { status: 'SERVED', readyById: OWNER_ID })).status).toBe(400);
+      expect((await ready(cookie, orderId, {}, null)).status).toBe(403);
+      expect((await ready(cookie, orderId, {}, 'https://evil.example')).status).toBe(403);
+      expect((await ready(cookie, '0190a000-0000-7000-8000-0000000000ff')).status).toBe(404);
+      unchanged();
+    });
+
+    it.each(['?status=SERVED', '?status=', '?status=PENDING&status=READY', "?status=READY'--", '?limit=5'])(
+      'rejects the list query %s with 400',
+      async (query) => {
+        expect((await list(await login('cook@example.com'), query)).status).toBe(400);
+      },
+    );
   });
 });

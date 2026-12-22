@@ -31,7 +31,9 @@ export interface NavItem {
           | 'menu'
           | 'customer-menu'
           | 'cart'
-          | 'kitchen-new';
+          | 'kitchen-new'
+          | 'kitchen-preparing'
+          | 'kitchen-ready';
       };
 }
 
@@ -128,9 +130,14 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           label: 'Preparing Orders',
           to: '/kitchen/preparing',
           icon: 'clock',
-          page: { kind: 'planned', feature: F.F13 },
+          page: { kind: 'section', id: 'kitchen-preparing' },
         },
-        { label: 'Ready Orders', to: '/kitchen/ready', icon: 'checkCircle', page: { kind: 'planned', feature: F.F13 } },
+        {
+          label: 'Ready Orders',
+          to: '/kitchen/ready',
+          icon: 'checkCircle',
+          page: { kind: 'section', id: 'kitchen-ready' },
+        },
         { label: 'Order History', to: '/kitchen/history', icon: 'history', page: { kind: 'planned', feature: F.F15 } },
         { label: 'My Profile', to: '/kitchen/profile', icon: 'user', page: { kind: 'profile' } },
       ],

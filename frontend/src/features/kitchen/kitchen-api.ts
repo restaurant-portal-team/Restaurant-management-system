@@ -1,9 +1,12 @@
 import { ApiError, apiGet, apiPost } from '../../lib/api-client';
 
-/** Decision D8: the kitchen queue is polled every 10 seconds while the tab is visible. */
+/** Decision D8: every kitchen list is polled every 10 seconds while the tab is visible. */
 export const KITCHEN_POLL_MS = 10_000;
 
 export type KitchenOrderStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SERVED' | 'CANCELLED';
+
+/** The kitchen's active lists (F13). */
+export type KitchenListStatus = 'PENDING' | 'PREPARING' | 'READY';
 
 /** Decision D7: the kitchen view has no prices, totals, payment state or token data. */
 export interface KitchenOrder {
@@ -14,6 +17,7 @@ export interface KitchenOrder {
   items: { name: string; quantity: number; instructions: string | null }[];
   createdAt: string;
   acceptedAt: string | null;
+  readyAt: string | null;
 }
 
 const STATUSES: readonly KitchenOrderStatus[] = ['PENDING', 'PREPARING', 'READY', 'SERVED', 'CANCELLED'];
@@ -31,7 +35,7 @@ function parseItem(value: unknown): KitchenOrder['items'][number] {
 /** Strict allowlist parser: unknown fields are dropped, wrong types are rejected. */
 export function parseKitchenOrder(value: unknown): KitchenOrder {
   if (!isRecord(value)) throw invalid();
-  const { id, orderNumber, status, table, items, createdAt, acceptedAt } = value;
+  const { id, orderNumber, status, table, items, createdAt, acceptedAt, readyAt } = value;
   if (
     typeof id !== 'string' ||
     typeof orderNumber !== 'number' ||
@@ -40,7 +44,8 @@ export function parseKitchenOrder(value: unknown): KitchenOrder {
     !isRecord(table) ||
     !Array.isArray(items) ||
     typeof createdAt !== 'string' ||
-    !isNullableString(acceptedAt)
+    !isNullableString(acceptedAt) ||
+    !isNullableString(readyAt)
   ) {
     throw invalid();
   }
@@ -54,33 +59,44 @@ export function parseKitchenOrder(value: unknown): KitchenOrder {
     items: items.map(parseItem),
     createdAt,
     acceptedAt,
+    readyAt,
   };
 }
 
-export async function fetchKitchenQueue(signal?: AbortSignal): Promise<KitchenOrder[]> {
-  const body = await apiGet<unknown>('/kitchen/orders', { signal });
+export async function fetchKitchenQueue(status: KitchenListStatus, signal?: AbortSignal): Promise<KitchenOrder[]> {
+  const body = await apiGet<unknown>(`/kitchen/orders?status=${status}`, { signal });
   if (!isRecord(body)) throw invalid();
   const { orders } = body;
   if (!Array.isArray(orders)) throw invalid();
   return orders.map(parseKitchenOrder);
 }
 
-/** PENDING -> PREPARING. No body: the server decides everything (quantities, actor, time). */
-export async function startPreparing(orderId: string): Promise<{ order: KitchenOrder; replayed: boolean }> {
-  const body = await apiPost<unknown>(`/orders/${encodeURIComponent(orderId)}/start-preparing`);
+export interface KitchenTransition {
+  order: KitchenOrder;
+  replayed: boolean;
+}
+
+/** No body: the server decides everything (quantities, actor, time). */
+async function transition(orderId: string, action: 'start-preparing' | 'mark-ready'): Promise<KitchenTransition> {
+  const body = await apiPost<unknown>(`/orders/${encodeURIComponent(orderId)}/${action}`);
   if (!isRecord(body)) throw invalid();
   const { order, replayed } = body;
   if (typeof replayed !== 'boolean') throw invalid();
   return { order: parseKitchenOrder(order), replayed };
 }
 
+/** PENDING -> PREPARING; stock is deducted by the server. */
+export const startPreparing = (orderId: string) => transition(orderId, 'start-preparing');
+/** PREPARING -> READY (F13); no stock change. */
+export const markReady = (orderId: string) => transition(orderId, 'mark-ready');
+
 export function kitchenTableName(table: KitchenOrder['table']): string {
   return table.label === null ? `Table ${String(table.number)}` : `Table ${String(table.number)} · ${table.label}`;
 }
 
-/** "Just now", "12 min", "1 h 5 min" since the order was placed. */
-export function waitingText(createdAt: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(createdAt)) / 60_000));
+/** "Just now", "12 min", "1 h 5 min" since the given moment. */
+export function waitingText(since: string, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000));
   if (minutes < 1) return 'Just now';
   if (minutes < 60) return `${String(minutes)} min`;
   const rest = minutes % 60;

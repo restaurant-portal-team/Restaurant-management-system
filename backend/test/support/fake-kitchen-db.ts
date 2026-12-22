@@ -1,5 +1,5 @@
 /**
- * In-memory stand-in for the Prisma calls made by KitchenService (F12). It models the order FOR UPDATE and
+ * In-memory stand-in for the Prisma calls made by KitchenService (F12, F13). It models the order FOR UPDATE and
  * ingredient FOR UPDATE raw queries, the conditional order update, the inventory_movements unique index
  * (order_id, ingredient_id, type), the stock / balance / sign CHECK constraints and the orders state CHECKs that F12
  * touches. Interactive transactions are serialised (a conservative stand-in for row locks) and roll back on error.
@@ -28,6 +28,8 @@ export interface FakeKitchenOrder {
   acceptedById: string | null;
   acceptedAt: Date | null;
   inventoryDeductedAt: Date | null;
+  readyById: string | null;
+  readyAt: Date | null;
   version: number;
   createdAt: Date;
 }
@@ -115,6 +117,8 @@ export function createFakeKitchenDb(seed: {
       acceptedById: null,
       acceptedAt: null,
       inventoryDeductedAt: null,
+      readyById: null,
+      readyAt: null,
       version: 0,
       createdAt: input.createdAt ?? new Date(Date.UTC(2026, 11, 21, 12, 0, nextNumber)),
     };
@@ -143,6 +147,7 @@ export function createFakeKitchenDb(seed: {
       status: order.status,
       createdAt: order.createdAt,
       acceptedAt: order.acceptedAt,
+      readyAt: order.readyAt,
       table: { number: table.number, label: table.label },
       items: state.items
         .filter((i) => i.orderId === order.id)
@@ -156,11 +161,21 @@ export function createFakeKitchenDb(seed: {
   };
 
   const order = {
-    findMany: (args: { where: { status: Status }; take: number }) =>
+    findMany: (args: {
+      where: { status: Status };
+      orderBy: Partial<Record<'createdAt' | 'acceptedAt' | 'readyAt' | 'orderNumber', 'asc'>>[];
+      take: number;
+    }) =>
       Promise.resolve(
         state.orders
           .filter((o) => o.status === args.where.status)
-          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.orderNumber - b.orderNumber)
+          .sort((a, b) => {
+            for (const key of args.orderBy.flatMap((o) => Object.keys(o) as (keyof typeof o)[])) {
+              const difference = Number(a[key]) - Number(b[key]);
+              if (difference !== 0) return difference;
+            }
+            return 0;
+          })
           .slice(0, args.take)
           .map(view),
       ),
@@ -172,12 +187,18 @@ export function createFakeKitchenDb(seed: {
     },
     updateMany: (args: {
       where: { id: string; status: Status };
-      data: { status: Status; acceptedById: string; acceptedAt: Date; inventoryDeductedAt: Date };
+      data: { status: Status } & Partial<
+        Pick<FakeKitchenOrder, 'acceptedById' | 'acceptedAt' | 'inventoryDeductedAt' | 'readyById' | 'readyAt'>
+      >;
     }) => {
       hooks.beforeOrderUpdate?.();
       const target = state.orders.find((o) => o.id === args.where.id && o.status === args.where.status);
       if (target === undefined) return Promise.resolve({ count: 0 });
-      if (!users.has(args.data.acceptedById)) return Promise.reject(fail('fake FK accepted_by_id', { code: 'P2003' }));
+      for (const actor of [args.data.acceptedById, args.data.readyById]) {
+        if (typeof actor === 'string' && !users.has(actor)) {
+          return Promise.reject(fail('fake FK actor', { code: 'P2003' }));
+        }
+      }
       Object.assign(target, args.data, { version: target.version + 1 });
       return Promise.resolve({ count: 1 });
     },
@@ -235,7 +256,15 @@ export function createFakeKitchenDb(seed: {
       return Promise.resolve(
         row === undefined
           ? []
-          : [{ id: row.id, order_number: row.orderNumber, status: row.status, accepted_by_id: row.acceptedById }],
+          : [
+              {
+                id: row.id,
+                order_number: row.orderNumber,
+                status: row.status,
+                accepted_by_id: row.acceptedById,
+                ready_by_id: row.readyById,
+              },
+            ],
       );
     }
     if (statement.includes('FROM ingredients') && statement.includes('FOR UPDATE')) {

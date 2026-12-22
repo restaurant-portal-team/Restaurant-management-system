@@ -84,6 +84,7 @@ describe('KitchenService.queue', () => {
       ],
       createdAt: first.createdAt.toISOString(),
       acceptedAt: null,
+      readyAt: null,
     });
     expect(JSON.stringify(orders)).not.toMatch(/price|subtotal|payment|tracking|hash|acceptedBy/i);
   });
@@ -242,5 +243,110 @@ describe('KitchenService.startPreparing', () => {
     await expect(service.startPreparing(order.id, COOK)).rejects.toThrow('This order was already accepted.');
     expect(orderRow(order.id)?.status).toBe('PENDING');
     expect(ingredient(CHEESE)?.stock).toBe('450.000');
+  });
+});
+
+describe('KitchenService.markReady (F13)', () => {
+  const stockSnapshot = () => JSON.stringify(db.state.ingredients.map((i) => [i.id, i.stock, String(i.stockVersion)]));
+
+  it('PREPARING -> READY with readyBy/readyAt by any cook (D3); stock and movements are untouched', async () => {
+    const order = pizzaOrder(1);
+    await service.startPreparing(order.id, COOK);
+    const stock = stockSnapshot();
+    const accepted = { ...orderRow(order.id) };
+    db.sql.length = 0;
+
+    const result = await service.markReady(order.id.toUpperCase(), COOK_2, 'req-9');
+    expect(result).toMatchObject({ replayed: false, order: { status: 'READY' } });
+    expect(result.order.readyAt).toEqual(expect.any(String));
+    expect(orderRow(order.id)).toMatchObject({
+      status: 'READY',
+      readyById: COOK_2,
+      acceptedById: COOK,
+      acceptedAt: accepted.acceptedAt,
+      inventoryDeductedAt: accepted.inventoryDeductedAt,
+      version: 2,
+    });
+    expect(stockSnapshot()).toBe(stock);
+    expect(db.state.movements).toHaveLength(2);
+    expect(db.sql).toHaveLength(2);
+    expect(db.sql[0]).toContain('lock_timeout');
+    expect(db.sql[1]).toMatch(/FROM orders WHERE id = .* FOR UPDATE/);
+    expect(logged.join('\n')).toContain(
+      `kitchen_order_ready order=${order.id} number=${String(order.orderNumber)} actor=${COOK_2} [req-9]`,
+    );
+    expect(logged.join('\n')).not.toContain('spicy');
+  });
+
+  it('same cook retry is a replay that keeps readyAt; another cook gets 409 (D4)', async () => {
+    const order = pizzaOrder(1);
+    await service.startPreparing(order.id, COOK);
+    const first = await service.markReady(order.id, COOK);
+    const again = await service.markReady(order.id, COOK);
+    expect(again).toEqual({ order: first.order, replayed: true });
+    await expect(service.markReady(order.id, COOK_2)).rejects.toThrow(
+      `Order #${String(order.orderNumber)} was already marked ready.`,
+    );
+    expect(orderRow(order.id)).toMatchObject({ readyById: COOK, version: 2 });
+  });
+
+  it.each([
+    ['PENDING', /has not been started yet/, 'not_started'],
+    ['CANCELLED', /was cancelled/, 'cancelled'],
+    ['SERVED', /already marked ready/, 'already_ready'],
+  ] as const)('illegal transition from %s: 409, logged, unchanged', async (status, message, reason) => {
+    const order = pizzaOrder(1);
+    const row = orderRow(order.id);
+    if (row) row.status = status;
+    await expect(service.markReady(order.id, COOK)).rejects.toThrow(message);
+    expect(orderRow(order.id)).toMatchObject({ status, readyById: null, readyAt: null, version: 0 });
+    expect(logged.join('\n')).toContain(`kitchen_ready_rejected reason=${reason}`);
+  });
+
+  it('a READY order cannot be started again, so stock is never deducted twice', async () => {
+    const order = pizzaOrder(1);
+    await service.startPreparing(order.id, COOK);
+    await service.markReady(order.id, COOK);
+    await expect(service.startPreparing(order.id, COOK_2)).rejects.toBeInstanceOf(ConflictException);
+    expect(orderRow(order.id)?.status).toBe('READY');
+    expect(db.state.movements).toHaveLength(2);
+  });
+
+  it('concurrent calls change the order once; unknown order 404; lock timeout 503', async () => {
+    const order = pizzaOrder(1);
+    await service.startPreparing(order.id, COOK);
+    const results = await Promise.allSettled([COOK, COOK_2, COOK_2, COOK].map((c) => service.markReady(order.id, c)));
+    expect(results.filter((r) => r.status === 'fulfilled' && !r.value.replayed)).toHaveLength(1);
+    for (const r of results) if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(ConflictException);
+    expect(orderRow(order.id)?.version).toBe(2);
+    await expect(service.markReady('0190a000-0000-7000-8000-0000000000ff', COOK)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    db.hooks.failNextTransaction = Object.assign(new Error('timeout'), { code: 'P2028' });
+    await expect(service.markReady(order.id, COOK)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('lists are separate and ordered by when the order entered them', async () => {
+    const a = pizzaOrder(1);
+    const b = db.addOrder({ tableId: TABLE.id, items: [{ name: 'Tea', quantity: 1 }], requirements: [] });
+    const c = db.addOrder({ tableId: TABLE.id, items: [{ name: 'Soup', quantity: 1 }], requirements: [] });
+    for (const o of [a, b, c]) await service.startPreparing(o.id, COOK);
+    const at = (id: string, field: 'acceptedAt' | 'readyAt', minute: number) => {
+      const row = orderRow(id);
+      if (row) row[field] = new Date(Date.UTC(2026, 11, 22, 12, minute));
+    };
+    at(a.id, 'acceptedAt', 3);
+    at(b.id, 'acceptedAt', 1);
+    at(c.id, 'acceptedAt', 2);
+    const numbers = async (status: 'PENDING' | 'PREPARING' | 'READY') =>
+      (await service.queue(status)).orders.map((o) => o.orderNumber);
+    expect(await numbers('PREPARING')).toEqual([b.orderNumber, c.orderNumber, a.orderNumber]);
+    await service.markReady(a.id, COOK);
+    await service.markReady(b.id, COOK);
+    at(a.id, 'readyAt', 10);
+    at(b.id, 'readyAt', 11);
+    expect(await numbers('READY')).toEqual([a.orderNumber, b.orderNumber]);
+    expect(await numbers('PREPARING')).toEqual([c.orderNumber]);
+    expect(await numbers('PENDING')).toEqual([]);
   });
 });

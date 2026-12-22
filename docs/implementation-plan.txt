@@ -1340,17 +1340,77 @@ HUMAN APPROVAL: Proposal approved 2026-12-21 (D1-D8); Gate 2 approved 2026-12-21
 COMMIT RECOMMENDATION: feat(kitchen): add order queue with atomic accept-to-prepare
 
 PHASE 13 | FEATURE F13: Kitchen preparation and ready handoff
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-22)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Kitchen sees PREPARING and READY orders; Mark Ready transitions PREPARING->READY with preparedAt; no further stock deduction.
 ACCEPTANCE CRITERIA: Only authorized legal transition; kitchen list updates and history tracked.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (2026-12-22, "Approve F13", decisions D1-D8 as recommended, including the listed edits to completed F12
+  files; no database migration):
+  D1 POST /api/v1/orders/:id/mark-ready (catalog path; the requirements' PATCH .../ready is a recorded discrepancy).
+  D2 KITCHEN_STAFF only (OWNER/WAITER 403). D3 any cook may mark an order ready, not only the one who accepted it;
+     readyBy records the actual cook. D4 same-cook retry -> 200 replayed; another cook -> 409. D5 status history =
+     accepted/ready actor + timestamp columns plus log lines, no new table ("preparedAt" in SCOPE = orders.ready_at).
+  D6 no confirmation dialog and no undo. D7 lists capped at 100, 10 s polling. D8 the F12 order card becomes a shared
+     component.
+  GET /api/v1/kitchen/orders gains ?status=PENDING|PREPARING|READY (default PENDING = F12 behaviour) and readyAt.
+IMPLEMENTATION SUMMARY (2026-12-22, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-22):
+  - Backend: KitchenService.markReady (order row lock, PREPARING -> READY, readyBy/readyAt, version + 1, conditional
+    update; no ingredient or movement access); queue(status) with per-list ordering; KitchenOrdersQuery DTO.
+  - Frontend: /kitchen/preparing (Mark ready, "cooking N min") and /kitchen/ready (read-only, "waiting N min"); the F12
+    card, page frame and action handling moved into shared kitchen components used by all three lists.
+  - F12 accept and stock logic unchanged. In the moved F12 page code, the busy state is now set in the click itself, so a
+    double click cannot send twice, and the 403 text reads "can no longer use the kitchen".
+FILES CHANGED:
+  NEW backend: src/kitchen/dto/kitchen-query.dto.ts, test/db-isolated/f13-ready.db-spec.ts.
+  NEW frontend: features/kitchen/kitchen-order-card.tsx, kitchen-order-list.tsx, kitchen-shared.ts;
+    routes/kitchen-preparing-page.tsx, kitchen-ready-page.tsx, kitchen-preparing-ready-pages.test.tsx.
+  MODIFIED (F12, approved): src/kitchen/kitchen.service.ts, kitchen.controller.ts, kitchen.types.ts,
+    kitchen.service.spec.ts; test/kitchen.e2e-spec.ts, test/support/fake-kitchen-db.ts; frontend kitchen-api.ts,
+    use-kitchen.ts, kitchen-new-orders-page.tsx.
+  MODIFIED (not named in the proposal): kitchen-new-orders-page.test.tsx - fixture gains readyAt: null (one line), needed
+    by the strict response parser; no assertion changed.
+  MODIFIED (integration, approved): frontend app/navigation.ts, app/router.tsx.
+API ENDPOINTS: POST /api/v1/orders/:id/mark-ready (new); GET /api/v1/kitchen/orders (optional status, readyAt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-22): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 558/558 (8 new); test:e2e 222/222 (9 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 228/228 (8 new). All F12 tests pass.
+  - Security cases covered: 401, OWNER/WAITER 403, Origin 403, bad UUID / body field / query 400, 404, illegal
+    transitions 409, no price/payment/hash/staff id in responses, note text not in logs, note HTML shown as text.
+  Gate 2 live (2026-12-22, human-approved "Approve Gate 2"): PASS.
+  - npm run test:db:isolated (restaurant_test): exit 0, 63/63, F13 6/6: READY with actor/time and unchanged stock and
+    movements, 8 concurrent calls -> one change, illegal transitions, list order, lock wait and 503 after lock_timeout,
+    CHECK constraints orders_ready_state_chk / orders_ready_pair_chk.
+  - npm run test:db 52/52; npm run db:verify-roles 24/24.
+  - Read-only before/after: restaurant_dev counts and stock total unchanged (users 3, orders 1 PREPARING, movements 12,
+    stock 1,460.500). restaurant_test: no zz-f13 orders or ingredients left; the F05-F12 suites added their usual rows
+    (users +22, ingredients +21, movements +19, orders +5); no negative stock. No migration or reset.
+  Gate 3 browser (2026-12-22, run by Claude at the user's request "You run it"; localhost, restaurant_dev; the human
+  signed in as Kitchen Test and as Owner): PASS.
+  - Kitchen: /kitchen/preparing showed #331 (note HTML as plain text); Mark ready with the keyboard -> "Order #331 is
+    ready to serve.", card removed, focus on the list heading; #331 then on /kitchen/ready with no action button;
+    /kitchen/new loads (empty list).
+  - Kitchen API: retry 200 replayed with the same readyAt; start-preparing on the READY order -> 200 replay, no
+    deduction; ?status=SERVED, ?limit=5 and a body field -> 400; /inventory/movements and /staff -> 403.
+  - Owner: GET kitchen/orders?status=READY 403, POST mark-ready 403, /kitchen/preparing redirects to /owner.
+  - Read-only DB check: #331 READY, version 2, ready by Kitchen Test, ready_at after accepted_at; stock and movement
+    count (12) unchanged. Log kitchen_order_ready has ids only; no 5xx.
+  - Dark 1280x800 and light mobile 375x812 layouts, no horizontal overflow.
+  - FIXED during Gate 3 (F13 card): "waiting Just now" now reads "just now" on all three lists; test added. Re-run:
+    frontend lint 0, typecheck 0, build 0, npm test 229/229. The new wording is verified by test, not seen in the browser.
+  - Dev data after Gate 3: order #331 READY. Servers stopped; temporary .claude/launch.json removed.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Access control / elevation: KITCHEN_STAFF only on the server (401/403 tested offline and from a real Owner session).
+  - Tampering: client sends only the order id; row lock plus conditional update; illegal transitions 409.
+  - Repudiation: ready_by_id, ready_at and kitchen_order_ready / kitchen_ready_rejected logs.
+  - Information disclosure: no prices, payment, hash or staff ids; no note text in logs.
+  - Denial of service: global throttle, 100-order cap, 3 s lock timeout -> 503. Injection: parameterized queries.
+KNOWN LIMITATIONS / BLOCKERS: No undo for Mark ready (D6). Lists are capped at 100 orders (D7). READY orders stay listed
+  until F14 adds serving.
+HUMAN APPROVAL: Proposal approved 2026-12-22 (D1-D8 and F12 file edits); Gate 2 approved 2026-12-22; Gate 3 run by
+  Claude at the user's request; completion approved 2026-12-22 ("Approve completion").
+COMMIT RECOMMENDATION: feat(kitchen): add preparing and ready lists with mark-ready handoff
 
 PHASE 14 | FEATURE F14: Waiter ready-to-serve workflow
 STATUS: PENDING

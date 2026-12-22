@@ -656,19 +656,24 @@ STATUS: IMPLEMENTED - offline Gate 1 and browser Gate 3 PASS 2026-12-21 (the liv
         not this read route).
         No migration.
 AUTH / ROLES: session required (401); KITCHEN_STAFF only (decision D2) - OWNER and WAITER 403. No resource ownership:
-        every kitchen staff member sees every PENDING order (requirements role table).
-REQUEST DTO / VALIDATION: none (no query parameters are read; the requirements' ?status= filter is left to F13).
-RULES: PENDING orders only, oldest first (createdAt, orderNumber), at most 100 (F11 caps PENDING orders per table).
-SUCCESS RESPONSE: 200 {"orders":[{"id","orderNumber","status":"PENDING","table":{"number","label"},"items":[{"name",
-        "quantity","instructions"}],"createdAt","acceptedAt":null}]}. Decision D7: no prices, totals, payment state,
+        every kitchen staff member sees every PENDING, PREPARING and READY order (requirements role table).
+REQUEST DTO / VALIDATION: KitchenOrdersQuery (F13): optional status = PENDING | PREPARING | READY; any other value, an
+        empty or repeated status, or any other query parameter -> 400.
+RULES: default (no status) = PENDING, as in F12. Oldest first by entry into the list (PENDING createdAt, PREPARING
+        acceptedAt, READY readyAt; then orderNumber), at most 100. SERVED and CANCELLED are never listed.
+SUCCESS RESPONSE: 200 {"orders":[{"id","orderNumber","status","table":{"number","label"},"items":[{"name",
+        "quantity","instructions"}],"createdAt","acceptedAt","readyAt"}]} (status = the requested one; readyAt added in F13). Decision D7: no prices, totals, payment state,
         tracking hash, staff ids, stock or recipe data. Notes are returned as plain text. Cache-Control: no-store.
-ERROR RESPONSES: 401; 403.
+ERROR RESPONSES: 400 (query); 401; 403.
 BACKEND CONTROLLER / SERVICE: backend/src/kitchen/ (KitchenController.queue -> KitchenService.queue)
 FRONTEND CONSUMER: features/kitchen/kitchen-api.ts fetchKitchenQueue via use-kitchen.ts useKitchenQueue (10 s polling,
-        paused while the tab is hidden, D8) -> routes/kitchen-new-orders-page.tsx (/kitchen/new)
+        paused while the tab is hidden, D8) -> routes/kitchen-new-orders-page.tsx (/kitchen/new),
+        kitchen-preparing-page.tsx (/kitchen/preparing), kitchen-ready-page.tsx (/kitchen/ready)
 TEST EVIDENCE: unit kitchen.service.spec.ts, e2e kitchen.e2e-spec.ts (401/403/D7 shape), frontend
         kitchen-new-orders-page.test.tsx.
-NOTES / CHANGE HISTORY: 2026-12-21 created in F12 (catalog path).
+NOTES / CHANGE HISTORY: 2026-12-21 created in F12 (catalog path). 2026-12-22 F13: optional status filter and readyAt
+        field added (additive); F13 part verified offline, live
+        (restaurant_test) and in browser 2026-12-22.
 
 FEATURE ID: F12
 METHOD + PATH: POST /api/v1/orders/:id/start-preparing
@@ -699,6 +704,29 @@ TEST EVIDENCE: unit (12, incl. rollback, concurrency on the fake), e2e (8: 401/4
         concurrent accepts, replay); live test/db-isolated/f12-kitchen.db-spec.ts 7/7 PASS 2026-12-21.
 NOTES / CHANGE HISTORY: 2026-12-21 created in F12. Method POST kept from this catalog (decision D1); the requirements
         document lists PATCH - recorded discrepancy.
+
+FEATURE ID: F13
+METHOD + PATH: POST /api/v1/orders/:id/mark-ready
+STATUS: IMPLEMENTED - offline Gate 1, live Gate 2 (restaurant_test) and browser Gate 3 PASS 2026-12-22.
+        No migration.
+AUTH / ROLES: session required (401); KITCHEN_STAFF only (D2) - OWNER and WAITER 403; allowed Origin required (CSRF,
+        403). Any cook may mark any PREPARING order (D3), not only the cook who accepted it.
+REQUEST DTO / VALIDATION: :id must be a UUID (400). No body fields accepted: any property -> 400.
+RULES: one READ COMMITTED transaction, lock_timeout 3s: the order row FOR UPDATE, status must be PREPARING, then a
+        conditional update to READY with ready_by_id, ready_at and version + 1. Ingredients and inventory_movements are
+        never read or written. D4: the cook who marked it ready retrying -> 200 "replayed": true; anyone else -> 409.
+        No undo (D6).
+SUCCESS RESPONSE: 200 {"order":{ same kitchen view, "status":"READY", "readyAt" }, "replayed": false | true}.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403 (role, Origin); 404 "Order not found."; 409 "Order #N has not been started yet. Accept it
+        before marking it ready." / "Order #N was already marked ready." / "Order #N was cancelled and cannot be
+        prepared."; 503 busy (lock timeout).
+BACKEND CONTROLLER / SERVICE: KitchenController.markReady -> KitchenService.markReady
+FRONTEND CONSUMER: kitchen-api.ts markReady via use-kitchen.ts useMarkReady -> routes/kitchen-preparing-page.tsx
+TEST EVIDENCE: unit kitchen.service.spec.ts (8 F13 tests), e2e kitchen.e2e-spec.ts (9 F13 tests); live
+        test/db-isolated/f13-ready.db-spec.ts 6/6 PASS 2026-12-22.
+NOTES / CHANGE HISTORY: 2026-12-22 created in F13. Catalog path kept (D1); the requirements document lists
+        PATCH /orders/:id/ready - recorded discrepancy.
 
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
@@ -745,7 +773,7 @@ F11  POST   /api/v1/orders                      IMPLEMENTED (verified offline, l
 F11  POST   /api/v1/orders/verify-table         IMPLEMENTED (verified offline, live and in browser 2026-12-21)
 F12  GET    /api/v1/kitchen/orders              IMPLEMENTED (verified offline, live and in browser 2026-12-21)
 F12  POST   /api/v1/orders/:id/start-preparing  IMPLEMENTED (verified offline, live and in browser 2026-12-21)
-F13  POST   /api/v1/orders/:id/mark-ready       PLANNED
+F13  POST   /api/v1/orders/:id/mark-ready       IMPLEMENTED (verified offline, live and in browser 2026-12-22)
 F14  GET    /api/v1/waiter/ready-orders         PLANNED
 F14  POST   /api/v1/orders/:id/mark-served      PLANNED
 F15  GET    /api/v1/orders                      PLANNED

@@ -4,8 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-21
-Current Phase: none in progress (F12 COMPLETED 2026-12-21; next pending: F13)
+Last Updated: 2026-12-22
+Current Phase: none in progress (F13 COMPLETED 2026-12-22; next pending: F14)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,10 +14,10 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 12 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12)
+- Completed Phases: 13 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13)
 - In Progress: 0
-- Pending Phases: 9 (F13-F21)
-- Verified Tasks: 217 / 322 (F01-F12 217)
+- Pending Phases: 8 (F14-F21)
+- Verified Tasks: 228 / 322 (F01-F13 228)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables). After pulling F08 the second developer must run db:migrate:deploy
@@ -497,30 +497,30 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F13 - Kitchen preparation and ready handoff
-Status: PENDING
+Status: COMPLETED (2026-12-22)
 Dependencies: Prior approved foundation and relevant completed modules (F12)
-Progress: 0 / 11
+Progress: 11 / 11
 
 Backend:
-[ ] Kitchen PREPARING and READY order lists
-[ ] POST /api/v1/orders/:id/mark-ready (PREPARING -> READY) with preparedAt
-[ ] No further stock deduction
-[ ] Status history recorded
+[x] Kitchen PREPARING and READY order lists (unit + e2e PASS 2026-12-22)
+[x] POST /api/v1/orders/:id/mark-ready (PREPARING -> READY) with preparedAt (unit + e2e PASS 2026-12-22)
+[x] No further stock deduction (unit + e2e PASS 2026-12-22)
+[x] Status history recorded (unit + e2e PASS 2026-12-22)
 
 Frontend:
-[ ] Preparing/Ready views with Mark Ready action
+[x] Preparing/Ready views with Mark Ready action (frontend tests + browser Gate 3 PASS 2026-12-22)
 
 Security:
-[ ] Only authorized role and legal transition accepted
+[x] Only authorized role and legal transition accepted (unit + e2e PASS 2026-12-22)
 
 Testing / Verification:
-[ ] Illegal transitions rejected
-[ ] Stock unchanged on Mark Ready
-[ ] Kitchen list updates after transition
+[x] Illegal transitions rejected (unit + e2e PASS 2026-12-22)
+[x] Stock unchanged on Mark Ready (offline + live Gate 2 PASS 2026-12-22)
+[x] Kitchen list updates after transition (offline, live and browser PASS 2026-12-22)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-22, D1-D8)
+[x] Completion approved after verification (2026-12-22)
 
 ---------------------------------------------------------------------------------------------------
 

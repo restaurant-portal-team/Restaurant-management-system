@@ -9,6 +9,8 @@ import {
   KITCHEN_QUEUE_LIMIT,
   type KitchenOrderRow,
   type KitchenOrderView,
+  type KitchenQueueStatus,
+  type MarkReadyResult,
   quantityText,
   type StartPreparingResult,
   toKitchenOrderView,
@@ -23,6 +25,16 @@ export const archivedMessage = (n: number): string =>
   `Order #${String(n)} uses an ingredient that is no longer in the stock list. Ask the owner to review the order.`;
 export const insufficientMessage = (n: number, shortages: string[]): string =>
   `Not enough stock to start order #${String(n)}: ${shortages.join(', ')}. Ask the owner to restock.`;
+export const notStartedMessage = (n: number): string =>
+  `Order #${String(n)} has not been started yet. Accept it before marking it ready.`;
+export const alreadyReadyMessage = (n: number): string => `Order #${String(n)} was already marked ready.`;
+
+/** Oldest first by the moment the order entered the list. */
+const QUEUE_ORDER = {
+  PENDING: { createdAt: 'asc' },
+  PREPARING: { acceptedAt: 'asc' },
+  READY: { readyAt: 'asc' },
+} as const satisfies Record<KitchenQueueStatus, Prisma.OrderOrderByWithRelationInput>;
 
 const TX_OPTIONS = { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 10_000 } as const;
 
@@ -34,6 +46,12 @@ interface LockedOrder {
   order_number: number;
   status: KitchenOrderView['status'];
   accepted_by_id: string | null;
+}
+
+interface LockedReadyOrder {
+  order_number: number;
+  status: KitchenOrderView['status'];
+  ready_by_id: string | null;
 }
 
 interface LockedIngredient {
@@ -64,6 +82,9 @@ class Outcome extends Error {
  * stock_version incremented, one STOCK_OUT movement per ingredient is inserted (unique per order + ingredient +
  * type, DB backstop), and the order becomes PREPARING with acceptedBy/acceptedAt and the inventoryDeductedAt marker
  * via a conditional update (status still PENDING). Any error rolls everything back.
+ *
+ * markReady (F13, human-approved 2026-12-22, decisions D1-D8) locks only the order row and moves PREPARING -> READY
+ * with readyBy/readyAt. It never reads or writes ingredients or movements. Any cook may do it (D3).
  * Logs carry ids, counts and the request id only - never notes or tokens.
  */
 @Injectable()
@@ -72,10 +93,10 @@ export class KitchenService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async queue(): Promise<{ orders: KitchenOrderView[] }> {
+  async queue(status: KitchenQueueStatus = 'PENDING'): Promise<{ orders: KitchenOrderView[] }> {
     const rows = await this.prisma.order.findMany({
-      where: { status: 'PENDING' },
-      orderBy: [{ createdAt: 'asc' }, { orderNumber: 'asc' }],
+      where: { status },
+      orderBy: [QUEUE_ORDER[status], { orderNumber: 'asc' }],
       take: KITCHEN_QUEUE_LIMIT,
       select: KITCHEN_ORDER_SELECT,
     });
@@ -97,6 +118,53 @@ export class KitchenService {
     }
     const row = await this.prisma.order.findUniqueOrThrow({ where: { id }, select: KITCHEN_ORDER_SELECT });
     return { order: toKitchenOrderView(row), replayed };
+  }
+
+  /** F13: PREPARING -> READY. Stock was already deducted at acceptance and is not touched here. */
+  async markReady(orderId: string, actorId: string, requestId?: string): Promise<MarkReadyResult> {
+    const id = orderId.toLowerCase();
+    let replayed = false;
+    try {
+      await this.prisma.$transaction(async (tx) => this.readyInTransaction(tx, id, actorId, requestId), TX_OPTIONS);
+    } catch (error: unknown) {
+      if (error instanceof Outcome) replayed = error.replayed;
+      else if (isTransientDbError(error)) throw new ServiceUnavailableException(BUSY_MESSAGE);
+      else throw error;
+    }
+    const row = await this.prisma.order.findUniqueOrThrow({ where: { id }, select: KITCHEN_ORDER_SELECT });
+    return { order: toKitchenOrderView(row), replayed };
+  }
+
+  private async readyInTransaction(tx: Tx, id: string, actorId: string, requestId?: string): Promise<void> {
+    await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
+    const order = (
+      await tx.$queryRaw<LockedReadyOrder[]>`
+        SELECT order_number, status::text AS status, ready_by_id
+          FROM orders WHERE id = ${id}::uuid FOR UPDATE`
+    )[0];
+    if (order === undefined) throw new NotFoundException(ORDER_NOT_FOUND_MESSAGE);
+    const number = order.order_number;
+
+    if (order.status !== 'PREPARING') {
+      if (order.status !== 'CANCELLED' && order.ready_by_id === actorId) throw new Outcome(true);
+      const [reason, message] =
+        order.status === 'PENDING'
+          ? ['not_started', notStartedMessage(number)]
+          : order.status === 'CANCELLED'
+            ? ['cancelled', cancelledMessage(number)]
+            : ['already_ready', alreadyReadyMessage(number)];
+      this.logger.warn(
+        `kitchen_ready_rejected reason=${reason} order=${id} number=${String(number)} actor=${actorId} [${requestId ?? '-'}]`,
+      );
+      throw new ConflictException(message);
+    }
+
+    const updated = await tx.order.updateMany({
+      where: { id, status: 'PREPARING' },
+      data: { status: 'READY', readyById: actorId, readyAt: new Date(), version: { increment: 1 } },
+    });
+    if (updated.count !== 1) throw new ConflictException(alreadyReadyMessage(number));
+    this.logger.log(`kitchen_order_ready order=${id} number=${String(number)} actor=${actorId} [${requestId ?? '-'}]`);
   }
 
   private async acceptInTransaction(tx: Tx, id: string, actorId: string, requestId?: string): Promise<void> {
