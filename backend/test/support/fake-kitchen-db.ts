@@ -1,5 +1,5 @@
 /**
- * In-memory stand-in for the Prisma calls made by KitchenService (F12, F13). It models the order FOR UPDATE and
+ * In-memory stand-in for the Prisma calls made by KitchenService (F12, F13) and WaiterService (F14). It models the order FOR UPDATE and
  * ingredient FOR UPDATE raw queries, the conditional order update, the inventory_movements unique index
  * (order_id, ingredient_id, type), the stock / balance / sign CHECK constraints and the orders state CHECKs that F12
  * touches. Interactive transactions are serialised (a conservative stand-in for row locks) and roll back on error.
@@ -30,6 +30,10 @@ export interface FakeKitchenOrder {
   inventoryDeductedAt: Date | null;
   readyById: string | null;
   readyAt: Date | null;
+  servedById: string | null;
+  servedAt: Date | null;
+  /** Never written by F12-F14; present so tests can prove it stays UNPAID. */
+  paymentStatus: 'UNPAID' | 'PAID';
   version: number;
   createdAt: Date;
 }
@@ -92,7 +96,7 @@ export function createFakeKitchenDb(seed: {
   const users = new Set(seed.users ?? []);
   let nextNumber = 1;
   const sql: string[] = [];
-  const hooks: { beforeOrderUpdate?: () => void; failNextTransaction?: Error } = {};
+  const hooks: { beforeOrderUpdate?: () => void; afterOrderUpdate?: () => void; failNextTransaction?: Error } = {};
 
   const clone = (s: State): State => ({
     ingredients: s.ingredients.map((r) => ({ ...r })),
@@ -119,6 +123,9 @@ export function createFakeKitchenDb(seed: {
       inventoryDeductedAt: null,
       readyById: null,
       readyAt: null,
+      servedById: null,
+      servedAt: null,
+      paymentStatus: 'UNPAID',
       version: 0,
       createdAt: input.createdAt ?? new Date(Date.UTC(2026, 11, 21, 12, 0, nextNumber)),
     };
@@ -186,20 +193,29 @@ export function createFakeKitchenDb(seed: {
         : Promise.resolve(view(found));
     },
     updateMany: (args: {
-      where: { id: string; status: Status };
+      where: { id: string; status: Status; servedById?: null };
       data: { status: Status } & Partial<
-        Pick<FakeKitchenOrder, 'acceptedById' | 'acceptedAt' | 'inventoryDeductedAt' | 'readyById' | 'readyAt'>
+        Pick<
+          FakeKitchenOrder,
+          'acceptedById' | 'acceptedAt' | 'inventoryDeductedAt' | 'readyById' | 'readyAt' | 'servedById' | 'servedAt'
+        >
       >;
     }) => {
       hooks.beforeOrderUpdate?.();
-      const target = state.orders.find((o) => o.id === args.where.id && o.status === args.where.status);
+      const target = state.orders.find(
+        (o) =>
+          o.id === args.where.id &&
+          o.status === args.where.status &&
+          (args.where.servedById === undefined || o.servedById === args.where.servedById),
+      );
       if (target === undefined) return Promise.resolve({ count: 0 });
-      for (const actor of [args.data.acceptedById, args.data.readyById]) {
+      for (const actor of [args.data.acceptedById, args.data.readyById, args.data.servedById]) {
         if (typeof actor === 'string' && !users.has(actor)) {
           return Promise.reject(fail('fake FK actor', { code: 'P2003' }));
         }
       }
       Object.assign(target, args.data, { version: target.version + 1 });
+      hooks.afterOrderUpdate?.();
       return Promise.resolve({ count: 1 });
     },
   };
@@ -263,6 +279,7 @@ export function createFakeKitchenDb(seed: {
                 status: row.status,
                 accepted_by_id: row.acceptedById,
                 ready_by_id: row.readyById,
+                served_by_id: row.servedById,
               },
             ],
       );

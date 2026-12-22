@@ -728,6 +728,54 @@ TEST EVIDENCE: unit kitchen.service.spec.ts (8 F13 tests), e2e kitchen.e2e-spec.
 NOTES / CHANGE HISTORY: 2026-12-22 created in F13. Catalog path kept (D1); the requirements document lists
         PATCH /orders/:id/ready - recorded discrepancy.
 
+FEATURE ID: F14
+METHOD + PATH: GET /api/v1/waiter/ready-orders
+STATUS: IMPLEMENTED - offline Gate 1, live Gate 2 (restaurant_test) and browser Gate 3 PASS 2026-12-22.
+        No migration.
+AUTH / ROLES: session required (401); WAITER only (D2) - OWNER and KITCHEN_STAFF 403. No resource ownership: every waiter
+        sees every READY order (requirements: no waiter-to-table assignment in the MVP).
+REQUEST DTO / VALIDATION: none; no query parameters are read.
+RULES: READY orders only, readyAt ascending then orderNumber ascending. At most 100; one extra row is read so that
+        "hasMore": true reports truncation. The page then says that more orders exist.
+SUCCESS RESPONSE: 200 {"orders":[{"id","orderNumber","status":"READY","table":{"number","label"},"items":[{"name",
+        "quantity","instructions"}],"readyAt"}],"hasMore":false}. No prices, payment, stock, requirements, tokens,
+        hashes or staff ids. Notes are plain text. Cache-Control: no-store.
+ERROR RESPONSES: 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/waiter/ (WaiterController.readyOrders -> WaiterService.readyOrders)
+FRONTEND CONSUMER: features/waiter/waiter-api.ts fetchReadyOrders via use-waiter.ts useReadyOrders (10 s polling, paused
+        while hidden, refreshed when visible) -> routes/waiter-ready-page.tsx (/waiter/ready)
+TEST EVIDENCE: unit waiter.service.spec.ts, e2e waiter.e2e-spec.ts, frontend waiter-ready-page.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-22 created in F14 (catalog path, D1). The requirements document proposes
+        GET /waiter/orders?status=... - recorded discrepancy, no duplicate endpoint.
+
+FEATURE ID: F14
+METHOD + PATH: POST /api/v1/orders/:id/mark-served
+STATUS: IMPLEMENTED - offline Gate 1, live Gate 2 (restaurant_test) and browser Gate 3 PASS 2026-12-22.
+        No migration.
+AUTH / ROLES: session required (401); WAITER only (D2) - OWNER and KITCHEN_STAFF 403; allowed Origin required (CSRF,
+        403). Any waiter may serve any READY order (D3).
+REQUEST DTO / VALIDATION: :id must be a UUID (400). No body fields accepted: any property -> 400. Actor, time, target
+        status and payment state are never taken from the client.
+RULES: one READ COMMITTED transaction, lock_timeout 3s: the order row FOR UPDATE, status must be READY, then a conditional
+        update (READY and served_by_id IS NULL) to SERVED with served_by_id, served_at (server time) and version + 1.
+        Stock, stock_version, movements, requirements, items, prices and payment state are never written.
+        REPLAY (D4): while the order is SERVED, a retry by the waiter in served_by_id -> 200 "replayed": true with no
+        write and no audit event. The guarantee covers the SERVED state only; it is not unrestricted idempotency across
+        later lifecycle states. No undo (D5).
+SUCCESS RESPONSE: 200 {"order":{ same waiter view, "status":"SERVED" }, "replayed": false | true}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403 (role, Origin); 404 "Order not found."; 409 "Order #N is not ready to serve yet." /
+        "Order #N was already served by another waiter." / "Order #N was cancelled and cannot be served."; 503 "The system
+        is busy right now. The order was not changed. Please try again." (lock timeout, deadlock, write conflict).
+BACKEND CONTROLLER / SERVICE: WaiterController.markServed -> WaiterService.markServed
+FRONTEND CONSUMER: waiter-api.ts markServed via use-waiter.ts useMarkServed -> confirm-served-dialog.tsx in
+        waiter-ready-page.tsx
+AUDIT: "waiter_order_served order=<id> actor=<id> [<request id>]", logged once after commit; rejections are logged as
+        waiter_serve_rejected with a reason.
+TEST EVIDENCE: unit (12 of 14 F14 tests), e2e waiter.e2e-spec.ts (12 F14 tests for both routes); live
+        test/db-isolated/f14-serve.db-spec.ts 7/7 PASS 2026-12-22.
+NOTES / CHANGE HISTORY: 2026-12-22 created in F14 (catalog path, D1). The requirements document proposes
+        PATCH /orders/:id/served - recorded discrepancy, no duplicate endpoint.
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -774,8 +822,8 @@ F11  POST   /api/v1/orders/verify-table         IMPLEMENTED (verified offline, l
 F12  GET    /api/v1/kitchen/orders              IMPLEMENTED (verified offline, live and in browser 2026-12-21)
 F12  POST   /api/v1/orders/:id/start-preparing  IMPLEMENTED (verified offline, live and in browser 2026-12-21)
 F13  POST   /api/v1/orders/:id/mark-ready       IMPLEMENTED (verified offline, live and in browser 2026-12-22)
-F14  GET    /api/v1/waiter/ready-orders         PLANNED
-F14  POST   /api/v1/orders/:id/mark-served      PLANNED
+F14  GET    /api/v1/waiter/ready-orders         IMPLEMENTED (offline + live + browser PASS 2026-12-22)
+F14  POST   /api/v1/orders/:id/mark-served      IMPLEMENTED (offline + live + browser PASS 2026-12-22)
 F15  GET    /api/v1/orders                      PLANNED
 F15  GET    /api/v1/orders/:id                  PLANNED
 F16  GET    /api/v1/orders/:id/bill             PLANNED

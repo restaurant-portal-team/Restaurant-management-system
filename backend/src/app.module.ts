@@ -17,6 +17,7 @@ import { RecipesModule } from './recipes/recipes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { TablesModule } from './tables/tables.module.js';
+import { WaiterModule } from './waiter/waiter.module.js';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { TablesModule } from './tables/tables.module.js';
     RecipesModule,
     OrdersModule,
     KitchenModule,
+    WaiterModule,
   ],
   providers: [
     // Order matters: rate limit -> CSRF origin check -> authentication (deny by default) -> roles.

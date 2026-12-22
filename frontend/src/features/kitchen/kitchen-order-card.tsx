@@ -9,17 +9,29 @@ import { type KitchenOrder, kitchenTableName, waitingText } from './kitchen-api'
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
+/** What a ticket shows; the kitchen and waiter (F14) order types both fit. */
+type TicketOrder = Pick<KitchenOrder, 'id' | 'orderNumber' | 'table' | 'items'>;
+
 interface KitchenOrderCardProps {
-  order: KitchenOrder;
+  order: TicketOrder;
   now: number;
   badge: { tone: StatusTone; text: string };
   /** The moment this list counts from: placed, started or ready. */
   timing: { label: string; since: string; verb: string; late?: boolean };
+  /** Waiter tickets show the table large: it is where the food goes. */
+  prominentTable?: boolean;
   children?: ReactNode;
 }
 
-/** One kitchen ticket, shared by New Orders (F12), Preparing and Ready (F13). Notes are rendered as plain text. */
-export function KitchenOrderCard({ order, now, badge, timing, children }: KitchenOrderCardProps) {
+/** One order ticket, shared by New Orders (F12), Preparing and Ready (F13) and Ready to Serve (F14). Notes are rendered as plain text. */
+export function KitchenOrderCard({
+  order,
+  now,
+  badge,
+  timing,
+  prominentTable = false,
+  children,
+}: KitchenOrderCardProps) {
   const titleId = `kitchen-order-${order.id}`;
   const elapsed = waitingText(timing.since, now);
   return (
@@ -30,8 +42,13 @@ export function KitchenOrderCard({ order, now, badge, timing, children }: Kitche
             <h3 id={titleId} className="font-display text-xl font-semibold tracking-tight">
               Order #{order.orderNumber}
             </h3>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-muted">
-              <Icon name="table" className="size-4" />
+            <p
+              className={cn(
+                'mt-1 flex items-center gap-1.5',
+                prominentTable ? 'text-lg font-semibold' : 'text-sm text-ink-muted',
+              )}
+            >
+              <Icon name="table" className="size-4 shrink-0" />
               {kitchenTableName(order.table)}
             </p>
           </div>

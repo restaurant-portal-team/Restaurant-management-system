@@ -33,7 +33,8 @@ export interface NavItem {
           | 'cart'
           | 'kitchen-new'
           | 'kitchen-preparing'
-          | 'kitchen-ready';
+          | 'kitchen-ready'
+          | 'waiter-ready';
       };
 }
 
@@ -159,9 +160,9 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           label: 'Ready to Serve',
           to: '/waiter/ready',
           icon: 'checkCircle',
-          page: { kind: 'planned', feature: F.F14 },
+          page: { kind: 'section', id: 'waiter-ready' },
         },
-        { label: 'Served Orders', to: '/waiter/served', icon: 'tray', page: { kind: 'planned', feature: F.F14 } },
+        { label: 'Served Orders', to: '/waiter/served', icon: 'tray', page: { kind: 'planned', feature: F.F15 } },
         { label: 'My Profile', to: '/waiter/profile', icon: 'user', page: { kind: 'profile' } },
       ],
     },

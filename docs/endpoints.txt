@@ -32,3 +32,5 @@ POST /api/v1/orders/verify-table
 GET /api/v1/kitchen/orders
 POST /api/v1/orders/:id/start-preparing
 POST /api/v1/orders/:id/mark-ready
+GET /api/v1/waiter/ready-orders
+POST /api/v1/orders/:id/mark-served

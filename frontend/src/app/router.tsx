@@ -19,6 +19,7 @@ import { StaffPage } from '../routes/staff-page';
 import { StockAdjustmentsPage } from '../routes/stock-adjustments-page';
 import { StockHistoryPage } from '../routes/stock-history-page';
 import { TablesPage } from '../routes/tables-page';
+import { WaiterReadyPage } from '../routes/waiter-ready-page';
 import { ComingSoonPage, OverviewPage, ProfilePage } from '../routes/workspace-pages';
 import { type NavItem, navItems, type ShellKind } from './navigation';
 
@@ -45,6 +46,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'kitchen-new') return <KitchenNewOrdersPage />;
       if (item.page.id === 'kitchen-preparing') return <KitchenPreparingPage />;
       if (item.page.id === 'kitchen-ready') return <KitchenReadyPage />;
+      if (item.page.id === 'waiter-ready') return <WaiterReadyPage />;
       return <StaffPage />;
   }
 }

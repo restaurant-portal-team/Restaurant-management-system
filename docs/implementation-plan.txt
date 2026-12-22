@@ -1413,17 +1413,77 @@ HUMAN APPROVAL: Proposal approved 2026-12-22 (D1-D8 and F12 file edits); Gate 2 
 COMMIT RECOMMENDATION: feat(kitchen): add preparing and ready lists with mark-ready handoff
 
 PHASE 14 | FEATURE F14: Waiter ready-to-serve workflow
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-22)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Waiter sees READY orders with table, dishes and instructions; Mark Served transitions READY->SERVED, records servedBy/servedAt; concurrent requests safe.
 ACCEPTANCE CRITERIA: Ready orders disappear from active pickup after serving; wrong transitions rejected.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (2026-12-22, "Approve F14", decisions D1-D8 with mandatory human corrections; no migration):
+  D1 catalog paths GET /api/v1/waiter/ready-orders and POST /api/v1/orders/:id/mark-served (the requirements' GET
+     /waiter/orders?status= and PATCH /orders/:id/served are a recorded discrepancy; no duplicate endpoints).
+  D2 WAITER only. D3 any waiter may serve any READY order. D4 same-waiter retry of a SERVED order -> 200 replayed, another
+     waiter -> 409; the replay guarantee covers the SERVED state only, not later lifecycle states.
+  D5 REVISED by the human: an accessible confirmation dialog is required (order, table, delivered statement, "cannot be
+     undone", Cancel / Confirm Served); no undo; unknown network outcomes are distinguished from failures.
+  D6 10 s polling, at most 100 orders, truncation shown explicitly. D7 SCOPE CORRECTION: the planned "Served Orders" page
+     belongs to F15 (order history), not F14; the navigation label now says F15. Not implemented here.
+  D8 the F13 list frame and card are shared with the waiter page; the kitchen backend is not modified.
+  Stock, movements, requirements, items, prices and payment state must not change. Gate 2 and Gate 3 need separate approval.
+IMPLEMENTATION SUMMARY (2026-12-22, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-22):
+  - Backend: new WaiterModule. readyOrders (READY only, readyAt then orderNumber, 100 + hasMore); markServed (order row
+    lock, READY -> SERVED, servedBy/servedAt/version once, replay for the serving waiter, audit event after commit).
+  - Frontend: /waiter/ready with large table names, 48 px touch targets, waiting time from readyAt, truncation notice,
+    confirmation dialog. Unknown outcomes (no or unreadable answer, 5xx except 503) keep the dialog open with a safe
+    retry; definite failures show the server message; 409 closes the dialog and refreshes the list.
+  - Polling: 10 s, no overlapping polls, paused while hidden, refreshed when visible. After serving, running list requests
+    are cancelled so a stale answer cannot restore the order. Other devices update on their next poll, not instantly.
+  - Shared: the kitchen list frame is now features/orders/order-list-frame.tsx; kitchen pages keep their behaviour.
+FILES CHANGED:
+  NEW backend: src/waiter/ (waiter.module.ts, waiter.controller.ts, waiter.service.ts, waiter.types.ts,
+    waiter.service.spec.ts), test/waiter.e2e-spec.ts, test/db-isolated/f14-serve.db-spec.ts.
+  NEW frontend: features/orders/order-list-frame.tsx; features/waiter/waiter-api.ts, use-waiter.ts,
+    confirm-served-dialog.tsx; routes/waiter-ready-page.tsx, waiter-ready-page.test.tsx.
+  MODIFIED (approved): backend src/app.module.ts, test/support/fake-kitchen-db.ts; frontend app/navigation.ts,
+    app/router.tsx, features/kitchen/kitchen-order-list.tsx, kitchen-order-card.tsx, kitchen-shared.ts; docs (4 files).
+  The kitchen backend and every F12/F13 test file are unchanged.
+API ENDPOINTS: GET /api/v1/waiter/ready-orders, POST /api/v1/orders/:id/mark-served (see api-endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-22): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 572/572 (14 new); test:e2e 234/234 (12 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 242/242 (13 new). All F12 and F13 tests pass unchanged.
+  - Concurrency and rollback here use an in-memory fake that serialises transactions; real row locks are covered by Gate 2.
+  Gate 2 live (2026-12-22, human-approved "Approve Gate 2"; restaurant_app @ restaurant_test): PASS.
+  - npm run test:db:isolated -- f14-serve: exit 0, 7/7. Only the F14 file was run; other live suites were not re-run.
+  - 8 concurrent requests by one waiter: 1 transition, 7 replays, version + 1, one audit event. 8 by two waiters: 1
+    transition, the winner's others replay, every request of the other waiter 409.
+  - Held order lock: waits, then succeeds; past lock_timeout (3 s) -> 503 and the order unchanged.
+  - Stock, stock_version, movements, items, requirements, subtotal and payment state unchanged by serving; invalid
+    transitions rejected; stable ready-list order; CHECKs orders_served_state_chk / orders_served_pair_chk enforced.
+  - Read-only before/after counts and sums: restaurant_dev and restaurant_test both identical; no zz-f14 row left.
+    No migration, reset or permission change.
+  Gate 3 browser (2026-12-22, human-approved "Approve Gate 3"; restaurant_dev): PASS.
+  - Dev account "Waiter Test" (WAITER) created through the Staff page; the human set its password and signed in.
+  - Owner: both F14 APIs 403. Waiter: list 200; kitchen list, mark-ready, staff, inventory 403; bad id and body field 400;
+    unknown order 404. Notes shown as plain text; 48 px button; no horizontal scroll at 375 px; dark mode checked.
+  - Dialog by keyboard: Enter opens, Escape cancels and returns focus. Order #331 served with the first response
+    deliberately dropped in the page: the dialog reported an unknown outcome, Try again was a replay, then the order left
+    the list and focus moved to the list heading.
+  - Database: SERVED, version 2 -> 3, served by Waiter Test, still UNPAID; replays changed nothing; one
+    waiter_order_served event; stock, stock_version, movements (12) and payments unchanged.
+  - Kitchen Test: order #331 gone from the kitchen Ready list; both F14 APIs 403; /waiter/ready redirects to /kitchen.
+    Without a session both APIs 401.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Spoofing / elevation: session and WAITER role checked on the server; owner and cook 403; waiter still 403 on kitchen
+    routes. Tampering: only the order id is accepted; row lock plus conditional update; no body fields.
+  - Repudiation: served_by_id, served_at and one waiter_order_served event per transition (ids only).
+  - Information disclosure: allowlisted view; instructions rendered as text and never logged; safe 503/404 messages.
+  - Denial of service: global throttle, 100-order cap, 3 s lock timeout, no overlapping polls. No open F14 findings.
+KNOWN LIMITATIONS / BLOCKERS: No undo. Orders beyond 100 are announced but not listed. Lists on other devices update by
+  polling (up to about 10 s later). The audit event is an application log line; the durable record is served_by_id and
+  served_at. Served Orders history is F15.
+HUMAN APPROVAL: Proposal approved 2026-12-22 with corrections (see APPROVED SCOPE). Gate 2 and Gate 3
+  approved 2026-12-22; completion approved 2026-12-22 ("Approve completion").
+COMMIT RECOMMENDATION: feat(waiter): add ready-to-serve list with confirmed serving
 
 PHASE 15 | FEATURE F15: Order visibility and status tracking
 STATUS: PENDING

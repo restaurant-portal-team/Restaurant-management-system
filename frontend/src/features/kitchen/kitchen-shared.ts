@@ -2,15 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../lib/api-client';
 import type { KitchenOrder, KitchenTransition } from './kitchen-api';
 
-export function kitchenErrorMessage(error: unknown, fallback: string): string {
+/** Safe, user-facing text for a failed order request. `forbidden` is the role-specific 403 text. */
+export function orderErrorMessage(error: unknown, fallback: string, forbidden: string): string {
   if (error instanceof ApiError) {
     if (error.status === null) return error.message;
     if (error.status === 401) return 'Your session has ended. Please sign in again.';
-    if (error.status === 403) return 'Your account can no longer use the kitchen.';
+    if (error.status === 403) return forbidden;
     if (error.status === 429) return 'Too many requests. Please wait a moment and try again.';
     if (error.message !== 'The request failed.') return error.message;
   }
   return fallback;
+}
+
+export function kitchenErrorMessage(error: unknown, fallback: string): string {
+  return orderErrorMessage(error, fallback, 'Your account can no longer use the kitchen.');
 }
 
 /** Re-renders every 30 s so "waiting" times stay current between polls. */
