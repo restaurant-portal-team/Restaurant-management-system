@@ -132,6 +132,28 @@ resource "aws_s3_bucket_policy" "access_logs" {
             "aws:SourceAccount" = data.aws_caller_identity.current.account_id
           }
         }
+      },
+      {
+        Sid    = "AllowAnsibleTransferAccessLogs"
+        Effect = "Allow"
+
+        Principal = {
+          Service = "logging.s3.amazonaws.com"
+        }
+
+        Action = "s3:PutObject"
+
+        Resource = "${aws_s3_bucket.access_logs.arn}/ansible-transfer/*"
+
+        Condition = {
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:s3:::restaurant-${var.environment}-ansible-transfer-${data.aws_caller_identity.current.account_id}"
+          }
+
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
       }
     ]
   })

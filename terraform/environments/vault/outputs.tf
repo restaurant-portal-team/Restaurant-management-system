@@ -21,3 +21,8 @@ output "vault_kms_key_arn" {
 output "vault_iam_role_arn" {
   value = module.vault.iam_role_arn
 }
+
+output "ansible_transfer_bucket_name" {
+  description = "Ansible SSM transfer bucket name"
+  value       = module.vault.ansible_transfer_bucket_name
+}

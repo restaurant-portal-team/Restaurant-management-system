@@ -21,3 +21,8 @@ output "kms_key_arn" {
 output "iam_role_arn" {
   value = aws_iam_role.vault.arn
 }
+
+output "ansible_transfer_bucket_name" {
+  description = "Private S3 bucket for Ansible SSM file transfers"
+  value       = aws_s3_bucket.ansible_transfer.id
+}
