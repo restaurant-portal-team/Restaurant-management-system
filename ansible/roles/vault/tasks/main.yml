@@ -1,0 +1,93 @@
+---
+- name: Create APT keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download HashiCorp repository signing key
+  ansible.builtin.get_url:
+    url: https://apt.releases.hashicorp.com/gpg
+    dest: /etc/apt/keyrings/hashicorp.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read HashiCorp signing key fingerprint
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --batch
+      - --with-colons
+      - --show-keys
+      - /etc/apt/keyrings/hashicorp.asc
+  register: hashicorp_key
+  changed_when: false
+
+- name: Verify official HashiCorp signing key
+  ansible.builtin.assert:
+    that:
+      - >-
+        (hashicorp_key.stdout_lines
+        | select('match', '^fpr:')
+        | first).split(':')[9]
+        == 'D55C0D1AC78A8D8126CB631CFC9CA96ACA026560'
+    fail_msg: "HashiCorp signing key fingerprint mismatch."
+    success_msg: "Official HashiCorp signing key verified."
+
+- name: Configure official HashiCorp APT repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch=amd64 signed-by=/etc/apt/keyrings/hashicorp.asc]
+      https://apt.releases.hashicorp.com
+      {{ ansible_facts['distribution_release'] }} main
+    filename: hashicorp
+    state: present
+    update_cache: true
+
+- name: Install HashiCorp Vault without starting service
+  ansible.builtin.apt:
+    name: "vault=2.2.3-1"
+    state: present
+    policy_rc_d: 101
+
+- name: Keep Vault service stopped until configuration is complete
+  ansible.builtin.systemd:
+    name: vault
+    state: stopped
+    enabled: false
+
+- name: Create Vault Raft storage directory
+  ansible.builtin.file:
+    path: /opt/vault/data
+    state: directory
+    owner: vault
+    group: vault
+    mode: "0700"
+
+- name: Create Vault TLS directory
+  ansible.builtin.file:
+    path: /opt/vault/tls
+    state: directory
+    owner: root
+    group: vault
+    mode: "0750"
+
+- name: Create Vault audit log directory
+  ansible.builtin.file:
+    path: /var/log/vault
+    state: directory
+    owner: vault
+    group: vault
+    mode: "0700"
+
+- name: Verify Vault installation
+  ansible.builtin.command: vault version
+  register: vault_version
+  changed_when: false
+
+- name: Display installed Vault version
+  ansible.builtin.debug:
+    msg: "{{ vault_version.stdout }}"
