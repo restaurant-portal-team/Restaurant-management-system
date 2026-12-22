@@ -1,9 +1,10 @@
 ---
-- name: Validate Vault inventory
+- name: Validate Vault infrastructure
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
+  any_errors_fatal: true
 
   tasks:
     - name: Ensure exactly one Vault server is discovered
@@ -12,6 +13,9 @@
           - groups.get('vault', []) | length == 1
         fail_msg: "Expected exactly one running Vault EC2 instance."
         success_msg: "Exactly one Vault EC2 instance discovered."
+
+    - name: Load and validate Terraform outputs
+      ansible.builtin.import_tasks: tasks/terraform-outputs.yml
 
 - name: Configure Restaurant Vault Server
   hosts: vault

@@ -1,7 +1,6 @@
 ---
 ansible_connection: amazon.aws.aws_ssm
 ansible_aws_ssm_region: us-east-2
-ansible_aws_ssm_bucket_name: restaurant-prod-ansible-transfer-139172076745
 
 ansible_python_interpreter: /usr/bin/python3
 
@@ -22,6 +21,5 @@ vault_tls_dir: "/opt/vault/tls"
 vault_audit_dir: "/var/log/vault"
 
 vault_aws_region: "us-east-2"
-vault_kms_key_id: "424ade1c-0d65-40c3-850d-8179fefff4e4"
 
 vault_package_version: "2.2.3-1"
