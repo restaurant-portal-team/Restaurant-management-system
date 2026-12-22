@@ -1,0 +1,27 @@
+---
+ansible_connection: amazon.aws.aws_ssm
+ansible_aws_ssm_region: us-east-2
+ansible_aws_ssm_bucket_name: restaurant-prod-ansible-transfer-139172076745
+
+ansible_python_interpreter: /usr/bin/python3
+
+ansible_become: true
+ansible_become_method: sudo
+ansible_become_user: root
+
+
+vault_tailscale_ip: "100.123.123.63"
+
+vault_api_port: 8200
+vault_cluster_port: 8201
+
+vault_node_id: "restaurant-prod-vault-01"
+
+vault_data_dir: "/opt/vault/data"
+vault_tls_dir: "/opt/vault/tls"
+vault_audit_dir: "/var/log/vault"
+
+vault_aws_region: "us-east-2"
+vault_kms_key_id: "424ade1c-0d65-40c3-850d-8179fefff4e4"
+
+vault_package_version: "2.2.3-1"

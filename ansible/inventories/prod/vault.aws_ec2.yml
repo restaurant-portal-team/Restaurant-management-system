@@ -1,0 +1,26 @@
+---
+plugin: amazon.aws.aws_ec2
+
+regions:
+  - us-east-2
+
+filters:
+  instance-state-name: running
+  tag:Environment: prod
+  tag:Project: RestaurantManagementSystem
+  tag:Name: restaurant-prod-vault
+  tag:Component: Vault
+  tag:ManagedBy: Terraform
+
+hostnames:
+  - instance-id
+
+compose:
+  ansible_host: instance_id
+  vault_private_ip: private_ip_address
+
+groups:
+  vault: "true"
+
+strict: true
+cache: false

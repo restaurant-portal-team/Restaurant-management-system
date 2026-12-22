@@ -1,4 +1,18 @@
 ---
+- name: Validate Vault inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Ensure exactly one Vault server is discovered
+      ansible.builtin.assert:
+        that:
+          - groups.get('vault', []) | length == 1
+        fail_msg: "Expected exactly one running Vault EC2 instance."
+        success_msg: "Exactly one Vault EC2 instance discovered."
+
 - name: Configure Restaurant Vault Server
   hosts: vault
   become: true
