@@ -1,0 +1,36 @@
+---
+- name: Check Ubuntu package sources
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/ubuntu.sources
+  register: ubuntu_sources
+
+- name: Configure HTTPS Ubuntu archive
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list.d/ubuntu.sources
+    regexp: 'http://[^\s]+/ubuntu/?'
+    replace: 'https://archive.ubuntu.com/ubuntu/'
+  when: ubuntu_sources.stat.exists
+
+- name: Configure HTTPS Ubuntu security archive
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list.d/ubuntu.sources
+    regexp: '^URIs: https://archive.ubuntu.com/ubuntu/\nSuites: noble-security'
+    replace: "URIs: https://security.ubuntu.com/ubuntu/\nSuites: noble-security"
+  when: ubuntu_sources.stat.exists
+
+- name: Update APT package cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install required system packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - ca-certificates
+      - gnupg
+      - unzip
+      - jq
+      - openssl
+      - unattended-upgrades
+    state: present

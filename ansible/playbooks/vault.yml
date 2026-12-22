@@ -1,0 +1,9 @@
+---
+- name: Configure Restaurant Vault Server
+  hosts: vault
+  become: true
+  gather_facts: true
+
+  roles:
+    - common
+    - hardening
