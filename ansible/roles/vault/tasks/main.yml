@@ -91,3 +91,6 @@
 - name: Display installed Vault version
   ansible.builtin.debug:
     msg: "{{ vault_version.stdout }}"
+
+- name: Prepare Vault TLS certificates
+  ansible.builtin.import_tasks: tls-prepare.yml

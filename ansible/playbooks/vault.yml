@@ -17,7 +17,19 @@
     - name: Load and validate Terraform outputs
       ansible.builtin.import_tasks: tasks/terraform-outputs.yml
 
-- name: Configure local Vault Certificate Authority
+- name: Configure Restaurant Vault Server
+  hosts: vault
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+
+  roles:
+    - common
+    - hardening
+    - tailscale
+    - vault
+
+- name: Configure local CA and sign Vault TLS certificate
   hosts: localhost
   connection: local
   gather_facts: false
@@ -47,14 +59,17 @@
     - name: Configure Vault Certificate Authority
       ansible.builtin.import_tasks: tasks/vault-ca.yml
 
-- name: Configure Restaurant Vault Server
+    - name: Sign Vault TLS certificate
+      ansible.builtin.import_tasks: tasks/vault-tls-sign.yml
+
+- name: Deploy and verify Vault TLS certificates
   hosts: vault
   become: true
-  gather_facts: true
+  gather_facts: false
   any_errors_fatal: true
 
-  roles:
-    - common
-    - hardening
-    - tailscale
-    - vault
+  tasks:
+    - name: Deploy Vault TLS configuration
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: tls-deploy.yml

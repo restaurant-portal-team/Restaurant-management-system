@@ -1,0 +1,55 @@
+---
+- name: Define required Vault certificate IP addresses
+  ansible.builtin.set_fact:
+    vault_tls_sans:
+      - "IP:{{ vault_private_ip }}"
+      - "IP:{{ vault_tailscale_ip }}"
+      - "IP:127.0.0.1"
+
+- name: Generate Vault TLS private key
+  community.crypto.openssl_privatekey:
+    path: /opt/vault/tls/vault.key
+    type: RSA
+    size: 3072
+    regenerate: fail
+    owner: root
+    group: vault
+    mode: "0640"
+    return_content: false
+  no_log: true
+
+- name: Generate Vault certificate signing request
+  community.crypto.openssl_csr:
+    path: /opt/vault/tls/vault.csr
+    privatekey_path: /opt/vault/tls/vault.key
+    common_name: restaurant-prod-vault
+    use_common_name_for_san: false
+    subject_alt_name: "{{ vault_tls_sans }}"
+    basic_constraints:
+      - "CA:FALSE"
+    basic_constraints_critical: true
+    key_usage:
+      - digitalSignature
+      - keyEncipherment
+    key_usage_critical: true
+    extended_key_usage:
+      - serverAuth
+    owner: root
+    group: vault
+    mode: "0644"
+
+- name: Read Vault certificate signing request
+  ansible.builtin.slurp:
+    src: /opt/vault/tls/vault.csr
+  register: vault_tls_csr
+
+- name: Check existing Vault server certificate
+  ansible.builtin.stat:
+    path: /opt/vault/tls/vault.crt
+  register: vault_tls_cert_stat
+
+- name: Read existing Vault server certificate
+  ansible.builtin.slurp:
+    src: /opt/vault/tls/vault.crt
+  register: vault_tls_existing_cert
+  when: vault_tls_cert_stat.stat.exists

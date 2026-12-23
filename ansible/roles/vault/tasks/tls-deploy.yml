@@ -1,0 +1,63 @@
+---
+- name: Deploy signed Vault server certificate
+  ansible.builtin.copy:
+    content: "{{ hostvars['localhost'].vault_tls_signed.certificate }}"
+    dest: /opt/vault/tls/vault.crt
+    owner: root
+    group: vault
+    mode: "0644"
+
+- name: Deploy public Vault CA certificate
+  ansible.builtin.copy:
+    content: "{{ hostvars['localhost'].vault_public_ca_certificate }}\n"
+    dest: /opt/vault/tls/ca.crt
+    owner: root
+    group: vault
+    mode: "0644"
+
+- name: Verify certificate trust and IP addresses
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - verify
+      - -CAfile
+      - /opt/vault/tls/ca.crt
+      - -purpose
+      - sslserver
+      - -verify_ip
+      - "{{ item }}"
+      - /opt/vault/tls/vault.crt
+  loop:
+    - "{{ vault_private_ip }}"
+    - "{{ vault_tailscale_ip }}"
+    - "127.0.0.1"
+  changed_when: false
+
+- name: Read TLS private key public component
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - pkey
+      - -in
+      - /opt/vault/tls/vault.key
+      - -pubout
+  register: vault_key_public
+  changed_when: false
+
+- name: Read server certificate public key
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - x509
+      - -in
+      - /opt/vault/tls/vault.crt
+      - -pubkey
+      - -noout
+  register: vault_cert_public
+  changed_when: false
+
+- name: Verify certificate matches server private key
+  ansible.builtin.assert:
+    that:
+      - vault_key_public.stdout == vault_cert_public.stdout
+    success_msg: "Vault TLS certificate and private key match."

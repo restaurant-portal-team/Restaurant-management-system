@@ -33,6 +33,7 @@
       - jq
       - openssl
       - unattended-upgrades
+      - python3-cryptography
     state: present
 
 - name: Configure AWS CLI v2
