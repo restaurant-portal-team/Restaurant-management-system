@@ -1,0 +1,52 @@
+---
+- name: Read Tailscale connection status
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - status
+      - --json
+  register: tailscale_status_result
+  changed_when: false
+  no_log: true
+
+- name: Parse Tailscale connection status
+  ansible.builtin.set_fact:
+    tailscale_status: "{{ tailscale_status_result.stdout | from_json }}"
+  no_log: true
+
+- name: Verify Tailscale enrollment
+  ansible.builtin.assert:
+    that:
+      - tailscale_status.BackendState == 'Running'
+    fail_msg: "Vault server requires secure Tailscale enrollment."
+    success_msg: "Vault server is already enrolled in Tailscale."
+
+- name: Verify Vault server identity tag
+  ansible.builtin.assert:
+    that:
+      - "'tag:restaurant-vault' in (tailscale_status.Self.Tags | default([], true))"
+    fail_msg: "Required restaurant Vault identity tag is missing."
+    success_msg: "Vault server identity tag verified."
+
+- name: Discover Tailscale IPv4 address
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - ip
+      - "-4"
+  register: tailscale_ipv4
+  changed_when: false
+
+- name: Validate discovered Tailscale IPv4 address
+  ansible.builtin.assert:
+    that:
+      - tailscale_ipv4.stdout | trim is match('^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$')
+    fail_msg: "Invalid Tailscale IPv4 address."
+
+- name: Set dynamic Vault Tailscale IP
+  ansible.builtin.set_fact:
+    vault_tailscale_ip: "{{ tailscale_ipv4.stdout | trim }}"
+
+- name: Display discovered Vault Tailscale IP
+  ansible.builtin.debug:
+    msg: "Vault Tailscale IP: {{ vault_tailscale_ip }}"

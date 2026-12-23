@@ -43,3 +43,6 @@
 - name: Display installed Tailscale version
   ansible.builtin.debug:
     msg: "{{ tailscale_version.stdout_lines }}"
+
+- name: Configure Tailscale enrollment and IP discovery
+  ansible.builtin.import_tasks: enrollment.yml

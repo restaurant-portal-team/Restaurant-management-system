@@ -9,8 +9,6 @@ ansible_become_method: sudo
 ansible_become_user: root
 
 
-vault_tailscale_ip: "100.123.123.63"
-
 vault_api_port: 8200
 vault_cluster_port: 8201
 
