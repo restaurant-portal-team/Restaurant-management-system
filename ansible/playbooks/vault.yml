@@ -78,3 +78,8 @@
       ansible.builtin.import_role:
         name: vault
         tasks_from: configure.yml
+
+    - name: Configure Vault audit logging infrastructure
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: audit.yml
