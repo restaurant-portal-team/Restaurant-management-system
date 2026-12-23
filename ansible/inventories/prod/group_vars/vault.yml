@@ -27,3 +27,7 @@ vault_tailscale_tag: "tag:restaurant-vault"
 vault_tailscale_auth_parameter: "/restaurant/prod/vault/tailscale-auth-key"
 
 awscli_package_version: "2.44.7"
+
+vault_tls_key_size: 3072
+vault_tls_cert_validity: "+365d"
+vault_tls_renew_before: "+30d"

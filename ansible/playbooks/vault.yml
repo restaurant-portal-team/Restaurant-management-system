@@ -17,10 +17,41 @@
     - name: Load and validate Terraform outputs
       ansible.builtin.import_tasks: tasks/terraform-outputs.yml
 
+- name: Configure local Vault Certificate Authority
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+  vars_files:
+    - vars/vault-ca.yml
+
+  vars_prompt:
+    - name: vault_ca_passphrase
+      prompt: "Enter Vault CA private key passphrase"
+      private: true
+      confirm: true
+
+  tasks:
+    - name: Validate CA passphrase length
+      ansible.builtin.assert:
+        that:
+          - vault_ca_passphrase | length >= 20
+        fail_msg: "CA passphrase must contain at least 20 characters."
+      no_log: true
+
+    - name: Configure Vault Certificate Authority
+      ansible.builtin.import_tasks: tasks/vault-ca.yml
+
 - name: Configure Restaurant Vault Server
   hosts: vault
   become: true
   gather_facts: true
+  any_errors_fatal: true
 
   roles:
     - common

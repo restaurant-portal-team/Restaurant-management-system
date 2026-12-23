@@ -1,0 +1,124 @@
+---
+- name: Ensure local Vault CA directory exists
+  ansible.builtin.file:
+    path: "{{ vault_ca_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Check existing CA private key
+  ansible.builtin.stat:
+    path: "{{ vault_ca_key_path }}"
+  register: vault_ca_key_stat
+
+- name: Check existing CA certificate
+  ansible.builtin.stat:
+    path: "{{ vault_ca_cert_path }}"
+  register: vault_ca_cert_stat
+
+- name: Prevent accidental CA replacement
+  ansible.builtin.assert:
+    that:
+      - vault_ca_key_stat.stat.exists == vault_ca_cert_stat.stat.exists
+    fail_msg: >-
+      CA files are incomplete. Restore the original CA
+      from secure backup before continuing.
+
+- name: Require explicit approval for initial CA creation
+  ansible.builtin.assert:
+    that:
+      - vault_ca_bootstrap | default(false) | bool
+    fail_msg: >-
+      No existing CA found. Explicit CA bootstrap
+      approval is required.
+  when: not vault_ca_key_stat.stat.exists
+
+- name: Generate encrypted Vault CA private key
+  community.crypto.openssl_privatekey:
+    path: "{{ vault_ca_key_path }}"
+    type: RSA
+    size: "{{ vault_ca_key_size }}"
+    passphrase: "{{ vault_ca_passphrase }}"
+    cipher: auto
+    mode: "0600"
+    regenerate: never
+  when: not vault_ca_key_stat.stat.exists
+  no_log: true
+
+- name: Generate Vault CA certificate request
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ vault_ca_key_path }}"
+    privatekey_passphrase: "{{ vault_ca_passphrase }}"
+    common_name: "{{ vault_ca_common_name }}"
+    basic_constraints:
+      - "CA:TRUE"
+      - "pathlen:0"
+    basic_constraints_critical: true
+    key_usage:
+      - keyCertSign
+      - cRLSign
+    key_usage_critical: true
+    use_common_name_for_san: false
+  register: vault_ca_csr
+  when: not vault_ca_cert_stat.stat.exists
+  no_log: true
+
+- name: Generate self-signed Vault CA certificate
+  community.crypto.x509_certificate:
+    path: "{{ vault_ca_cert_path }}"
+    csr_content: "{{ vault_ca_csr.csr }}"
+    privatekey_path: "{{ vault_ca_key_path }}"
+    privatekey_passphrase: "{{ vault_ca_passphrase }}"
+    provider: selfsigned
+    selfsigned_not_after: "{{ vault_ca_validity }}"
+    mode: "0644"
+  when: not vault_ca_cert_stat.stat.exists
+  no_log: true
+
+- name: Read Vault CA certificate information
+  community.crypto.x509_certificate_info:
+    path: "{{ vault_ca_cert_path }}"
+    valid_at:
+      renewal_check: "+365d"
+  register: vault_ca_info
+
+- name: Verify Vault CA certificate
+  ansible.builtin.assert:
+    that:
+      - not vault_ca_info.expired
+      - vault_ca_info.valid_at.renewal_check
+      - "'CA:TRUE' in vault_ca_info.basic_constraints"
+    fail_msg: "Vault CA certificate validation failed."
+    success_msg: "Vault CA certificate verified."
+
+- name: Read encrypted CA private key information
+  community.crypto.openssl_privatekey_info:
+    path: "{{ vault_ca_key_path }}"
+    passphrase: "{{ vault_ca_passphrase }}"
+  register: vault_ca_key_info
+  no_log: true
+
+- name: Verify CA private key matches certificate
+  ansible.builtin.assert:
+    that:
+      - vault_ca_key_info.public_key == vault_ca_info.public_key
+      - vault_ca_key_info.type == 'RSA'
+      - vault_ca_key_info.public_data.size == vault_ca_key_size
+    fail_msg: "CA private key and certificate validation failed."
+    success_msg: "CA private key and certificate match."
+  no_log: true
+
+- name: Enforce CA private key permissions
+  ansible.builtin.file:
+    path: "{{ vault_ca_key_path }}"
+    state: file
+    mode: "0600"
+
+- name: Enforce CA certificate permissions
+  ansible.builtin.file:
+    path: "{{ vault_ca_cert_path }}"
+    state: file
+    mode: "0644"
+
+- name: Confirm local CA readiness
+  ansible.builtin.debug:
+    msg: "Local encrypted Vault Certificate Authority is ready."
