@@ -53,11 +53,6 @@
     state: present
     policy_rc_d: 101
 
-- name: Keep Vault service stopped until configuration is complete
-  ansible.builtin.systemd:
-    name: vault
-    state: stopped
-    enabled: false
 
 - name: Create Vault Raft storage directory
   ansible.builtin.file:

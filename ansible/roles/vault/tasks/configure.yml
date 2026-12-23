@@ -1,0 +1,113 @@
+---
+- name: Verify Vault infrastructure variables
+  ansible.builtin.assert:
+    that:
+      - vault_private_ip | length > 0
+      - vault_kms_key_id | length > 0
+      - vault_tailscale_ip | length > 0
+
+- name: Check active swap
+  ansible.builtin.command:
+    argv:
+      - swapon
+      - --show
+      - --noheadings
+  register: vault_swap_status
+  changed_when: false
+
+- name: Ensure swap is disabled for Raft storage
+  ansible.builtin.assert:
+    that:
+      - vault_swap_status.stdout | trim | length == 0
+    fail_msg: "Active swap detected. Disable swap before starting Vault."
+
+- name: Verify access to Vault KMS key
+  ansible.builtin.command:
+    argv:
+      - aws
+      - kms
+      - describe-key
+      - --key-id
+      - "{{ vault_kms_key_id }}"
+      - --region
+      - us-east-2
+      - --query
+      - KeyMetadata.KeyState
+      - --output
+      - text
+  register: vault_kms_status
+  changed_when: false
+
+- name: Ensure Vault KMS key is enabled
+  ansible.builtin.assert:
+    that:
+      - vault_kms_status.stdout | trim == 'Enabled'
+
+- name: Configure Vault configuration directory
+  ansible.builtin.file:
+    path: /etc/vault.d
+    state: directory
+    owner: root
+    group: vault
+    mode: "0750"
+
+- name: Deploy Vault server configuration
+  ansible.builtin.template:
+    src: vault.hcl.j2
+    dest: /etc/vault.d/vault.hcl
+    owner: root
+    group: vault
+    mode: "0640"
+  notify: Restart Vault
+
+- name: Apply pending Vault configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start Vault service
+  ansible.builtin.systemd_service:
+    name: vault
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Wait for Vault HTTPS API
+  ansible.builtin.uri:
+    url: https://127.0.0.1:8200/v1/sys/health
+    method: GET
+    validate_certs: true
+    ca_path: /opt/vault/tls/ca.crt
+    use_proxy: false
+    status_code:
+      - 200
+      - 501
+    return_content: true
+  register: vault_health
+  until: vault_health.status | default(0) in [200, 501]
+  retries: 20
+  delay: 3
+
+- name: Retrieve Vault seal status
+  ansible.builtin.uri:
+    url: https://127.0.0.1:8200/v1/sys/seal-status
+    method: GET
+    validate_certs: true
+    ca_path: /opt/vault/tls/ca.crt
+    use_proxy: false
+    return_content: true
+    status_code: 200
+  register: vault_seal_status
+
+- name: Verify Vault storage and seal configuration
+  ansible.builtin.assert:
+    that:
+      - vault_seal_status.json.storage_type == 'raft'
+      - vault_seal_status.json.type == 'awskms'
+    success_msg: "Vault Raft storage and AWS KMS seal verified."
+
+- name: Display Vault initialization status
+  ansible.builtin.debug:
+    msg:
+      initialized: "{{ vault_seal_status.json.initialized }}"
+      sealed: "{{ vault_seal_status.json.sealed }}"
+      storage: "{{ vault_seal_status.json.storage_type }}"
+      seal_type: "{{ vault_seal_status.json.type }}"

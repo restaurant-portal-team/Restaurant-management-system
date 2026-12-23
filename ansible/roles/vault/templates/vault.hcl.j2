@@ -1,0 +1,27 @@
+ui            = true
+disable_mlock = true
+log_level     = "info"
+cluster_name  = "restaurant-prod-vault"
+
+api_addr     = "https://{{ vault_private_ip }}:8200"
+cluster_addr = "https://{{ vault_private_ip }}:8201"
+
+storage "raft" {
+  path    = "/opt/vault/data"
+  node_id = "restaurant-prod-vault"
+}
+
+seal "awskms" {
+  region     = "us-east-2"
+  kms_key_id = "{{ vault_kms_key_id }}"
+}
+
+listener "tcp" {
+  address         = "0.0.0.0:8200"
+  cluster_address = "{{ vault_private_ip }}:8201"
+
+  tls_disable     = false
+  tls_cert_file   = "/opt/vault/tls/vault.crt"
+  tls_key_file    = "/opt/vault/tls/vault.key"
+  tls_min_version = "tls12"
+}

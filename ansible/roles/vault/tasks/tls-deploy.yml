@@ -6,6 +6,7 @@
     owner: root
     group: vault
     mode: "0644"
+  notify: Restart Vault
 
 - name: Deploy public Vault CA certificate
   ansible.builtin.copy:
@@ -14,6 +15,7 @@
     owner: root
     group: vault
     mode: "0644"
+  notify: Restart Vault
 
 - name: Verify certificate trust and IP addresses
   ansible.builtin.command:

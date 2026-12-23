@@ -62,7 +62,7 @@
     - name: Sign Vault TLS certificate
       ansible.builtin.import_tasks: tasks/vault-tls-sign.yml
 
-- name: Deploy and verify Vault TLS certificates
+- name: Deploy TLS and configure Vault server
   hosts: vault
   become: true
   gather_facts: false
@@ -73,3 +73,8 @@
       ansible.builtin.import_role:
         name: vault
         tasks_from: tls-deploy.yml
+
+    - name: Configure and start Vault server
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: configure.yml
