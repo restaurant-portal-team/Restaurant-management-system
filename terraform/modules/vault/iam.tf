@@ -50,3 +50,33 @@ resource "aws_iam_instance_profile" "vault" {
   name = "restaurant-${var.environment}-vault-profile"
   role = aws_iam_role.vault.name
 }
+
+resource "aws_iam_role_policy" "vault_tailscale_enrollment" {
+  name = "vault-tailscale-enrollment"
+  role = aws_iam_role.vault.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid      = "ReadTailscaleEnrollmentKey"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = "arn:aws:ssm:${data.aws_region.ansible_transfer.region}:${data.aws_caller_identity.current.account_id}:parameter/restaurant/${var.environment}/vault/tailscale-auth-key"
+      },
+      {
+        Sid    = "RestrictOtherParameterAccess"
+        Effect = "Deny"
+
+        Action = [
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath"
+        ]
+
+        NotResource = "arn:aws:ssm:${data.aws_region.ansible_transfer.region}:${data.aws_caller_identity.current.account_id}:parameter/restaurant/${var.environment}/vault/tailscale-auth-key"
+      }
+    ]
+  })
+}
