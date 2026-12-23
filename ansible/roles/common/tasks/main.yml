@@ -34,3 +34,6 @@
       - openssl
       - unattended-upgrades
     state: present
+
+- name: Configure AWS CLI v2
+  ansible.builtin.import_tasks: awscli.yml

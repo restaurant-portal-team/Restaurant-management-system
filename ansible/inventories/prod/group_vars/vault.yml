@@ -21,3 +21,9 @@ vault_audit_dir: "/var/log/vault"
 vault_aws_region: "us-east-2"
 
 vault_package_version: "2.2.3-1"
+
+vault_tailscale_hostname: "restaurant-prod-vault"
+vault_tailscale_tag: "tag:restaurant-vault"
+vault_tailscale_auth_parameter: "/restaurant/prod/vault/tailscale-auth-key"
+
+awscli_package_version: "2.44.7"
