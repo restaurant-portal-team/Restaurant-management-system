@@ -11,11 +11,68 @@
 
   vars:
     vault_api_addr: "https://100.123.123.63:8200"
+
     vault_api_token: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') }}"
-    vault_admin_policy_path: "{{ playbook_dir }}/../vault/policies/vault-admin.hcl"
+
+    vault_admin_password: "{{ lookup('ansible.builtin.env', 'VAULT_ADMIN_PASSWORD') }}"
+
+    vault_security_admin_password: "{{ lookup('ansible.builtin.env', 'VAULT_SECURITY_ADMIN_PASSWORD') }}"
 
   tasks:
-    - name: Configure Vault access policies
+    - name: Configure Vault administrator policy
       ansible.builtin.import_role:
         name: vault
         tasks_from: access.yml
+      vars:
+        vault_policy_name: vault-admin
+        vault_admin_policy_path: "{{ playbook_dir }}/../vault/policies/vault-admin.hcl"
+
+    - name: Configure Vault Security Administrator policy
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: access.yml
+      vars:
+        vault_policy_name: vault-security-admin
+        vault_admin_policy_path: "{{ playbook_dir }}/../vault/policies/vault-security-admin.hcl"
+
+    - name: Configure Vault authentication
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: auth.yml
+
+    - name: Configure Vault administrator account
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: admin-user.yml
+      vars:
+        vault_account_name: vault-admin
+        vault_account_policy: vault-admin
+        vault_account_password: "{{ vault_admin_password }}"
+        vault_account_ttl: 1800
+        vault_account_max_ttl: 7200
+
+    - name: Configure Vault administrator MFA method
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: mfa.yml
+
+    - name: Configure Vault MFA enforcement
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: mfa-enforcement.yml
+
+    - name: Configure Vault Security Administrator account
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: admin-user.yml
+      vars:
+        vault_account_name: vault-security-admin
+        vault_account_policy: vault-security-admin
+        vault_account_password: "{{ vault_security_admin_password }}"
+        vault_account_ttl: 900
+        vault_account_max_ttl: 3600
+
+    - name: Configure restaurant KV version 2 secrets engine
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: secrets-engine.yml

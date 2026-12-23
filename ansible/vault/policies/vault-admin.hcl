@@ -1,81 +1,50 @@
-# Manage authentication methods
-path "sys/auth" {
-  capabilities = ["read", "list"]
-}
-
-path "sys/auth/*" {
-  capabilities = ["create", "read", "update", "delete", "list", "sudo"]
-}
-
-# Manage authentication configurations and users
-path "auth/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
-}
-
-# Manage ACL policies
-path "sys/policies/acl" {
-  capabilities = ["read", "list"]
-}
-
-path "sys/policies/acl/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
-}
-
-# Manage secrets engines
+# Allow listing and reading secrets engine information
 path "sys/mounts" {
   capabilities = ["read", "list"]
 }
 
-path "sys/mounts/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
-}
-
-# Application secrets - create, read, update and delete
+# Allow secret creation, reading, updating and soft deletion
 path "restaurant/data/*" {
-  capabilities = ["create", "read", "update", "delete", "list", "patch"]
+  capabilities = ["create", "read", "update", "delete", "patch"]
 }
 
-# List and inspect secret metadata
+# Allow secret metadata and version history
+path "restaurant/metadata" {
+  capabilities = ["read", "list"]
+}
+
 path "restaurant/metadata/*" {
   capabilities = ["read", "list"]
 }
 
-# Soft-delete specific secret versions
+# Allow soft deletion of specific versions
 path "restaurant/delete/*" {
   capabilities = ["update"]
 }
 
-# Restore soft-deleted secret versions
+# Allow restoration of deleted versions
 path "restaurant/undelete/*" {
   capabilities = ["update"]
 }
 
-# Inspect audit configuration
-path "sys/audit" {
-  capabilities = ["read", "list", "sudo"]
-}
-
-# Inspect Vault health
+# Allow reading Vault health information
 path "sys/health" {
   capabilities = ["read"]
 }
 
-# Inspect seal status
 path "sys/seal-status" {
   capabilities = ["read"]
 }
 
-# Inspect own token
+# Allow administrator to manage their own token
 path "auth/token/lookup-self" {
   capabilities = ["read"]
 }
 
-# Renew own token
 path "auth/token/renew-self" {
   capabilities = ["update"]
 }
 
-# Revoke own token
 path "auth/token/revoke-self" {
   capabilities = ["update"]
 }

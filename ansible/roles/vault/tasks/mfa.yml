@@ -1,0 +1,104 @@
+---
+- name: Read existing Vault TOTP methods
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/identity/mfa/method/totp"
+    method: LIST
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code:
+      - 200
+      - 404
+    return_content: true
+    follow_redirects: none
+  register: vault_totp_current
+  no_log: true
+
+
+- name: Identify existing administrator TOTP method
+  ansible.builtin.set_fact:
+    vault_totp_matches: >-
+      {{
+        (vault_totp_current.json.data.key_info | default({}))
+        | dict2items
+        | selectattr('value.name', 'defined')
+        | selectattr('value.name', 'equalto', 'vault-admin-totp')
+        | list
+      }}
+
+- name: Prevent duplicate administrator TOTP methods
+  ansible.builtin.assert:
+    that:
+      - vault_totp_matches | length <= 1
+    fail_msg: "Duplicate administrator TOTP methods detected."
+
+- name: Create administrator TOTP method
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/identity/mfa/method/totp"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    body_format: json
+    body:
+      method_name: "vault-admin-totp"
+      issuer: "Restaurant Production Vault"
+      period: 30
+      algorithm: "SHA1"
+      digits: 6
+      skew: 1
+      max_validation_attempts: 5
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  when: vault_totp_matches | length == 0
+  register: vault_totp_created
+  changed_when: true
+  no_log: true
+
+
+- name: Read final Vault TOTP configuration
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/identity/mfa/method/totp"
+    method: LIST
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  register: vault_totp_verified
+  no_log: true
+
+- name: Identify verified administrator TOTP method
+  ansible.builtin.set_fact:
+    vault_totp_verified_matches: >-
+      {{
+        vault_totp_verified.json.data.key_info
+        | dict2items
+        | selectattr('value.name', 'defined')
+        | selectattr('value.name', 'equalto', 'vault-admin-totp')
+        | list
+      }}
+
+- name: Verify exactly one administrator TOTP method
+  ansible.builtin.assert:
+    that:
+      - vault_totp_verified_matches | length == 1
+    fail_msg: "Expected exactly one administrator TOTP method."
+
+- name: Verify administrator TOTP security configuration
+  ansible.builtin.assert:
+    that:
+      - vault_totp_verified_matches[0].value.type == 'totp'
+      - vault_totp_verified_matches[0].value.issuer == 'Restaurant Production Vault'
+      - vault_totp_verified_matches[0].value.algorithm == 'SHA1'
+      - vault_totp_verified_matches[0].value.digits == 6
+      - vault_totp_verified_matches[0].value.period == 30
+      - vault_totp_verified_matches[0].value.skew == 1
+      - vault_totp_verified_matches[0].value.max_validation_attempts == 5
+    success_msg: "Administrator TOTP configuration verified successfully."
+    fail_msg: "Administrator TOTP configuration mismatch."
