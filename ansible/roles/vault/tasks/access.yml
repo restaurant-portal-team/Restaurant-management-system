@@ -1,0 +1,85 @@
+---
+- name: Verify Vault authentication token is available
+  ansible.builtin.assert:
+    that:
+      - vault_api_token | length > 0
+    fail_msg: "VAULT_TOKEN environment variable is required."
+  no_log: true
+
+- name: Verify Vault CA certificate exists
+  ansible.builtin.stat:
+    path: "{{ vault_ca_cert_path }}"
+  register: vault_ca_status
+
+- name: Validate Vault CA certificate
+  ansible.builtin.assert:
+    that:
+      - vault_ca_status.stat.exists
+      - vault_ca_status.stat.isreg
+    fail_msg: "Vault CA certificate is missing or invalid."
+
+- name: Load desired administrator policy
+  ansible.builtin.set_fact:
+    vault_admin_policy_content: >-
+      {{ lookup('ansible.builtin.file',
+      vault_admin_policy_path, rstrip=false) }}
+
+- name: Read existing Vault administrator policy
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/sys/policies/acl/vault-admin"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code:
+      - 200
+      - 404
+    return_content: true
+    follow_redirects: none
+  register: vault_admin_policy_current
+  no_log: true
+
+- name: Create or update Vault administrator policy
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/sys/policies/acl/vault-admin"
+    method: PUT
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    body_format: json
+    body:
+      policy: "{{ vault_admin_policy_content }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code:
+      - 204
+    follow_redirects: none
+  when: >-
+    vault_admin_policy_current.status == 404 or
+    (vault_admin_policy_current.json.data.policy | trim)
+    != (vault_admin_policy_content | trim)
+  changed_when: true
+  no_log: true
+
+- name: Verify deployed administrator policy
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/sys/policies/acl/vault-admin"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  register: vault_admin_policy_verified
+  no_log: true
+
+- name: Confirm deployed policy matches desired policy
+  ansible.builtin.assert:
+    that:
+      - >-
+        (vault_admin_policy_verified.json.data.policy | trim)
+        == (vault_admin_policy_content | trim)
+    success_msg: "Vault administrator policy verified successfully."
+    fail_msg: "Vault administrator policy verification failed."

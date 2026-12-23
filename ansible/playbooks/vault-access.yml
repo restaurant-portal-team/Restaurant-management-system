@@ -1,0 +1,21 @@
+---
+- name: Configure Vault identity and access management
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+
+  vars_files:
+    - vars/vault-ca.yml
+
+  vars:
+    vault_api_addr: "https://100.123.123.63:8200"
+    vault_api_token: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') }}"
+    vault_admin_policy_path: "{{ playbook_dir }}/../vault/policies/vault-admin.hcl"
+
+  tasks:
+    - name: Configure Vault access policies
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: access.yml
