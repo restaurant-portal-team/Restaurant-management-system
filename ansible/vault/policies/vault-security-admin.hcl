@@ -74,3 +74,12 @@ path "auth/token/renew-self" {
 path "auth/token/revoke-self" {
   capabilities = ["update"]
 }
+
+# Emergency root token recovery
+path "sys/generate-root/attempt" {
+  capabilities = ["create", "read", "update", "delete", "sudo"]
+}
+
+path "sys/generate-root/update" {
+  capabilities = ["create", "update", "sudo"]
+}
