@@ -17,6 +17,7 @@ import { LoginPage } from '../routes/login-page';
 import { LowStockPage } from '../routes/low-stock-page';
 import { MyOrdersPage } from '../routes/my-orders-page';
 import { NotFoundPage } from '../routes/not-found-page';
+import { OwnerDashboardPage } from '../routes/owner-dashboard-page';
 import { OwnerOrdersPage } from '../routes/owner-orders-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
 import { MenuPage } from '../routes/menu-page';
@@ -61,6 +62,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'my-orders') return <MyOrdersPage />;
       if (item.page.id === 'billing') return <BillingPage />;
       if (item.page.id === 'low-stock') return <LowStockPage />;
+      if (item.page.id === 'owner-dashboard') return <OwnerDashboardPage />;
       return <StaffPage />;
   }
 }

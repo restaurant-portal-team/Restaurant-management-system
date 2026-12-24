@@ -355,6 +355,23 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
      it, and run `npm run test:db` and `npm run db:verify-roles`; only then start the backend.
   Never use `npx prisma`, a plain `npm install`, `npm audit fix` or an automatic Prisma upgrade.
 
+### 7.5 Owner dashboard (F18)
+
+- **Route:** `/owner` (Owner only; `GET /api/v1/dashboard/owner`, kitchen and waiter get 403). Every figure comes from the
+  server; the page never shows sample numbers.
+- **Right now:** pending, preparing, ready and served-but-unpaid orders, and ingredients that are low or out of stock (with
+  the unread alert count). These are current and do not change with the selected period.
+- **Period figures:** paid sales (net, after discounts, by payment time), paid orders, average paid order (paid sales /
+  paid orders), discounts, total orders (placed and not cancelled) and cancelled orders, each compared with the period
+  before. A period that includes today is compared up to the same elapsed time. Periods: today, yesterday, last 7 / 30
+  days, this month, previous month and a custom range of at most 92 days (no future dates).
+- **Business days** are calendar days in `BUSINESS_TIMEZONE` (optional in `backend/.env`, default `Asia/Karachi`; an
+  invalid zone stops startup). The browser and server machine time zones are never used.
+- **Chart and dishes:** daily paid sales (Today shows a separate seven-day trend) with a table view; top five dishes by
+  quantity, with gross sales at order-time prices before discounts (not the same as paid sales).
+- **Refresh:** every 30 seconds while the tab is visible, and when it becomes visible again. Metric definitions:
+  `docs/implementation-plan.txt`, PHASE 18.
+
 ## 8. Git hygiene
 
 Git operations are performed by the developer. `.gitignore` excludes all `.env*` files except `*.example`, build output and the generated Prisma client. `docs/` (including `implementation-plan.txt`, `progress-tracker.txt` and `endpoints.txt`) and `CLAUDE.md` are Git-tracked. Verify locally with:

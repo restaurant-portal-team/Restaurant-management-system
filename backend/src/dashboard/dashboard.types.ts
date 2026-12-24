@@ -1,0 +1,54 @@
+import type { OwnerOrderView } from '../orders/order-views.types.js';
+import type { AverageMetric, CountMetric, MoneyMetric } from './dashboard-math.js';
+import type { PeriodKey } from './dashboard-periods.js';
+
+/** F18 Owner dashboard response (explicit allowlist; human-approved 2026-12-25). Money: "N.dd" strings. */
+export const TOP_DISHES_LIMIT = 5;
+export const RECENT_ORDERS_LIMIT = 5;
+
+interface WindowView {
+  from: string;
+  to: string;
+  start: string;
+  end: string;
+}
+
+export interface OwnerDashboard {
+  generatedAt: string;
+  timezone: string;
+  /** Current state; never filtered by the selected period. */
+  operational: {
+    pendingOrders: number;
+    preparingOrders: number;
+    readyOrders: number;
+    servedUnpaidOrders: number;
+    /** Ingredients currently LOW_STOCK or OUT_OF_STOCK (not archived): independent of read state. */
+    lowStockIngredients: number;
+    outOfStockIngredients: number;
+    /** Open alerts on those ingredients that the owner has not read yet (the bell count). */
+    unreadStockAlerts: number;
+  };
+  period: WindowView & {
+    key: PeriodKey;
+    complete: boolean;
+    comparison: WindowView & { basis: 'FULL_PERIOD' | 'SAME_ELAPSED_TIME' };
+  };
+  financial: {
+    /** Net amounts of payments recorded in the period (after discounts), by payment time. */
+    paidSales: MoneyMetric;
+    discounts: MoneyMetric;
+    paidOrders: CountMetric;
+    averagePaidOrderValue: AverageMetric;
+    /** Non-cancelled orders created in the period, paid or not. */
+    totalOrders: CountMetric;
+    /** Orders cancelled in the period (by cancellation time). */
+    cancelledOrders: CountMetric;
+  };
+  salesChart: WindowView & {
+    kind: 'SEVEN_DAY_TREND' | 'SELECTED_PERIOD';
+    days: { date: string; paidSales: string }[];
+  };
+  /** By quantity in paid orders of the period; gross = frozen item prices x quantity, before order discounts. */
+  topDishes: { rank: number; name: string; quantity: number; grossSales: string }[];
+  recentOrders: OwnerOrderView[];
+}

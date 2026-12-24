@@ -169,4 +169,22 @@ describe('validateEnv', () => {
       expect(errorMessage({ ...on, STOCK_EMAIL_ENABLED: 'yes' })).toContain('must be true or false');
     });
   });
+
+  describe('BUSINESS_TIMEZONE (F18)', () => {
+    it('defaults to Asia/Karachi and accepts valid IANA zones', () => {
+      expect(validateEnv(validRaw).BUSINESS_TIMEZONE).toBe('Asia/Karachi');
+      expect(validateEnv({ ...validRaw, BUSINESS_TIMEZONE: '  ' }).BUSINESS_TIMEZONE).toBe('Asia/Karachi');
+      for (const zone of ['UTC', 'Europe/London', 'America/Argentina/Buenos_Aires', 'Asia/Kolkata']) {
+        expect(validateEnv({ ...validRaw, BUSINESS_TIMEZONE: zone }).BUSINESS_TIMEZONE).toBe(zone);
+      }
+    });
+
+    it('rejects unknown, malformed or offset-style values without echoing them', () => {
+      for (const zone of ['Mars/Olympus', 'Asia/Karachy', 'PKT', '+05:00', 'local', '../etc/passwd', 'Asia/<script>']) {
+        const message = errorMessage({ ...validRaw, BUSINESS_TIMEZONE: zone });
+        expect(message).toContain('BUSINESS_TIMEZONE must be a valid IANA time zone');
+        expect(message).not.toContain(zone);
+      }
+    });
+  });
 });

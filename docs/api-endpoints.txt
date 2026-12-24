@@ -938,6 +938,43 @@ FRONTEND CONSUMER: features/stock-alerts (Mark read, Mark all read)
 TEST EVIDENCE: as above.
 NOTES / CHANGE HISTORY: 2026-12-24 created in F17.
 
+FEATURE ID: F18
+METHOD + PATH: GET /api/v1/dashboard/owner
+STATUS: IMPLEMENTED AND VERIFIED - F18 COMPLETED 2026-12-25 (human final acceptance). Gate 1 offline (backend unit
+        782/782 incl. the owner's engine-verified re-run, e2e 317/317, frontend tests 312/312), live PostgreSQL Gate 2
+        (restaurant_test) 5/5 and manual browser Gate 3 (restaurant_dev) 9/9 PASS. No migration. Contract unchanged
+        by Gate 2. Production deployment requires SM-TIME-01 (UTC timestamp integrity).
+AUTH / ROLES: session required (401); OWNER only - KITCHEN_STAFF and WAITER 403 (role read from the database).
+REQUEST DTO / VALIDATION: query only, unknown parameters -> 400. period: today | yesterday | last7 | last30 | thisMonth |
+        previousMonth | custom (default today); from, to: YYYY-MM-DD, only with custom and then both required; real
+        calendar dates; from >= 2020-01-01; from <= to; at most 92 days; to not in the future (business day in
+        BUSINESS_TIMEZONE, default Asia/Karachi). Repeated parameters -> 400.
+SUCCESS RESPONSE: 200 {generatedAt, timezone,
+        operational: {pendingOrders, preparingOrders, readyOrders, servedUnpaidOrders, lowStockIngredients,
+          outOfStockIngredients, unreadStockAlerts} (current, independent of the period),
+        period: {key, from, to, start, end, complete, comparison: {from, to, start, end, basis FULL_PERIOD |
+          SAME_ELAPSED_TIME}},
+        financial: {paidSales, discounts: {current, previous: "N.dd", changePercent}, paidOrders, totalOrders,
+          cancelledOrders: {current, previous: integer, changePercent}, averagePaidOrderValue: {current, previous:
+          "N.dd" | null, changePercent}},
+        salesChart: {kind SEVEN_DAY_TREND | SELECTED_PERIOD, from, to, start, end, days: [{date, paidSales}]},
+        topDishes: [{rank, name, quantity, grossSales}] (max 5; gross before order discounts),
+        recentOrders: [F15 owner order view] (max 5)}. changePercent: one-decimal string or null (previous 0 or
+        unavailable). Windows are [start, end) ISO instants. Cache-Control: no-store.
+RULES: read-only REPEATABLE READ snapshot (fails closed otherwise); paid cohort = PAID, not CANCELLED, payment in the
+        window; total orders by creation time (not cancelled), cancelled orders by cancellation time; full metric
+        definitions in docs/implementation-plan.txt, PHASE 18.
+ERROR RESPONSES: 400 (validation and period rules); 401; 403; 429 (30 requests per minute); 503 (database busy, safe
+        message); 500 generic.
+BACKEND CONTROLLER / SERVICE: dashboard.controller.ts -> dashboard.service.ts owner
+FRONTEND CONSUMER: routes/owner-dashboard-page.tsx via features/dashboard/use-owner-dashboard.ts (every 30 s while
+        visible)
+TEST EVIDENCE: dashboard.service.spec.ts, dashboard-periods.spec.ts, dashboard-math.spec.ts, test/dashboard.e2e-spec.ts,
+        features/dashboard/dashboard-api.test.ts, routes/owner-dashboard-page.test.tsx; live:
+        test/db-isolated/f18-dashboard.db-spec.ts (Gate 2, 5/5).
+NOTES / CHANGE HISTORY: 2026-12-25 created in F18 (Gate 1); 2026-12-25 Gate 2 PASS (chart grouping made independent
+        of the database session time zone; response unchanged); 2026-12-25 Gate 3 PASS and human final acceptance.
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -995,7 +1032,7 @@ F16  POST   /api/v1/orders/:id/payments         IMPLEMENTED (offline, live, brow
 F17  GET    /api/v1/inventory/low-stock         IMPLEMENTED (historical PASS 2026-12-24; local integration PASS 2026-12-25)
 F17  GET    /api/v1/inventory/low-stock/count   IMPLEMENTED (historical PASS 2026-12-24; local integration PASS 2026-12-25)
 F17  POST   /api/v1/inventory/low-stock/read    IMPLEMENTED (historical PASS 2026-12-24; local integration PASS 2026-12-25)
-F18  GET    /api/v1/dashboard/owner             PLANNED
+F18  GET    /api/v1/dashboard/owner             IMPLEMENTED (F18 COMPLETED 2026-12-25; Gates 1-3 PASS)
 F19  GET    /api/v1/dashboard/kitchen           PLANNED
 F20  GET    /api/v1/dashboard/waiter            PLANNED
 
