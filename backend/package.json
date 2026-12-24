@@ -36,6 +36,7 @@
     "auth:bootstrap-owner": "node scripts/auth/bootstrap-owner.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sqs": "3.1197.0",
     "@nestjs/common": "^12.5.0",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.5.0",
@@ -78,7 +79,8 @@
     "@types/lodash": "4.17.27",
     "@types/react": "19.3.0",
     "csstype": "3.2.3",
-    "sql-escaper": "1.7.0",
+    "mysql2": "3.27.0",
+    "sql-escaper": "1.10.5",
     "@nestjs/cli": {
       "minimatch": "11.0.12"
     }

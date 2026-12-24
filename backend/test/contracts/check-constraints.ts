@@ -29,6 +29,8 @@ export const APPLICATION_TABLES = [
   'order_ingredient_requirements',
   'inventory_movements',
   'payments',
+  'stock_alerts',
+  'notification_outbox',
 ] as const;
 
 export interface CheckConstraintContract {
@@ -379,5 +381,70 @@ export const CHECK_CONSTRAINTS: readonly CheckConstraintContract[] = [
     migration: '20261210120000_f08_stock_version_idempotency',
     source: `"request_hash" IS NULL OR "request_hash" ~ '^[0-9a-f]{64}$'`,
     canonical: `CHECK (((request_hash IS NULL) OR (request_hash ~ '^[0-9a-f]{64}$'::text)))`,
+  },
+  // F17 (migration 20261224120000_f17_stock_alerts_outbox, approved 2026-12-24). The canonical forms are the expected
+  // PostgreSQL 17 deparse; the schema-check deparse probe verifies them at Gate 2 (NOT YET RUN).
+  {
+    table: 'stock_alerts',
+    name: 'stock_alerts_open_key_state_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `("resolved_at" IS NULL AND "open_key" IS NOT NULL AND "open_key" = "ingredient_id") OR ("resolved_at" IS NOT NULL AND "open_key" IS NULL)`,
+    canonical: `CHECK ((((resolved_at IS NULL) AND (open_key IS NOT NULL) AND (open_key = ingredient_id)) OR ((resolved_at IS NOT NULL) AND (open_key IS NULL))))`,
+  },
+  {
+    table: 'stock_alerts',
+    name: 'stock_alerts_resolution_pair_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `("resolved_at" IS NULL) = ("resolution" IS NULL)`,
+    canonical: `CHECK (((resolved_at IS NULL) = (resolution IS NULL)))`,
+  },
+  {
+    table: 'stock_alerts',
+    name: 'stock_alerts_read_pair_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `("read_at" IS NULL) = ("read_by_id" IS NULL)`,
+    canonical: `CHECK (((read_at IS NULL) = (read_by_id IS NULL)))`,
+  },
+  {
+    table: 'stock_alerts',
+    name: 'stock_alerts_version_positive_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `"version" > 0`,
+    canonical: `CHECK ((version > 0))`,
+  },
+  {
+    table: 'notification_outbox',
+    name: 'notification_outbox_attempts_non_negative_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `"attempts" >= 0`,
+    canonical: `CHECK ((attempts >= 0))`,
+  },
+  {
+    table: 'notification_outbox',
+    name: 'notification_outbox_published_pair_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `("status" = 'PUBLISHED') = ("published_at" IS NOT NULL)`,
+    canonical: `CHECK (((status = 'PUBLISHED'::notification_outbox_status) = (published_at IS NOT NULL)))`,
+  },
+  {
+    table: 'notification_outbox',
+    name: 'notification_outbox_lease_pair_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `("lease_token" IS NULL) = ("lease_until" IS NULL)`,
+    canonical: `CHECK (((lease_token IS NULL) = (lease_until IS NULL)))`,
+  },
+  {
+    table: 'notification_outbox',
+    name: 'notification_outbox_lease_pending_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `"lease_token" IS NULL OR "status" = 'PENDING'`,
+    canonical: `CHECK (((lease_token IS NULL) OR (status = 'PENDING'::notification_outbox_status)))`,
+  },
+  {
+    table: 'notification_outbox',
+    name: 'notification_outbox_outcome_format_chk',
+    migration: '20261224120000_f17_stock_alerts_outbox',
+    source: `"last_outcome_code" IS NULL OR "last_outcome_code" ~ '^[A-Za-z0-9_]{1,64}$'`,
+    canonical: `CHECK (((last_outcome_code IS NULL) OR ((last_outcome_code)::text ~ '^[A-Za-z0-9_]{1,64}$'::text)))`,
   },
 ];

@@ -11,16 +11,31 @@
  * are inserted directly (F11 placement is verified by its own suite) against ONE shared fixture dish
  * "zz-f12-fixture dish" (category "zz-f12-fixture", never on the menu), created once and reused, so repeated runs do
  * not consume menu categories.
+ * Cleanup (F17 integration, Gate 3): before deleting, afterAll checks that every tracked order is on the fixture table
+ * and carries only this run's items, and that every tracked ingredient carries the run prefix. Order rows are deleted
+ * only after their items and requirements were; ingredients are archived through IngredientsService (so an F17 alert,
+ * if one ever exists, is resolved); afterAll fails visibly if a run ingredient stays active, keeps an open alert or was
+ * not tracked. Independent steps still run after a failure, and the client is always disconnected.
  */
 import { randomBytes } from 'node:crypto';
 import { ConflictException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthenticatedStaff } from '../../src/auth/auth.types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { IngredientsService } from '../../src/ingredients/ingredients.service.js';
 import { KitchenService } from '../../src/kitchen/kitchen.service.js';
 import { MenuService } from '../../src/menu/menu.service.js';
 import { MAX_CATEGORIES } from '../../src/menu/menu.types.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import {
+  archiveThroughService,
+  assertNoUntrackedRunIngredients,
+  assertRetainedArchivedWithoutOpenAlerts,
+  type CleanupStep,
+  connectIsolated,
+  type OwnedIngredient,
+  ownedIngredients,
+  runCleanup,
+} from './isolated-db.ts';
 
 const RUN = `zz-f12-${randomBytes(4).toString('hex')}`;
 const FIXTURE = 'zz-f12-fixture';
@@ -30,7 +45,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('F12 kitchen accept (restaurant_app @ restaurant_test, committed throw-away rows)', () => {
   let prisma: PrismaClient;
+  /** Set only once a client really exists, so afterAll can tell a partial beforeAll apart. */
+  let connected: PrismaClient | undefined;
   let kitchen: KitchenService;
+  let ingredients: IngredientsService;
+  /** Owner-role actor for archiving through IngredientsService in afterAll. */
+  let archiveActor: AuthenticatedStaff | undefined;
   let cooks: string[];
   let tableId = '';
   let dishId: string;
@@ -87,8 +107,10 @@ describe('F12 kitchen accept (restaurant_app @ restaurant_test, committed throw-
 
   beforeAll(async () => {
     prisma = await connectIsolated();
+    connected = prisma;
     const db = prisma as unknown as PrismaService;
     kitchen = new KitchenService(db);
+    ingredients = new IngredientsService(db);
     const users = await prisma.user.findMany({
       select: { id: true, fullName: true },
       orderBy: { createdAt: 'asc' },
@@ -105,6 +127,7 @@ describe('F12 kitchen accept (restaurant_app @ restaurant_test, committed throw-
       role: 'OWNER',
       sessionId: 'n/a',
     };
+    archiveActor = owner;
 
     const existing = await prisma.menuItem.findFirst({ where: { name: `${FIXTURE} dish` }, select: { id: true } });
     if (existing) dishId = existing.id;
@@ -146,22 +169,82 @@ describe('F12 kitchen accept (restaurant_app @ restaurant_test, committed throw-
   });
 
   afterAll(async () => {
-    const ids = runOrders;
-    const withMovements = new Set(
-      (
-        await prisma.inventoryMovement.findMany({
-          where: { orderId: { in: ids } },
-          select: { orderId: true },
-          distinct: ['orderId'],
-        })
-      ).map((m) => m.orderId),
-    );
-    const deletable = ids.filter((id) => !withMovements.has(id));
-    await prisma.orderIngredientRequirement.deleteMany({ where: { orderId: { in: deletable } } });
-    await prisma.orderItem.deleteMany({ where: { orderId: { in: deletable } } });
-    await prisma.order.deleteMany({ where: { id: { in: deletable } } });
-    await prisma.ingredient.updateMany({ where: { id: { in: created } }, data: { isArchived: true } });
-    await prisma.$disconnect();
+    let deletable: string[] = [];
+    let owned: OwnedIngredient[] = [];
+    const steps: CleanupStep[] =
+      connected === undefined
+        ? []
+        : [
+            {
+              name: 'order ownership',
+              run: async () => {
+                const orders = await prisma.order.findMany({
+                  where: { id: { in: runOrders } },
+                  select: { id: true, tableId: true, items: { select: { nameSnapshot: true } } },
+                });
+                const foreign = orders.filter(
+                  (o) => o.tableId !== tableId || o.items.some((i) => !i.nameSnapshot.startsWith(`${RUN} `)),
+                );
+                if (foreign.length > 0) {
+                  throw new Error(`Refusing to clean up: ${String(foreign.length)} tracked order(s) are foreign.`);
+                }
+                const withMovements = new Set(
+                  (
+                    await prisma.inventoryMovement.findMany({
+                      where: { orderId: { in: runOrders } },
+                      select: { orderId: true },
+                      distinct: ['orderId'],
+                    })
+                  ).map((m) => m.orderId),
+                );
+                deletable = orders.map((o) => o.id).filter((id) => !withMovements.has(id));
+              },
+            },
+            {
+              name: 'order requirements',
+              after: ['order ownership'],
+              run: async () => {
+                await prisma.orderIngredientRequirement.deleteMany({ where: { orderId: { in: deletable } } });
+              },
+            },
+            {
+              name: 'order items',
+              after: ['order ownership'],
+              run: async () => {
+                await prisma.orderItem.deleteMany({ where: { orderId: { in: deletable } } });
+              },
+            },
+            {
+              name: 'orders',
+              after: ['order requirements', 'order items'],
+              run: async () => {
+                const { count } = await prisma.order.deleteMany({ where: { id: { in: deletable }, tableId } });
+                if (count !== deletable.length) {
+                  throw new Error(`Deleted ${String(count)} of ${String(deletable.length)} movement-free orders.`);
+                }
+              },
+            },
+            {
+              name: 'ingredient ownership',
+              run: async () => {
+                owned = await ownedIngredients(prisma, created, RUN);
+              },
+            },
+            {
+              name: 'archive ingredients',
+              after: ['ingredient ownership'],
+              run: () => archiveThroughService(ingredients, owned, archiveActor),
+            },
+            {
+              name: 'verify cleanup',
+              after: ['archive ingredients'],
+              run: async () => {
+                await assertNoUntrackedRunIngredients(prisma, RUN, created);
+                await assertRetainedArchivedWithoutOpenAlerts(prisma, created);
+              },
+            },
+          ];
+    await runCleanup('F12', connected, steps);
   }, 60_000);
 
   it('accept deducts every requirement once, writes STOCK_OUT movements and records the actor (D4)', async () => {

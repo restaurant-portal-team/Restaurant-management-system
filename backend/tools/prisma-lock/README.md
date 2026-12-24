@@ -8,7 +8,7 @@ verify every install. Zero dependencies; Node.js ≥ 22.18 and npm 11.16.0; test
 
 | File | Purpose | Modifies files? |
 |---|---|---|
-| `approved-prisma.json` | Trusted pins: 8 approved packages, 10 lockfile placements, integrity, peer metadata, aliases, overrides, engine pins | – |
+| `approved-prisma.json` | Trusted pins: 8 approved packages, 10 lockfile placements, integrity, peer metadata, aliases, overrides, pinned dependency policy (S-DEP-3), engine pins | – |
 | `verify-lock.mjs` | Lockfile gate, runs **before** `npm ci` | No |
 | `verify-install.mjs` | Installed-tree gate (+ engine + `npm ls --all`), runs **after** install and `prisma generate` | No |
 | `engine-verify.mjs` | Verifies `PRISMA_SCHEMA_ENGINE_BINARY` against platform pins | No |
@@ -75,7 +75,38 @@ pins minimatch 11.0.9, affected by GHSA-3924-r96c-gp9w. It is authorized in `app
 `verify-lock.mjs` keeps failing closed on any other override set. Remove the override and both manifest entries
 together once an official @nestjs/cli release depends on minimatch >= 11.0.10, then re-run the full verification.
 
-Limitation: `overridePins` are checked only at the root path `node_modules/<name>`. A nested copy such as
+## Pinned dependency policy (S-DEP-3, mysql2 SQL injection fix)
+
+The private `@zainab-mujahid/prisma` 7.10.1-security.1 declares the exact dependency `mysql2: 3.24.4`, affected by
+GHSA-f763-mv98-7rv9 / CVE-2026-139877 (HIGH; mysql2 <= 3.24.6, first patched 3.25.0). RMS uses PostgreSQL and
+never loads mysql2 (the Prisma CLI imports it only for MySQL datasources), but the vulnerable package is still in the
+tree, so it is remediated, not dismissed. Two global overrides set the effective versions: `"mysql2": "3.27.0"`
+and `"sql-escaper": "1.10.5"` (mysql2 3.27.0 requires sql-escaper ^1.10.0; the earlier SM-01 pin 1.7.0 only
+prevented an unrelated transitive upgrade and had no advisory reason).
+
+Declared versus effective: the published package metadata is immutable and is NOT modified. The lockfile entry
+`node_modules/prisma` and the installed `node_modules/prisma/package.json` keep declaring `mysql2: 3.24.4` (the
+approved `packages` metadata and the existing declaration checks still require exactly that); only npm's effective
+resolution (`node_modules/mysql2`) changes. `approved-prisma.json` records the overrides
+(`lockfile.packageJsonOverrides`), the exact pins with registry URL and integrity (`lockfile.overridePins`) and the
+policy (`pinnedDependencyPolicy`: approved placements, the only allowed consumers, the declared specification kept by
+the consumer and a minimum version per package).
+
+`verify-lock.mjs` fails when, for mysql2 or sql-escaper: the override differs from the pin; the pin is below the floor
+or not from `registry.npmjs.org` with sha512 integrity; any lockfile instance (also nested, or an alias of the name)
+exists outside the approved placement; an instance differs from the pinned version, integrity or resolved URL, or is
+below the floor (mysql2 >= 3.25.0); a package other than the approved consumer (or the root) declares it; or the
+Prisma entry no longer declares the published `mysql2: 3.24.4`. `verify-install.mjs` fails when a copy is installed
+outside the approved placement, the installed manifest name or version differs, or runtime resolution from the
+consumer (mysql2 from `node_modules/prisma`, sql-escaper from `node_modules/mysql2`) reaches another package. It
+compares manifests only and does not hash installed files: content integrity rests on `npm ci` verifying each tarball
+against the pinned lockfile integrity.
+
+Remove both overrides, their pins and the policy entries together only when a newly published and approved patched
+Prisma release itself depends on mysql2 >= 3.25.0, then re-run the full verification.
+
+Limitation: `overridePins` are checked only at the root path `node_modules/<name>`, except for the packages in
+`pinnedDependencyPolicy` (all placements checked). A nested copy such as
 `node_modules/@nestjs/cli/node_modules/minimatch` is not detected by these tools; review the lockfile delta (every
 `minimatch` entry must be 11.0.12) and `npm ls minimatch --all` whenever dependencies change.
 
@@ -138,5 +169,7 @@ Reverting reintroduces GHSA-7589-6fvf-x4pw and needs an explicit risk decision.
 - Engine trust is a same-origin checksum (binary and `.sha256` both from binaries.prisma.sh) confirmed by
   earlier separate downloads; no signature, attestation or Authenticode signature (Windows binary is unsigned).
 - Package trust rests on the pinned integrity values and the private release process; no independent provenance.
+- Installed files are not hashed by these tools; `verify-install.mjs` compares manifests and resolution only.
+- The CLI checks run only when the script is the entry point; a run counts only if it prints its PASS marker.
 - `npm ls --all` does not flag a leftover `better-sqlite3` in an old tree; `verify-install.mjs` does.
 - npm 11 may only warn (not fail) on an incompatible optional peer; `npm ls --all` in `verify-install.mjs` fails closed.

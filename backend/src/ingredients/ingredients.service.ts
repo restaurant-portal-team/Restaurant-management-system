@@ -10,6 +10,7 @@ import type { AuthenticatedStaff } from '../auth/auth.types.js';
 import { InvalidNameError, normalizeName } from '../common/name-normalization.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { syncStockAlerts } from '../stock-alerts/stock-alert-sync.js';
 import { isTransientDbError } from '../tables/tables.service.js';
 import type { CreateIngredientDto, UpdateIngredientDto } from './dto/ingredients.dto.js';
 import {
@@ -93,6 +94,7 @@ interface LockedRow {
  * - Update: one transaction that first locks the ingredient row (SELECT ... FOR UPDATE, see the row-locking protocol in
  *   ingredients.types.ts), then checks unit-change and archive rules against current data and writes.
  * - Stock is never changed here (F08 adjustments only).
+ * - F17: create, minimum and archive changes update the low-stock alert in the same transaction.
  * Logging: action, actor id, ingredient id, request id, changed field names. Never names or quantities.
  */
 @Injectable()
@@ -135,6 +137,7 @@ export class IngredientsService {
             select: { id: true },
           });
         }
+        await syncStockAlerts(tx, [created.id], 'INITIAL');
         return tx.ingredient.findUniqueOrThrow({ where: { id: created.id }, select: INGREDIENT_VIEW_SELECT });
       }, TX_OPTIONS);
       this.audit(
@@ -220,6 +223,10 @@ export class IngredientsService {
         }
         if (changed.length > 0 || archivedChange !== null) {
           await tx.ingredient.update({ where: { id }, data, select: { id: true } });
+        }
+        // F17: only the minimum and the archive flag can change the alert state here (stock is never changed).
+        if (data.minimumStock !== undefined || archivedChange !== null) {
+          await syncStockAlerts(tx, [id], archivedChange === null ? 'MINIMUM' : 'ARCHIVE');
         }
         const row = await tx.ingredient.findUniqueOrThrow({ where: { id }, select: INGREDIENT_VIEW_SELECT });
         return { row, changed, archivedChange };

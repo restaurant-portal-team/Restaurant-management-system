@@ -180,7 +180,8 @@
       "@types/lodash": "4.17.27",
       "@types/react": "19.3.0",
       "csstype": "3.2.3",
-      "sql-escaper": "1.7.0",
+      "mysql2": "3.27.0",
+      "sql-escaper": "1.10.5",
       "@nestjs/cli": {
         "minimatch": "11.0.12"
       }
@@ -201,10 +202,15 @@
         "integrity": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==",
         "resolved": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz"
       },
+      "mysql2": {
+        "version": "3.27.0",
+        "integrity": "sha512-KpQtTHxL5zxnAgkxeTGxqD7IJozLIXleWLXw814ic07jY/+1N6r2CFjdvzdwGmN8hmKRbkFzWSPigEhpubliLw==",
+        "resolved": "https://registry.npmjs.org/mysql2/-/mysql2-3.27.0.tgz"
+      },
       "sql-escaper": {
-        "version": "1.7.0",
-        "integrity": "sha512-ZgP6E9SPnhrhWXxd8+nLKPot3Euzyo3Rpxe6EFAYz2Ffaq9Xg2SH+6d4yJi7vsQDHaQlhzQ1phAopgE6+a1UCQ==",
-        "resolved": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.7.0.tgz"
+        "version": "1.10.5",
+        "integrity": "sha512-DotNgN3M23/3vqZnryYwphKRx5gzKLgc/9jVQ73ZaD3JkgTvqLJh2dc+pXH//EbLbvORU9ibedWFbKUN389EFg==",
+        "resolved": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.10.5.tgz"
       },
       "minimatch": {
         "version": "11.0.12",
@@ -249,6 +255,37 @@
       "node_modules/better-sqlite3",
       "node_modules/node-addon-api"
     ]
+  },
+  "pinnedDependencyPolicy": {
+    "finding": "S-DEP-3",
+    "description": "Effective versions are forced by global package.json overrides (version, integrity and resolved in lockfile.overridePins). The published @zainab-mujahid/prisma metadata is immutable and keeps its original mysql2 3.24.4 declaration (packages and declaredBy); only npm's effective resolution changes.",
+    "allowedRegistryHost": "registry.npmjs.org",
+    "packages": {
+      "mysql2": {
+        "placements": [
+          "node_modules/mysql2"
+        ],
+        "requiredBy": [
+          "node_modules/prisma"
+        ],
+        "declaredBy": {
+          "node_modules/prisma": "3.24.4"
+        },
+        "minimumVersion": "3.25.0",
+        "minimumReason": "GHSA-f763-mv98-7rv9 / CVE-2026-139877 (HIGH): mysql2 <= 3.24.6 vulnerable, first patched 3.25.0"
+      },
+      "sql-escaper": {
+        "placements": [
+          "node_modules/sql-escaper"
+        ],
+        "requiredBy": [
+          "node_modules/mysql2"
+        ],
+        "declaredBy": {},
+        "minimumVersion": "1.10.0",
+        "minimumReason": "mysql2 3.27.0 requires sql-escaper ^1.10.0 (escaping for the NO_BACKSLASH_ESCAPES fix)"
+      }
+    }
   },
   "engine": {
     "commit": "d1b3f377ca835d73fd50954a5e22128b9ebdd6b8",

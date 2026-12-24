@@ -26,6 +26,11 @@ export interface AppConfig {
   SESSION_ABSOLUTE_TTL_MINUTES: number;
   /** F03 decision D2: idle timeout (default 2 h); must not exceed the absolute lifetime. */
   SESSION_IDLE_TIMEOUT_MINUTES: number;
+  /** F17: publish business low-stock emails to SQS. While false (default) no AWS service is ever called. */
+  STOCK_EMAIL_ENABLED: boolean;
+  /** F17: SQS queue URL and its region; empty while email is disabled. AWS credentials are never read from here. */
+  STOCK_EMAIL_QUEUE_URL: string;
+  AWS_REGION: string;
 }
 
 export class EnvValidationError extends Error {
@@ -147,6 +152,30 @@ function validatePublicWebOrigin(value: string | undefined, nodeEnv: NodeEnv, pr
   return url.origin;
 }
 
+/** F17: an https SQS standard queue URL (https://sqs.<region>.amazonaws.com/<account>/<name>) and the matching region. */
+function validateStockEmail(
+  raw: Record<string, unknown>,
+  problems: string[],
+): Pick<AppConfig, 'STOCK_EMAIL_ENABLED' | 'STOCK_EMAIL_QUEUE_URL' | 'AWS_REGION'> {
+  const disabled = { STOCK_EMAIL_ENABLED: false, STOCK_EMAIL_QUEUE_URL: '', AWS_REGION: '' };
+  const flag = text(raw, 'STOCK_EMAIL_ENABLED') ?? 'false';
+  if (flag !== 'true' && flag !== 'false') {
+    problems.push('STOCK_EMAIL_ENABLED must be true or false.');
+    return disabled;
+  }
+  if (flag === 'false') return disabled;
+  const region = text(raw, 'AWS_REGION') ?? '';
+  const queueUrl = text(raw, 'STOCK_EMAIL_QUEUE_URL') ?? '';
+  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) {
+    problems.push('AWS_REGION is required when STOCK_EMAIL_ENABLED is true.');
+  }
+  const match = /^https:\/\/sqs\.([a-z0-9-]+)\.amazonaws\.com(?:\.cn)?\/\d{12}\/[A-Za-z0-9_-]{1,80}$/.exec(queueUrl);
+  if (match?.[1] !== region) {
+    problems.push('STOCK_EMAIL_QUEUE_URL must be the https URL of a standard SQS queue in AWS_REGION.');
+  }
+  return { STOCK_EMAIL_ENABLED: true, STOCK_EMAIL_QUEUE_URL: queueUrl, AWS_REGION: region };
+}
+
 export function validateEnv(raw: Record<string, unknown>): AppConfig {
   const problems: string[] = [];
 
@@ -177,6 +206,7 @@ export function validateEnv(raw: Record<string, unknown>): AppConfig {
     THROTTLE_LIMIT: integer(raw, 'THROTTLE_LIMIT', 100, 1, 100_000, problems),
     SESSION_ABSOLUTE_TTL_MINUTES: integer(raw, 'SESSION_ABSOLUTE_TTL_MINUTES', 720, 5, 1_440, problems),
     SESSION_IDLE_TIMEOUT_MINUTES: integer(raw, 'SESSION_IDLE_TIMEOUT_MINUTES', 120, 5, 1_440, problems),
+    ...validateStockEmail(raw, problems),
   };
 
   if (config.SESSION_IDLE_TIMEOUT_MINUTES > config.SESSION_ABSOLUTE_TTL_MINUTES) {

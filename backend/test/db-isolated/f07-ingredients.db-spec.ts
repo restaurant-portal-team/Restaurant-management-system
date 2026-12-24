@@ -10,28 +10,49 @@
  *   capacity below the 1000-ingredient limit.
  * - Every name it creates starts with a per-run prefix "zz-f07-<run id>"; it never reads or changes other rows except
  *   the read-only count and one existing user id (order/movement actor, never modified).
- * - afterAll deletes ONLY the rows it created. inventory_movements is append-only for restaurant_app (Gate E1), so the
- *   one ingredient with an INITIAL_STOCK movement cannot be deleted: it is left ARCHIVED (1 ingredient + 1 movement per
- *   run). The human may recreate restaurant_test at any time.
+ * - afterAll deletes ONLY the rows it created and tracked by exact id, after checking their ownership.
+ *   inventory_movements is append-only for restaurant_app (Gate E1), and since F17 so are stock_alerts and
+ *   notification_outbox (FK RESTRICT, no DELETE): every ingredient with a movement or an alert is kept and ARCHIVED
+ *   through IngredientsService (which resolves its alert). Per run that is 9 ingredients (cheese with its INITIAL_STOCK
+ *   movement; Café Crème, same, oil, basil, sugar and the 3 burst rows with their alerts; basil also leaves 1 outbox
+ *   event).
+ * - The capacity fill (F17 integration, Gate 3) is inserted directly as HEALTHY rows (stock 1, minimum 0, every second
+ *   one archived, no movement): no alert, no outbox event, fully deleted afterwards. The limit itself is still tested
+ *   only through 10 concurrent IngredientsService.create calls.
  */
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { ConflictException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthenticatedStaff } from '../../src/auth/auth.types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { IngredientsService } from '../../src/ingredients/ingredients.service.js';
 import { MAX_INGREDIENTS } from '../../src/ingredients/ingredients.types.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import {
+  archiveThroughService,
+  assertIngredientCapacity,
+  assertNoUntrackedRunIngredients,
+  assertRetainedArchivedWithoutOpenAlerts,
+  type CleanupStep,
+  connectIsolated,
+  deleteDependencyFree,
+  type OwnedIngredient,
+  ownedIngredients,
+  runCleanup,
+} from './isolated-db.ts';
 
 const RUN = `zz-f07-${randomBytes(4).toString('hex')}`;
+const FILL_CHUNK = 250;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-away rows)', () => {
   let prisma: PrismaClient;
+  /** Set only once a client really exists, so afterAll can tell a partial beforeAll apart. */
+  let connected: PrismaClient | undefined;
   let service: IngredientsService;
   let owner: AuthenticatedStaff;
-  const keep: string[] = [];
+  let cheeseId = '';
   const created: string[] = [];
+  const fillIds: string[] = [];
   const menu: { categoryId?: string; itemId?: string } = {};
 
   const track = (id: string) => {
@@ -41,10 +62,9 @@ describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-awa
 
   beforeAll(async () => {
     prisma = await connectIsolated();
+    connected = prisma;
     service = new IngredientsService(prisma as unknown as PrismaService);
-    const total = await prisma.ingredient.count();
-    if (total > MAX_INGREDIENTS - 50)
-      throw new Error('Refusing to run: not enough capacity below the 1000-ingredient limit.');
+    await assertIngredientCapacity(prisma, 50, 'F07');
     const user = await prisma.user.findFirst({ select: { id: true }, orderBy: { createdAt: 'asc' } });
     if (!user) throw new Error('Refusing to run: restaurant_test has no user to use as movement actor.');
     owner = { id: user.id, fullName: 'F07', email: 'f07@example.test', role: 'OWNER', sessionId: 'n/a' };
@@ -56,19 +76,87 @@ describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-awa
   });
 
   afterAll(async () => {
-    if (menu.itemId) {
-      await prisma.recipeIngredient.deleteMany({ where: { menuItemId: menu.itemId } });
-      await prisma.menuItem.deleteMany({ where: { id: menu.itemId } });
-    }
-    if (menu.categoryId) await prisma.menuCategory.deleteMany({ where: { id: menu.categoryId } });
-    const removable = created.filter((id) => !keep.includes(id));
-    if (removable.length > 0) {
-      await prisma.ingredient.deleteMany({ where: { id: { in: removable }, name: { startsWith: RUN } } });
-    }
-    for (const id of keep) await prisma.ingredient.update({ where: { id }, data: { isArchived: true } });
-    const leftover = await prisma.ingredient.count({ where: { name: { startsWith: RUN }, id: { notIn: keep } } });
-    await prisma.$disconnect();
-    expect(leftover).toBe(0);
+    let owned: OwnedIngredient[] = [];
+    const steps: CleanupStep[] =
+      connected === undefined
+        ? []
+        : [
+            {
+              name: 'menu ownership',
+              run: async () => {
+                const item = menu.itemId
+                  ? await prisma.menuItem.findUnique({ where: { id: menu.itemId }, select: { name: true } })
+                  : null;
+                const category = menu.categoryId
+                  ? await prisma.menuCategory.findUnique({ where: { id: menu.categoryId }, select: { name: true } })
+                  : null;
+                const foreignItem = item !== null && !item.name.startsWith(`${RUN} `);
+                const foreignCategory = category !== null && !category.name.startsWith(`${RUN} `);
+                if (foreignItem || foreignCategory) {
+                  throw new Error('Refusing to clean up: tracked menu rows are not owned by this run.');
+                }
+              },
+            },
+            {
+              name: 'recipe links',
+              after: ['menu ownership'],
+              run: async () => {
+                if (menu.itemId) await prisma.recipeIngredient.deleteMany({ where: { menuItemId: menu.itemId } });
+              },
+            },
+            {
+              name: 'menu item',
+              after: ['recipe links'],
+              run: async () => {
+                if (menu.itemId) {
+                  await prisma.menuItem.deleteMany({ where: { id: menu.itemId, name: { startsWith: `${RUN} ` } } });
+                }
+              },
+            },
+            {
+              name: 'menu category',
+              after: ['menu item'],
+              run: async () => {
+                if (menu.categoryId) {
+                  await prisma.menuCategory.deleteMany({
+                    where: { id: menu.categoryId, name: { startsWith: `${RUN} ` } },
+                  });
+                }
+              },
+            },
+            {
+              name: 'ingredient ownership',
+              run: async () => {
+                owned = await ownedIngredients(prisma, created, RUN);
+              },
+            },
+            {
+              name: 'delete dependency-free ingredients',
+              after: ['ingredient ownership'],
+              run: () => deleteDependencyFree(prisma, owned, RUN),
+            },
+            {
+              name: 'archive retained ingredients',
+              after: ['ingredient ownership'],
+              run: () =>
+                archiveThroughService(
+                  service,
+                  owned.filter((row) => !row.dependencyFree),
+                  owner,
+                ),
+            },
+            {
+              name: 'verify cleanup',
+              after: ['delete dependency-free ingredients', 'archive retained ingredients'],
+              run: async () => {
+                // The healthy capacity fill leaves no residue at all.
+                expect(await prisma.ingredient.count({ where: { id: { in: fillIds } } })).toBe(0);
+                await assertNoUntrackedRunIngredients(prisma, RUN, created);
+                await assertRetainedArchivedWithoutOpenAlerts(prisma, created);
+              },
+            },
+          ];
+    await runCleanup('F07', connected, steps);
   }, 180_000);
 
   it('creates the ingredient and its INITIAL_STOCK movement atomically with exact decimals', async () => {
@@ -77,7 +165,7 @@ describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-awa
       owner,
     );
     track(view.id);
-    keep.push(view.id);
+    cheeseId = view.id;
     expect(view).toMatchObject({
       stockQuantity: '1500.125',
       minimumStock: '200.000',
@@ -119,7 +207,7 @@ describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-awa
     const free = await service.create({ name: `${RUN} oil`, unit: 'G', minimumStock: '2' }, owner);
     track(free.id);
     expect((await service.update(free.id, { unit: 'ML' }, owner)).unit).toBe('ML');
-    const lockedId = keep[0] ?? '';
+    const lockedId = cheeseId;
     await expect(service.update(lockedId, { unit: 'ML' }, owner)).rejects.toBeInstanceOf(ConflictException);
     expect((await service.update(lockedId, { unit: 'G' }, owner)).unit).toBe('G');
   });
@@ -168,11 +256,33 @@ describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-awa
   it('the 1000-ingredient limit (archived included) holds under concurrent creation', async () => {
     const room = 3;
     const toCreate = MAX_INGREDIENTS - (await prisma.ingredient.count()) - room;
-    for (let i = 0; i < toCreate; i += 1) {
-      const view = await service.create({ name: `${RUN} fill ${String(i)}`, unit: 'PCS', minimumStock: '0' }, owner);
-      track(view.id);
-      if (i % 2 === 0) await service.update(view.id, { isArchived: true }, owner);
+    expect(toCreate).toBeGreaterThan(0);
+    // Fill fixtures only bring the table to MAX - 3 (they are not what is under test): HEALTHY rows (stock 1 > 0 and
+    // >= minimum 0) without a movement, so no alert or outbox event can exist and cleanup can delete them. Every
+    // second one is archived, so the service's count must include archived rows for the burst below to stop at 3.
+    // Ids are generated and tracked BEFORE the insert, so cleanup knows them even if an insert fails.
+    const fill = Array.from({ length: toCreate }, (_, i) => {
+      const name = `${RUN} fill ${String(i)}`;
+      return {
+        id: randomUUID(),
+        name,
+        nameKey: name,
+        unit: 'PCS' as const,
+        stockQuantity: '1',
+        minimumStock: '0',
+        isArchived: i % 2 === 0,
+      };
+    });
+    for (const row of fill) fillIds.push(track(row.id));
+    for (let i = 0; i < fill.length; i += FILL_CHUNK) {
+      const chunk = fill.slice(i, i + FILL_CHUNK);
+      expect((await prisma.ingredient.createMany({ data: chunk })).count).toBe(chunk.length);
     }
+    expect(await prisma.ingredient.count({ where: { id: { in: fillIds }, isArchived: true } })).toBe(
+      Math.ceil(toCreate / 2),
+    );
+    expect(await prisma.stockAlert.count({ where: { ingredientId: { in: fillIds } } })).toBe(0);
+    expect(await prisma.notificationOutbox.count({ where: { alert: { ingredientId: { in: fillIds } } } })).toBe(0);
     const results = await Promise.allSettled(
       Array.from({ length: 10 }, (_, i) =>
         service.create({ name: `${RUN} burst ${String(i)}`, unit: 'G', minimumStock: '0' }, owner),

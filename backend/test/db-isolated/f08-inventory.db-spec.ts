@@ -5,20 +5,36 @@
  * Data safety: connectIsolated() refuses anything but restaurant_app @ restaurant_test. Every row this suite creates
  * uses the per-run prefix "zz-f08-<run id>". inventory_movements is append-only for restaurant_app (Gate E1), so the
  * test ingredients that received movements cannot be deleted: they are left ARCHIVED together with their movements.
+ * Cleanup (F17 integration, Gate 3): ownership of every tracked id is checked first, archiving goes through
+ * IngredientsService (so an F17 alert, if one ever exists, is resolved), and afterAll fails visibly if a run ingredient
+ * stays active, keeps an open alert or was not tracked. The client is always disconnected.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ConflictException, Logger } from '@nestjs/common';
 import type { AuthenticatedStaff } from '../../src/auth/auth.types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { IngredientsService } from '../../src/ingredients/ingredients.service.js';
 import { InventoryService } from '../../src/inventory/inventory.service.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import {
+  archiveThroughService,
+  assertNoUntrackedRunIngredients,
+  assertRetainedArchivedWithoutOpenAlerts,
+  type CleanupStep,
+  connectIsolated,
+  type OwnedIngredient,
+  ownedIngredients,
+  runCleanup,
+} from './isolated-db.ts';
 
 const RUN = `zz-f08-${randomBytes(4).toString('hex')}`;
 
 describe('F08 inventory (restaurant_app @ restaurant_test, committed throw-away rows)', () => {
   let prisma: PrismaClient;
+  /** Set only once a client really exists, so afterAll can tell a partial beforeAll apart. */
+  let connected: PrismaClient | undefined;
   let service: InventoryService;
+  let ingredients: IngredientsService;
   let owner: AuthenticatedStaff;
   const created: string[] = [];
 
@@ -40,7 +56,9 @@ describe('F08 inventory (restaurant_app @ restaurant_test, committed throw-away 
 
   beforeAll(async () => {
     prisma = await connectIsolated();
+    connected = prisma;
     service = new InventoryService(prisma as unknown as PrismaService);
+    ingredients = new IngredientsService(prisma as unknown as PrismaService);
     const user = await prisma.user.findFirst({ select: { id: true, fullName: true }, orderBy: { createdAt: 'asc' } });
     if (!user) throw new Error('Refusing to run: restaurant_test has no user to use as movement actor.');
     owner = { id: user.id, fullName: user.fullName, email: 'f08@example.test', role: 'OWNER', sessionId: 'n/a' };
@@ -51,13 +69,32 @@ describe('F08 inventory (restaurant_app @ restaurant_test, committed throw-away 
   });
 
   afterAll(async () => {
-    if (created.length > 0) {
-      await prisma.ingredient.updateMany({
-        where: { id: { in: created }, name: { startsWith: RUN } },
-        data: { isArchived: true },
-      });
-    }
-    await prisma.$disconnect();
+    let owned: OwnedIngredient[] = [];
+    const steps: CleanupStep[] =
+      connected === undefined
+        ? []
+        : [
+            {
+              name: 'ingredient ownership',
+              run: async () => {
+                owned = await ownedIngredients(prisma, created, RUN);
+              },
+            },
+            {
+              name: 'archive ingredients',
+              after: ['ingredient ownership'],
+              run: () => archiveThroughService(ingredients, owned, owner),
+            },
+            {
+              name: 'verify cleanup',
+              after: ['archive ingredients'],
+              run: async () => {
+                await assertNoUntrackedRunIngredients(prisma, RUN, created);
+                await assertRetainedArchivedWithoutOpenAlerts(prisma, created);
+              },
+            },
+          ];
+    await runCleanup('F08', connected, steps);
   }, 60_000);
 
   it('applies a stock-in atomically: stock, stock_version + 1 and one movement with key + hash', async () => {

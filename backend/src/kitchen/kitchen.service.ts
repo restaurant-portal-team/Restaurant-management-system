@@ -2,6 +2,7 @@ import { ConflictException, Injectable, Logger, NotFoundException, ServiceUnavai
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromThousandths } from '../ingredients/quantity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { syncStockAlerts } from '../stock-alerts/stock-alert-sync.js';
 import { isTransientDbError } from '../tables/tables.service.js';
 import {
   decimalToThousandths,
@@ -243,6 +244,12 @@ export class KitchenService {
         select: { id: true },
       });
     }
+    // F17: low-stock alerts follow the ingredients (same lock order) and commit or roll back with the deduction.
+    await syncStockAlerts(
+      tx,
+      plan.map((step) => step.ingredient.id),
+      'STOCK',
+    );
 
     const now = new Date();
     const updated = await tx.order.updateMany({

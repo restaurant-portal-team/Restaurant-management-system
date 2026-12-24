@@ -6,6 +6,7 @@
  * Real PostgreSQL behaviour (locks, races, constraints) is covered by test/db-isolated/f12-kitchen.db-spec.ts.
  */
 import { randomUUID } from 'node:crypto';
+import { createFakeAlertTables } from './fake-stock-alerts-db.js';
 
 type Status = 'PENDING' | 'PREPARING' | 'READY' | 'SERVED' | 'CANCELLED';
 type Unit = 'G' | 'ML' | 'PCS';
@@ -16,6 +17,7 @@ export interface FakeKitchenIngredient {
   unit: Unit;
   /** Canonical "N.ddd" text. */
   stock: string;
+  minimumStock: string;
   stockVersion: bigint;
   isArchived: boolean;
 }
@@ -81,6 +83,7 @@ export function kitchenIngredient(overrides: Partial<FakeKitchenIngredient> = {}
     name: 'Flour',
     unit: 'G',
     stock: '1000.000',
+    minimumStock: '0.000',
     stockVersion: 0n,
     isArchived: false,
     ...overrides,
@@ -94,6 +97,7 @@ export function createFakeKitchenDb(seed: {
 }) {
   let state: State = { ingredients: seed.ingredients ?? [], orders: [], items: [], requirements: [], movements: [] };
   const users = new Set(seed.users ?? []);
+  const alertTables = createFakeAlertTables(() => state.ingredients.map((i) => ({ ...i, stockQuantity: i.stock })));
   let nextNumber = 1;
   const sql: string[] = [];
   const hooks: { beforeOrderUpdate?: () => void; afterOrderUpdate?: () => void; failNextTransaction?: Error } = {};
@@ -230,6 +234,7 @@ export function createFakeKitchenDb(seed: {
   };
 
   const ingredient = {
+    findMany: (args: { where: Record<string, unknown> }) => Promise.resolve(alertTables.findStockStates(args.where)),
     update: (args: { where: { id: string }; data: { stockQuantity: string; stockVersion: { increment: number } } }) => {
       const row = state.ingredients.find((i) => i.id === args.where.id);
       if (row === undefined) return Promise.reject(fail('fake: missing ingredient', { code: 'P2025' }));
@@ -296,7 +301,15 @@ export function createFakeKitchenDb(seed: {
     return Promise.reject(fail(`fake: unexpected query ${statement}`));
   };
 
-  const txClient = { order, orderIngredientRequirement, ingredient, inventoryMovement, $executeRaw, $queryRaw };
+  const txClient = {
+    order,
+    orderIngredientRequirement,
+    ingredient,
+    inventoryMovement,
+    ...alertTables.models,
+    $executeRaw,
+    $queryRaw,
+  };
   let queue: Promise<unknown> = Promise.resolve();
   let transactions = 0;
   const $transaction = <T>(fn: (tx: typeof txClient) => Promise<T>): Promise<T> => {
@@ -308,10 +321,12 @@ export function createFakeKitchenDb(seed: {
         throw error;
       }
       const snapshot = clone(state);
+      const alertSnapshot = alertTables.snapshot();
       try {
         return await fn(txClient);
       } catch (error: unknown) {
         state = snapshot;
+        alertTables.restore(alertSnapshot);
         throw error;
       }
     };
@@ -325,6 +340,7 @@ export function createFakeKitchenDb(seed: {
     $transaction,
     txClient,
     addOrder,
+    alertTables,
     hooks,
     sql,
     get state(): State {

@@ -40,7 +40,8 @@ export interface NavItem {
           | 'waiter-active'
           | 'waiter-served'
           | 'my-orders'
-          | 'billing';
+          | 'billing'
+          | 'low-stock';
       };
 }
 
@@ -61,7 +62,6 @@ const F = {
   F12: { id: 'F12', name: 'Kitchen incoming orders and accept-to-prepare' },
   F13: { id: 'F13', name: 'Kitchen preparation and ready handoff' },
   F14: { id: 'F14', name: 'Waiter ready-to-serve workflow' },
-  F17: { id: 'F17', name: 'Automatic low-stock alerts' },
   F18: { id: 'F18', name: 'Owner dashboard and basic analytics' },
   F19: { id: 'F19', name: 'Kitchen overview dashboard' },
   F20: { id: 'F20', name: 'Waiter overview dashboard' },
@@ -106,7 +106,7 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           label: 'Low Stock Alerts',
           to: '/owner/inventory/alerts',
           icon: 'alert',
-          page: { kind: 'planned', feature: F.F17 },
+          page: { kind: 'section', id: 'low-stock' },
         },
       ],
     },

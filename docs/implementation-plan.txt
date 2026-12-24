@@ -1624,27 +1624,181 @@ HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8); Gates 2 and 3 approved 202
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 17 | FEATURE F17: Automatic low-stock alerts
-STATUS: PENDING
+STATUS: PROCESSING - AWS integration pending; local integration verification in progress (F17 controlled merge 2026-12-24).
+  Historical: Gates 1-4 PASS 2026-12-24 on the contributing developer's laptop; Gate 5 not started.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Derived current-stock alerts for 0=OUT_OF_STOCK, 0<stock<minimum=LOW_STOCK, stock>0 and stock>=minimum=HEALTHY
-  (human decision 2026-12-07); owner bell/count and alert list; auto-resolve after restock.
+  (human decision 2026-12-07); owner bell/count and alert list; auto-resolve after restock. F17-B (2026-12-24): one email to
+  the owner through outbox -> SQS -> Lambda -> SES.
 F17 REQUIREMENTS RECORDED 2026-12-07 (human, during F07 approval; F17 not started, needs its own proposal):
   - Owner Dashboard notification bell with unread low-stock alert count; details show ingredient name, remaining
     stock and minimum stock; automatic resolution when stock recovers to >= minimum (and > 0); duplicate
     notification prevention; authoritative inventory state in NestJS + PostgreSQL.
-  - PENDING HUMAN DECISION: email notifications to the configured Owner email via Transactional Outbox -> Amazon SQS
-    -> AWS Lambda -> Amazon SES. This conflicts with "Additional Mandatory Implementation Requirements" section 3.2
-    ("Do not implement email notifications, Amazon SES ..."); to be resolved by the human developers before F17.
-    AWS/Terraform/Vault remain human-owned.
-ACCEPTANCE CRITERIA: Healthy excluded from alerts; OUT_OF_STOCK at stock = 0, LOW_STOCK at 0 < stock < minimum,
-  HEALTHY at stock > 0 and stock >= minimum (stock exactly at the minimum is HEALTHY); alert count refreshes.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+  - Email via Transactional Outbox -> Amazon SQS -> AWS Lambda -> Amazon SES. Historical (2026-12-07 until F17 approval):
+    PENDING HUMAN DECISION, because it conflicted with "Additional Mandatory Implementation Requirements" section 3.2
+    ("Do not implement email notifications, Amazon SES ..."). RESOLVED 2026-12-24: the human approved it as mandatory
+    within F17. AWS/Terraform/Vault remain human-owned.
+  - Pre-approval record kept in local main until the F17 merge (historical, superseded by the records below):
+    implementation not started, no files changed, tests not run, approval not granted.
+CORRECTIONS 2026-12-24 (human-approved with F17):
+  - Section 3.2 "Do not implement email notifications, Amazon SES ..." no longer applies to F17 (note added there).
+  - "Exact threshold still low" (old acceptance text) contradicted the decision of 2026-12-07: exactly at the minimum is HEALTHY.
+  - The requirements document lets the bell show active alerts; the human decided on the unread count.
+ACCEPTANCE CRITERIA: Healthy (also exactly at the minimum) excluded from alerts; one open alert per ingredient; alert count
+  refreshes; an email failure never affects stock; COMPLETED only after Gate 5.
+  Earlier local wording (historical, same rule): OUT_OF_STOCK at stock = 0, LOW_STOCK at 0 < stock < minimum, HEALTHY at
+  stock > 0 and stock >= minimum (stock exactly at the minimum is HEALTHY).
+APPROVED SCOPE (2026-12-24, "Approve F17", decisions D1-D12 with the mandatory corrections of that message):
+  Gate 1 offline (this record). Gate 2 migration and permission hardening, Gate 3 live database, Gate 4 browser, Gate 5 AWS:
+  separate approval each. F18 may start after Gate 4 while F17 stays "PROCESSING - AWS integration pending".
+  Clarification (F17 controlled merge, 2026-12-24): this historical eligibility decision is preserved. On the local
+  laptop, F18 may start only after successful local F17 Gates 1-4 verification and separate explicit human approval.
+  Order cancellation (PENDING orders only) is NOT part of F17; it stays an unresolved requirement without an owner feature.
+IMPLEMENTATION SUMMARY (Gate 1, 2026-12-24):
+  ALERT EPISODE (stock_alerts; written in the transaction of the stock, minimum or archive change):
+    HEALTHY -> LOW or OUT  opens an episode: version 1, unread, email event
+    LOW -> LOW             nothing
+    LOW -> OUT             same episode: version + 1, unread, OUT event
+    OUT -> LOW             same episode: severity LOW, version and read state kept, no email
+    LOW or OUT -> HEALTHY  resolved (STOCK_RECOVERED or MINIMUM_CHANGED); the next low opens a new episode
+    archived               resolved (ARCHIVED), no email; unarchived while low: new episode with email
+    initial or reconciled  an ingredient created low, and an alert opened by the reconciler, send no email because no
+                           transition was observed; a later escalation of the same episode does send one
+  OUTBOX EVENT (notification_outbox; one row per episode and severity, the id never changes):
+    PENDING -> PUBLISHED   SQS accepted the message (final)
+    PENDING -> SUPERSEDED  no longer true at publication: ALERT_RESOLVED, INGREDIENT_ARCHIVED, SEVERITY_CHANGED, EXPIRED (24 h)
+    PENDING -> PENDING     failed attempt: retry after 1 min, doubling up to 60 min, half of it random
+    PENDING -> FAILED      after 12 attempts (about 5 to 6 hours), with an error log
+    SUPERSEDED or FAILED -> PENDING  when the same episode reaches that severity again
+  - Lock order everywhere: order -> ingredients (by id) -> alerts -> outbox.
+  - Relay every 15 s, up to 10 events, one at a time: claim (FOR UPDATE SKIP LOCKED, 60 s lease with a random token), re-check
+    under the alert row lock, commit, publish (10 s limit) without any database lock, record the outcome only with the same token.
+  - Emails wait 2 minutes, so a corrected typing mistake sends nothing.
+  - Recipient: the email of the one active OWNER at publication. None, several or an invalid address: nothing is sent, error log,
+    retry. The address is not stored in PostgreSQL; the SQS message contains it.
+  - Reconciler at startup and every 5 minutes, batches of 200, one short transaction per wrong ingredient. It corrects the
+    current state but cannot reconstruct missed changes; direct database edits of stock are not supported.
+  - STOCK_EMAIL_ENABLED=false by default: no AWS call. Events collect (at most two per episode); after enabling, only true events
+    younger than 24 h are sent.
+  - Frontend: Owner header bell (99+), panel, Low Stock Alerts page (out of stock first), mark read / all read, Restock link,
+    30 s polling, paused in hidden tabs, immediate refresh after stock changes in the same browser.
+  - Lambda lambda/low-stock-notifier: contract, states, failure table, AWS resources, IAM and alarms in its README.md.
+FILES CHANGED:
+  NEW backend: prisma/migrations/20261224120000_f17_stock_alerts_outbox/migration.sql; src/stock-alerts/ (stock-alert-sync,
+    stock-alerts.service, .controller, .module, .types, dto, stock-alert-reconciler, 2 specs); src/notifications/
+    (outbox-relay.service, sqs-publisher, stock-email-message, notifications.module, 1 spec); src/common/periodic-task.ts
+    (+ spec), src/common/error-code.ts; test/stock-alerts.e2e-spec.ts, test/support/fake-stock-alerts-db.ts,
+    test/db-isolated/f17-stock-alerts.db-spec.ts (NOT RUN).
+  NEW frontend: features/stock-alerts/ (stock-alerts-api.ts, use-stock-alerts.ts, alert-list.tsx, notification-bell.tsx);
+    routes/low-stock-page.tsx (+ test).
+  NEW lambda/low-stock-notifier: index.mjs, src/ (5 files), test/, events/sample-event.json, package.json + lock, README.md,
+    .env.example.
+  MODIFIED (approved): backend ingredients.service.ts, inventory.service.ts, kitchen.service.ts (one call each path),
+    schema.prisma, app.module.ts, env.validation.ts (+ spec), .env.example, package.json + lock; test fakes (ingredients,
+    inventory, kitchen); contract and migration specs (6 files); frontend staff-shell.tsx, icon.tsx, navigation.ts, router.tsx,
+    shells.test.tsx (its "coming soon" example is now Waiter > Tables, F20); README.md; docs (4 files).
+API ENDPOINTS: GET /api/v1/inventory/low-stock, GET /api/v1/inventory/low-stock/count, POST /api/v1/inventory/low-stock/read.
+TESTS / VERIFICATION:
+  EVIDENCE SCOPE (F17 controlled merge, 2026-12-24): the Gate 1-4 results in this record are HISTORICAL results recorded
+  by the contributing developer on that developer's laptop ("first laptop") before the merge. They do NOT verify the
+  current merged tree on the local laptop; local F17 integration verification is in progress (see F17 CONTROLLED MERGE).
+  Gate 1 offline (2026-12-24): PASS. No migration, live database test, AWS call or browser test was run.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 677/677 (72 new); test:e2e 300/300 (21 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 292/292 (12 new).
+  - lambda: npm test 50/50 with mocked SES and DynamoDB.
+  - In a first run with three suites at once, 2 tests timed out (check-contract.spec.ts, recipe-dialog.test.tsx). Both passed
+    twice alone, and both full suites then passed one after another.
+  - npm audit: backend 13 findings (1 critical, 6 high, 6 moderate), the same 13 as with the F16 lock file; lambda 0; frontend 8
+    (1 critical, 7 moderate), production dependencies 0. The critical one is cross-spawn, already present before F17. Nothing
+    was upgraded (S-DEP-1/2).
+    Merge note: historical findings from the contributing developer's environment and lock files. They do not overwrite
+    or invalidate the local SM-01/SM-02/SM-03 remediation record; dependency security verification of the merged tree is
+    PENDING.
+  - The 9 new CHECK constraints are compared with a predicted PostgreSQL form; test:db:schema-check confirms it at Gate 2.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Spoofing / elevation: OWNER only on the server, 401/403 and Origin tested. Tampering: strict DTO; the client sends only ids and
+    versions; the Lambda refuses messages whose type and stock disagree. Repudiation: who read an alert and when; no DELETE after
+    the hardening. Disclosure: no-store, no address in the database, logs with ids and codes only. DoS: rate limits, batches,
+    bounded attempts, SES send slot. Injection: ORM or bound parameters; HTML escaped; control characters refused.
+  - AWS: SDK default credential chain, no keys in files. Business emails stay separate from security monitoring and n8n.
+KNOWN LIMITATIONS / BLOCKERS:
+  - Not exactly once: a crash or timeout after SQS or SES accepted a message can cause a second email.
+  - The stock can change between the re-check and the delivery; the email shows the amounts with their time.
+  - Out of stock and then low again within the 2 minutes sends no email; the bell still shows the alert.
+  - An already published OUT event is not sent again if the same episode runs out a second time; the bell becomes unread again.
+  - Restock opens Stock In without selecting the ingredient (that page is a completed F08 file).
+  - PUBLISHED and SENT mean accepted by AWS, not delivered to the inbox.
+  - Outbox and alert rows are kept. A clean-up can only be run by the human as restaurant_migrator.
+MANUAL RECOVERY of FAILED events (human, as restaurant_migrator, after fixing the cause):
+  UPDATE notification_outbox SET status = 'PENDING', attempts = 0, activated_at = now(), available_at = now()
+   WHERE status = 'FAILED';
+  The relay re-checks every event, so outdated ones are still dropped.
+GATE 2 PROCEDURE (human-approved 2026-12-24 "Approve Gate 2"; needed on both laptops):
+  Targets: restaurant_dev, restaurant_test; read-only or disposable: restaurant-dev-shadow, restaurant_schema_check.
+  Roles: restaurant_migrator deploys, the human runs the REVOKE, restaurant_app is only checked.
+  0. Patched Prisma prerequisite (added at the F17 controlled merge 2026-12-24; local patched Prisma 7.10.1-security.1
+     only; never npx, unverified binaries, automatic downloads, upstream fallback or a Prisma upgrade). From backend/:
+     node tools/prisma-lock/verify-lock.mjs PASS; PRISMA_SCHEMA_ENGINE_BINARY set to the approved verified schema engine
+     (user-specific path outside the repository); node tools/prisma-lock/engine-verify.mjs PASS;
+     node tools/prisma-lock/verify-install.mjs PASS; database isolation verified; explicit human approval. Any failing
+     step stops the procedure.
+  1. Stop the backend. Preflight: npm run db:assert-isolation; npm run db:migrate:status (only the F17 migration pending).
+  2. Backups with pg_dump -Fc of both databases outside the repository.
+  3. npm run db:migrate:check-shadow; npm run test:db:schema-check.
+  4. npm run db:migrate:deploy (restaurant_dev); then, for restaurant_test, the approved local CLI:
+       node node_modules/prisma/build/index.js migrate deploy --config prisma.test-db.config.ts
+     (corrected 2026-12-24 at the F17 controlled merge; the original wording was
+     "npx prisma migrate deploy --config prisma.test-db.config.ts", and npx could fetch an unverified package.)
+  5. Before any backend start, in restaurant_dev AND restaurant_test:
+       REVOKE DELETE ON public.stock_alerts, public.notification_outbox FROM restaurant_app;
+  6. Check in both databases (expected: t, t, t, f, f for both rows):
+       SELECT t AS table_name, has_table_privilege('restaurant_app', t, 'SELECT') AS sel,
+              has_table_privilege('restaurant_app', t, 'INSERT') AS ins, has_table_privilege('restaurant_app', t, 'UPDATE') AS upd,
+              has_table_privilege('restaurant_app', t, 'DELETE') AS del, has_table_privilege('restaurant_app', t, 'TRUNCATE') AS trunc
+         FROM unnest(ARRAY['public.stock_alerts', 'public.notification_outbox']) AS t;
+  7. npm run test:db; npm run db:verify-roles; then the backend may start.
+  Recovery: the migration is one transaction, so a failure leaves nothing behind (then, after reporting and separate human
+  approval, migrate resolve only through the local CLI node node_modules/prisma/build/index.js with the matching config and
+  after the step 0 prerequisite; original wording "prisma migrate resolve").
+  After success the tables are additive: the F16 backend runs unchanged with them. Dropping them or restoring a backup needs
+  separate approval.
+GATE 2 RESULTS (2026-12-24, first laptop = contributing developer's laptop; historical): PASS. The second laptop (the
+  local laptop of the F17 controlled merge) still needs the whole procedure, including step 0.
+  - Preflight PASS: isolation, backend stopped, no other sessions, PostgreSQL 17.12, only the F17 migration pending in both.
+  - Backups in a backup location outside the repository: restaurant_dev-before-f17-20261224.dump (60,566 bytes) and
+    restaurant_test-before-f17-20261224.dump (133,801 bytes); pg_restore --list reads both.
+  - check-shadow: "No difference detected". test:db:schema-check 10/10, which confirms the 9 new CHECK forms.
+  - Migration applied to restaurant_dev and restaurant_test; both "up to date". Row counts and stock checksum of the existing
+    tables are unchanged; both new tables are empty.
+  - REVOKE DELETE on both tables run in both databases by Claude as restaurant_migrator, because the user asked Claude to do it
+    instead of using pgAdmin. Checked: SELECT, INSERT, UPDATE yes; DELETE, TRUNCATE no. No other privilege was changed.
+  - npm run test:db 52/52; npm run db:verify-roles 24/24. The backend was not started.
+GATE 3 RESULTS (2026-12-24, "Approve Gates 3 and 4"; restaurant_app @ restaurant_test; historical, contributing
+  developer's laptop): PASS.
+  - npm run test:db:isolated -- f17-stock-alerts: 6/6; only this file was run. Lifecycle; three concurrent stock changes with two
+    reconcilers give one alert and one event; version-aware reading; two relays publish once and stock can change during the
+    publication (stub, no AWS); superseding and fencing; DELETE denied, second open alert and inconsistent rows refused.
+  - restaurant_test: +6 archived ingredients, 17 movements, 7 alerts, 9 events (permanent). restaurant_dev unchanged.
+  - NOT RUN live: the alert written by a kitchen order deduction (offline PASS; same function and lock order).
+GATE 4 RESULTS (2026-12-24, localhost, restaurant_dev, run by Claude; historical, contributing developer's laptop): PASS.
+  - First start: the reconciler opened 3 alerts (Flour, egg, Mozzarella) without email events; relay "stock_email_disabled".
+  - Test ingredient "ZZ F17 test": healthy -> no alert; waste -> low, bell 3 -> 4 within 1.5 s; Mark all read -> bell empty, alerts
+    stay listed; stock 0 -> unread again, listed first as out of stock; stock-in sent outside the page to exactly the minimum
+    -> alert ended, page updated by polling after 28 s; low again, then archived -> alert ended.
+  - Stale version ignored; unknown field and repeated id 400. Guest 401, Kitchen and Waiter 403 on all three routes and no bell.
+    No 5xx; no names or addresses in the F17 log lines.
+  - Escape closes the panel and returns the focus; 375 px dark mode without overflow, touch targets at least 44 px.
+  - Fixed after the check: on phones the bell made "Sign out" wrap (staff-shell.tsx). Frontend lint, typecheck, build 0 and
+    292/292 afterwards.
+  - Data kept in restaurant_dev: the archived test ingredient with 5 movements, 5 alerts and 3 pending events (dropped as
+    outdated when email is enabled). The 5 real ingredients are unchanged; their 3 alerts are marked as read, still active.
+HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D12 with corrections); Gates 2, 3 and 4 approved 2026-12-24. Gate 5 and
+  completion: not granted.
+  S-F16-1, S-F06-1, S-F07-1, S-F09-1, S-DEP-1 and S-DEP-2 stay pending.
+  Merge note (2026-12-24): in the local record S-DEP-1/S-DEP-2 are remediated by SM-01/SM-02/SM-03 within the reviewed
+  advisory scope only; the incoming statement reflects the contributing developer's environment. Reconciled in the F17
+  CONTROLLED MERGE record (merged-tree dependency verification PENDING).
+COMMIT RECOMMENDATION: feat(inventory): add low-stock alerts with email outbox and notifier
 
 PHASE 18 | FEATURE F18: Owner dashboard and basic analytics
 STATUS: PENDING
@@ -2038,7 +2192,8 @@ PUBLIC REPOSITORY DECISION AND DOCUMENTATION SANITIZATION (2026-12-11)
 
 
 F08-F16 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-24; owner merge of origin/main F08-F16 into the local main
-that carries SM-01/SM-02/SM-03 and the 2026-12-11 public-repository sanitization; merge NOT yet committed)
+that carries SM-01/SM-02/SM-03 and the 2026-12-11 public-repository sanitization; merge NOT yet committed when this
+record was written; committed afterwards by the owner as 0a718b6, see POST-COMMIT STATUS)
 SCOPE (human-approved 2026-12-24): resolve the docs/progress-tracker.txt conflict; read-only integration review; limited
   corrections for review findings 1-5 in exactly five files (this plan, docs/progress-tracker.txt,
   backend/prisma.test-db.config.ts comments, backend/test/contracts/check-constraints.ts comment,
@@ -2140,19 +2295,315 @@ current integration evidence, separate from the historical per-feature records):
   - Divergent history HEAD...MERGE_HEAD: 16 commits (about 1.19 MB), 0 findings, exit 0.
   - Real environment files confirmed Git-ignored; no untracked non-ignored files; tracked backend/.npmrc and the four
     environment example templates individually scanned: 0 findings.
-  - Final staged snapshot scan PENDING until the owner completes targeted staging.
+  - Final staged snapshot scan (owner-executed 2026-12-24 after targeted staging): PASS, exit 0, no findings.
+    (Historical state before: PENDING until the owner completes targeted staging.)
   RESIDUAL LIMITATIONS: fresh schema-check suite deferred; restore test not performed; online npm audit NOT executed and
     zero vulnerabilities NOT claimed; frontend bundle-size warning (non-blocking); PostgreSQL client concurrent-query
     deprecation warning (future maintenance); S-F06-1, S-F07-1, S-F09-1 and S-F16-1 remain OPEN; no production
     deployment approval.
   STATUS: current integration verification substantially complete. Feature progress unchanged (16/21 phases; 269/322
     historical verified feature tasks); F17-F21 PENDING; F17 requires a separate proposal and explicit approval.
-REMAINING PENDING (owner actions; Git is human-only):
+    (State at this merge; for F17 superseded by the PHASE 17 record and the F17 CONTROLLED MERGE record below.)
+REMAINING PENDING (historical, before the merge commit; owner actions; Git is human-only):
   - Targeted staging, which also resolves the docs/progress-tracker.txt conflict in the Git index (resolved at the
     content level only so far).
   - Final staged snapshot secret scan and final Git review.
   - Merge commit and GitHub push (neither performed; final push clearance NOT granted).
   - Deferred: fresh schema-check suite; restore test of the backup; isolated fixture reproducibility improvement.
+POST-COMMIT STATUS (owner-reported 2026-12-24):
+  - Targeted staging done (the docs/progress-tracker.txt index conflict resolved by it); final staged snapshot Gitleaks
+    scan PASS, exit 0, no findings.
+  - Final Git review (owner-executed 2026-12-24): PASS. Final staged diff 168 files, 23,888 insertions, 333 deletions;
+    no staged whitespace errors; no unmerged index entries; no unstaged changes; HEAD and MERGE_HEAD identities
+    verified; divergence verified (7 local and 10 incoming commits before the merge commit).
+  - Merge committed by the owner as 0a718b6 ("merge: integrate F08-F16 with security maintenance").
+  - GitHub push NOT performed: origin/main had advanced with F17 (commit fa86392); see F17 CONTROLLED MERGE.
+  - Deferred items unchanged: fresh schema-check suite not rerun on this laptop; backup restore not tested; isolated
+    fixture initialization dependency; no authorized online vulnerability audit; no claim of zero vulnerabilities or
+    production readiness.
+
+
+F17 CONTROLLED MERGE (2026-12-24; owner merge of the incoming F17 commit fa86392 from origin/main into local main at the
+F08-F16 merge commit 0a718b6; merge NOT committed; documentation conflicts resolved and staged by the owner; S-DEP-3
+remediated and verified for the backend, see the S-DEP-3 record below)
+SCOPE (human-approved 2026-12-24): reconcile the three documentation conflict blocks (one in this plan, two in
+  docs/progress-tracker.txt) semantically, modifying only these two files. Both sides preserved: local F01-F16, SM-01/
+  SM-02/SM-03, sanitization, findings and integration evidence; incoming F17 scope, D1-D12, architecture, implementation,
+  endpoints, migration, acceptance criteria, security review, limitations and Gates 1-5 requirements.
+FEATURE STATUS: F17 PROCESSING - AWS integration pending; local integration verification in progress.
+HISTORICAL FEATURE PROGRESS (per-phase evidence; NOT local integration evidence):
+  - Completed phases 16/21 (F01-F16); in progress: F17; pending phases: F18-F21.
+  - Historical verified tasks 290/335 (F01-F16 269; F17 21 of 24), consistent with the detailed tracker (F17 list extended
+    from 11 to 24 items: 322 - 11 + 24 = 335).
+  - The F17 Gate 1-4 results are historical results recorded by the contributing developer on that developer's laptop.
+    They do not verify the merged tree on the local laptop, and these counts do not mean that F17 passed local
+    integration testing. Gate 5 (AWS) not started.
+PRESERVED LOCAL EVIDENCE (F01-F16 tree only, not the tree with F17): the F08-F16 + security maintenance merge record above:
+  1,334/1,334 distinct automated tests across 92 files; backend and frontend lint, typecheck and build PASS; live and
+  isolated database verification PASS; manual browser verification PASS (owner-reported); npm ls --all exit 0 for backend
+  and frontend; final staged Gitleaks scan PASS (exit 0, no findings); merge committed as 0a718b6; push not performed
+  because the remote advanced with F17. Its limitations stay in force (see POST-COMMIT STATUS).
+DEPENDENCY SECURITY RECONCILIATION:
+  - The F17 Gate 1 npm audit numbers (backend 13, frontend 8, lambda 0) are historical findings from the contributing
+    developer's environment. They do not overwrite or invalidate the local SM-01/SM-02/SM-03 remediation record
+    (S-DEP-1/S-DEP-2 remediated within the reviewed advisory scope; no authorized online audit; zero vulnerabilities not
+    claimed).
+  - Dependency security verification of the merged tree (patched Prisma aliases, the five backend overrides and all lock
+    files including lambda/low-stock-notifier) is PENDING. (State at the reconciliation; current: backend dependency
+    verification COMPLETE 2026-12-24 with S-DEP-3 remediated and full/production npm audit 0 vulnerabilities, see the
+    S-DEP-3 record; frontend and lambda/low-stock-notifier dependency verification still PENDING. Current, owner
+    2026-12-24/25: backend, frontend and Lambda dependency audits report zero vulnerabilities.)
+PATCHED PRISMA POLICY FOR F17 COMMANDS (documentation only; nothing was executed in this step):
+  - PHASE 17 Gate 2 step 4 ("npx prisma migrate deploy ...") and the recovery note were corrected to the local CLI, and
+    step 0 (the prerequisite below) was added.
+  - Before any authorized Prisma migration on this laptop, from backend/: node tools/prisma-lock/verify-lock.mjs PASS;
+    PRISMA_SCHEMA_ENGINE_BINARY set to the approved verified schema engine (user-specific path outside the repository);
+    node tools/prisma-lock/engine-verify.mjs PASS; node tools/prisma-lock/verify-install.mjs PASS; database isolation
+    verification (npm run db:assert-isolation); explicit human approval. Isolated database migration only with:
+      node node_modules/prisma/build/index.js migrate deploy --config prisma.test-db.config.ts
+  - Never npx prisma, unverified Prisma binaries, automatic downloads, upstream fallback or a Prisma upgrade.
+  - After approved migration deployment and before any backend start, DELETE on public.stock_alerts and
+    public.notification_outbox must be revoked from restaurant_app in BOTH restaurant_dev and restaurant_test, then
+    checked with the PHASE 17 Gate 2 step 6 query (expected t, t, t, f, f for both rows).
+CURRENT LOCAL F17 INTEGRATION STATUS (local laptop, 2026-12-24):
+  - Incoming commit inspection: COMPLETE.
+  - Targeted security-sensitive static inspection: COMPLETE (not a full security clearance).
+  - Incoming commit Gitleaks scan (owner-executed): PASS, exit 0.
+  - Local backup reference: created and verified (branch backup/pre-f17-integration-20261224).
+  - Controlled merge: initiated (not committed).
+  - Documentation conflict reconciliation: COMPLETE (three blocks reconciled; owner-reviewed corrections applied; all
+    merge conflicts resolved and staged by the owner).
+  - Dependency verification and installation: COMPLETE (owner). Backend: clean installation with lifecycle scripts
+    disabled, S-DEP-3 remediated (see the S-DEP-3 record). Backend, frontend and Lambda dependency audits: zero
+    reported vulnerabilities. (Earlier state: frontend and Lambda PENDING; Lambda installation paused until S-DEP-3.)
+  - Patched Prisma verification and Prisma Client regeneration: COMPLETE (owner, 2026-12-24: verify-lock, engine-verify
+    with the trusted SHA-256, Prisma Client generation with the local CLI, verify-install PASS).
+  - Application testing: COMPLETE (owner; backend lint/typecheck also run by Claude 2026-12-24). Backend lint,
+    typecheck and build PASS; backend unit 748/748 (39 files, verified engine); backend e2e 300/300; frontend lint,
+    typecheck and build PASS; frontend tests 292/292; Lambda tests 50/50.
+  - Database backups, F17 migration and permission hardening: COMPLETE (owner). Database isolation verification
+    PASS; shadow migration comparison: no difference detected; F17 migration deployed to restaurant_dev and
+    restaurant_test with the local CLI (5/5 migrations applied in both); DELETE on stock_alerts and
+    notification_outbox revoked from restaurant_app in both databases; database role verification 24/24 PASS.
+    Pre-migration backups taken and verified before the F17 deployment: restaurant_dev_pre_f17_20261224_220307.dump
+    (56,883 bytes) and restaurant_test_pre_f17_20261224_220307.dump (68,109 bytes); backup creation and pg_restore
+    archive-list verification exit 0 each; actual restore NOT tested. (Separate from the later restaurant_test
+    pre-recovery backup of the isolated fixture remediation.)
+  - Live and isolated database testing: COMPLETE (owner-executed). Live database tests 52/52; the first complete
+    isolated run FAILED 78/84 (fixture lifecycle regression); after the remediation and targeted recovery, three
+    consecutive complete isolated runs passed 84/84 (13/13 files each), see F17 ISOLATED DATABASE FIXTURE LIFECYCLE
+    REMEDIATION.
+  - Browser testing: COMPLETE (manual; owner-executed and owner-confirmed, local laptop, recorded 2026-12-25): all
+    seven planned F17 browser checks PASS - healthy ingredient creation; low-stock alert generation; notification bell
+    and unread count; mark as read and persistence after refresh; OUT_OF_STOCK escalation and unread reset; duplicate
+    active alert prevention; restock and automatic alert resolution. Test ingredient "F17 Test Rice", minimum stock
+    300 G, stock transitions 1000 G -> 250 G -> 0 G -> 1000 G. Manual checks are NOT included in the automated total
+    (1,526/1,526). Live AWS email delivery was not part of this check and remains unverified.
+  - Final security scans: PASS (owner-executed, local laptop, recorded 2026-12-25). Gitleaks: staged changes 373,376
+    bytes, local unpushed history 6 commits / 134,560 bytes, complete staged repository snapshot 2,632,044 bytes -
+    zero detected leaks and exit 0 each. Pre-closeout staged changes: 78 files, 7,621 insertions, 261 deletions; Git
+    diff checks PASS; no unresolved conflicts; no unstaged changes at the time of verification; no unexpected
+    untracked files. Automated tests 1,526/1,526 PASS; separate manual browser checks 7/7 PASS. Zero detected leaks
+    is scanner evidence only, not a guarantee of complete security. The documentation changes made after these scans
+    (README.md, docs/api-endpoints.txt, docs/implementation-plan.txt, docs/progress-tracker.txt) must be restaged and
+    covered by a final staged scan before the commit. Open security tasks and limitations remain as recorded.
+  - Merge commit and GitHub push: PENDING (Git is human-only; push clearance NOT granted).
+  - AWS Gate 5: PENDING and separately human-owned (AWS, Terraform, Ansible and Vault remain human-owned).
+REVIEW OBSERVATIONS (recorded during the controlled merge; observations, not confirmed vulnerabilities):
+  - Rare duplicate email delivery remains possible.
+  - The owner email is selected at publication time, not at delivery time.
+  - The SQS payload contains the recipient email and requires appropriate encryption and least-privilege access.
+  - MAX_ALERTS may limit the completeness of alert counts.
+  - SES_MIN_INTERVAL_MS=0 disables application-level send-slot rate limiting.
+  - AWS deployment and live email delivery have not been verified locally.
+  - Business low-stock emails must remain separate from security monitoring and n8n alert workflows.
+OPEN FINDINGS (unchanged): S-F06-1 (DELETE on restaurant_tables), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on
+  menu_categories and menu_items; DELETE on recipe_ingredients is REQUIRED by the atomic recipe replacement and must be
+  preserved), S-F16-1 (UPDATE on payments; F16 human task D6). No database permission was changed in this step.
+
+
+SECURITY MAINTENANCE RECORD S-DEP-3: Backend mysql2 SQL injection advisory remediation (GHSA-f763-mv98-7rv9)
+STATUS: TECHNICALLY REMEDIATED AND VERIFIED - LOCAL (2026-12-24); backend only; inside the uncommitted F17 controlled
+  merge (no commit or push yet; Git is human-only). Full F17 integration verification remains PENDING.
+FINDING: GHSA-f763-mv98-7rv9 / CVE-2026-139877, HIGH (CVSS 7.4, CWE-89). mysql2 <= 3.24.6 escapes a single quote as \'
+  regardless of the server's NO_BACKSLASH_ESCAPES SQL mode, so values passed to connection.query()/escape() can inject
+  SQL; first patched version 3.25.0. Found by the full and production npm audits after the merged backend installation
+  (three HIGH entries, all from this one advisory).
+ROOT CAUSE: the private @zainab-mujahid/prisma 7.10.1-security.1 (installed as prisma) declares the exact dependency
+  mysql2 3.24.4, inherited from upstream Prisma 7.10.1. The previously committed and the staged mysql2 lockfile entries
+  were identical, so the finding predates F17. Through the @prisma/client peer dependency the entry is not dev-only, so
+  the production audit also reports it. RMS uses PostgreSQL with PrismaPg; no inspected application source imports
+  mysql2, and the Prisma CLI loads it only for MySQL datasources. The finding was remediated, not dismissed.
+DUPLICATE ADVISORY: GHSA-fx9j-5664-pqx4 ("Duplicate Advisory", critical, no patched version listed) is WITHDRAWN as a
+  duplicate of GHSA-f763-mv98-7rv9. Evidence: read-only queries by Claude on 2026-12-24 of the GitHub advisory API
+  (withdrawn_at 2026-12-21T19:32:01Z, description "withdrawn because it is a duplicate of GHSA-f763-mv98-7rv9") and of
+  OSV (withdrawn 2026-12-21T19:32:01Z).
+DESIGN (human-approved 2026-12-24, Gate 1 and Gate 2):
+  - Global npm overrides in backend/package.json: "mysql2": "3.27.0" (new) and "sql-escaper": "1.7.0" -> "1.10.5".
+    Unrelated overrides unchanged (@types/lodash 4.17.27, @types/react 19.3.0, csstype 3.2.3, "@nestjs/cli":
+    { "minimatch": "11.0.12" }). npm 11.16.0 applies a global override by package name below the aliased parent, so
+    no private package republication was needed.
+  - mysql2 3.27.0 instead of the minimal 3.25.0: both have the same dependency set (same lockfile footprint) and
+    3.26.x-3.27.0 add further security hardening. sql-escaper 1.10.5: mysql2 3.27.0 requires ^1.10.0, and 1.10.1-1.10.5
+    add escaping security fixes. Both from the public registry, no install scripts, SLSA provenance present. The
+    SM-01 sql-escaper 1.7.0 pin only prevented an unrelated transitive upgrade to 1.10.3 (owner clarification); it was
+    not an advisory remediation. The upgrade is now justified by S-DEP-3 and mysql2 compatibility.
+  - Declared versus effective: the immutable published Prisma metadata still declares mysql2 3.24.4 (approved package
+    metadata unchanged); only npm's effective resolution (node_modules/mysql2) changed.
+FILES CHANGED: backend/package.json (overrides only); backend/package-lock.json (regenerated by the human with
+  npm install --package-lock-only --ignore-scripts --no-audit --no-fund); backend/tools/prisma-lock/approved-prisma.json,
+  verify-lock.mjs, verify-install.mjs and README.md; NEW backend/scripts/db/prisma-lock-verify-lock.spec.ts and
+  backend/scripts/db/prisma-lock-verify-install.spec.ts. Unchanged: remediate-lock.mjs, engine-verify.mjs, private
+  package versions, aliases, integrity hashes, engine pins, application code, migrations, frontend, Lambda, Terraform.
+TRUSTED MANIFEST (approved-prisma.json): packageJsonOverrides and overridePins extended (mysql2 3.27.0, sql-escaper
+  1.10.5; exact registry.npmjs.org URLs and sha512 integrity); new pinnedDependencyPolicy: approved placements
+  node_modules/mysql2 and node_modules/sql-escaper; only consumers node_modules/prisma and node_modules/mysql2;
+  declaredBy node_modules/prisma = mysql2 3.24.4; floors mysql2 3.25.0 (advisory) and sql-escaper 1.10.0
+  (compatibility). 8 approved packages, 10 placements, engine pins and schemaVersion 1 unchanged.
+VERIFIER IMPROVEMENTS (fail closed):
+  - verify-lock.mjs checkPinnedDependencies(): fails for a missing or incomplete policy; an override that differs from
+    the pin; a pin below the floor or not from registry.npmjs.org with sha512 integrity; any lockfile instance (nested,
+    or an alias of the name) outside the approved placement; a version, integrity or resolved URL different from the
+    pin; any version below the floor (prereleases and ranges fail); any consumer other than the approved one (root
+    included); a changed Prisma declaration of mysql2 3.24.4.
+  - verify-install.mjs checkInstalledPinned(): fails for an installed copy outside the approved placement, a different
+    installed manifest name or version, or a runtime resolution from the consumer (mysql2 from node_modules/prisma,
+    sql-escaper from node_modules/mysql2) that reaches another package. It compares manifests and resolution only and
+    does not hash installed files.
+  - Both CLIs now run behind an entry-point guard (realpath; case-insensitive on Windows) so tests can import them; a
+    run counts only with its PASS marker. A stale "npx prisma generate" comment in verify-install.mjs now names the
+    local CLI. tools/prisma-lock/README.md documents the policy, declared versus effective and the removal condition.
+LOCKFILE DELTA (reviewed by Claude 2026-12-24): only node_modules/mysql2 3.24.4 -> 3.27.0 and node_modules/sql-escaper
+  1.7.0 -> 1.10.5 (approved integrity and resolved URLs; mysql2 no longer depends on named-placeholders) and
+  node_modules/named-placeholders removed. Root entry, the 10 private entries, node_modules/prisma (still declaring mysql2
+  3.24.4), lru.min 1.1.5 and every other entry unchanged; npm canonical form, LF.
+SECURITY REGRESSION TESTS (permanent, 31, positive and negative cases; owner-confirmed 22 + 9 = 31/31 PASS):
+  prisma-lock-verify-lock.spec.ts (22: version floor comparison; compliant baseline; vulnerable 3.24.4, nested copy,
+  alias, wrong registry, wrong integrity, sql-escaper 1.7.0 and nested copy, unexpected consumers incl. root and peer,
+  changed Prisma declaration, override/pin mismatch, manifest tampered to 3.24.4, prerelease, missing/incomplete policy;
+  committed lockfile compliant; CLI exit 0 with PRISMA-LOCK-VERIFY-PASS, exit 1 with PRISMA-LOCK-VERIFY-FAIL, exit 2 for
+  usage) and prisma-lock-verify-install.spec.ts (9: compliant fake tree, manifest-only wording, nested vulnerable copy,
+  wrong version, wrong package name, missing placement, missing policy; CLI exit 1 with PRISMA-INSTALL-VERIFY-FAIL before
+  any engine use, exit 2 for usage).
+VERIFICATION (2026-12-24):
+  - Claude-executed: ESLint on the 2 new specs and the 2 changed verifiers exit 0; new tests 31/31 PASS against the
+    regenerated lockfile; npm run lint exit 0; npm run typecheck exit 0 (the earlier stale Prisma Client type errors of
+    the F17 code are resolved after the owner's Prisma Client generation). A first npm test run gave 744/748: the 4
+    failures were Prisma engine tests that require PRISMA_SCHEMA_ENGINE_BINARY, which was not set in Claude's shell
+    (fail closed by design); superseded by the owner's run below.
+  - Owner-executed: npm ls mysql2 sql-escaper --all PASS (exit 0); verify-lock.mjs PRISMA-LOCK-VERIFY-PASS (exit 0);
+    clean installation with lifecycle scripts disabled; trusted schema engine SHA-256 verified; Prisma Client generation
+    confirmed; verify-install.mjs PRISMA-INSTALL-VERIFY-PASS (exit 0): all 8 unique approved private Prisma packages and
+    10 placements preserved, private Prisma 7.10.1-security.1, original published mysql2 declaration unchanged,
+    effective runtime resolution verified, no unexpected nested mysql2 or sql-escaper copy, no unapproved upstream
+    Prisma fallback, npm ls --all without invalid, missing or extraneous packages; backend unit tests 748/748 across
+    39/39 files (including the 31 new tests); Prisma-related security and database contract regression tests 191/191
+    PASS; npm audit full 0 vulnerabilities (exit 0) and production 0 vulnerabilities (exit 0), run by the owner (npm audit
+    sends the dependency tree, including the private package names, to the registry's audit service).
+  - NOT RUN for S-DEP-3: backend build, backend e2e; frontend and Lambda dependency verification and tests. (Later
+    run by the owner during F17 integration: backend build PASS, e2e 300/300, frontend and Lambda audits zero
+    reported vulnerabilities, frontend 292/292, Lambda 50/50; see F17 CONTROLLED MERGE.)
+LIMITATIONS:
+  - The published private Prisma package still declares mysql2 3.24.4; effective remediation depends on the approved root
+    override and the verified lockfile. A future private Prisma republication should incorporate the corrected
+    dependency declaration (then remove both overrides, their pins and the policy entries together).
+  - Installed manifest verification does not independently hash every installed package file; content integrity rests
+    on npm verifying each tarball against the pinned lockfile integrity.
+  - Zero npm audit findings reflect the current advisory database and dependency tree, not a guarantee of absolute
+    security.
+  - Full F17 integration verification remains PENDING (see F17 CONTROLLED MERGE).
+PRESERVED: S-DEP-1/S-DEP-2 records (SM-01/SM-02/SM-03); open findings S-F06-1, S-F07-1, S-F09-1 (DELETE on
+  recipe_ingredients REQUIRED), S-F16-1; the historical F17 Gate 1 audit numbers of the contributing developer's
+  environment stay historical and separate from this local verification.
+HUMAN APPROVAL: design and Gate 1 approved 2026-12-24 (mysql2 3.27.0, sql-escaper 1.10.5); Gate 2 (human lockfile
+  regeneration, the two permanent test files with CLI tests) approved 2026-12-24; Gates 3 and 4 executed 2026-12-24.
+  Commit: by the human together with the F17 merge.
+
+F17 ISOLATED DATABASE FIXTURE LIFECYCLE REMEDIATION (2026-12-24; inside the uncommitted F17 merge; test files only)
+STATUS: LOCALLY VERIFIED (owner-executed database runs; recorded 2026-12-25) - Option A fixture lifecycle changes and
+  F17 relay isolation verified on restaurant_test; targeted recovery done; Option B maintenance mechanism and the
+  long-term repeatability decision remain DESIGN ONLY. This closes the isolated-suite blocker only: F17 stays
+  PROCESSING (see F17 CONTROLLED MERGE).
+OWNER-REPORTED CHECKPOINTS BEFORE THE BLOCKER (2026-12-24, merged tree, not re-run by Claude): backend unit 748/748,
+  backend e2e 300/300, frontend 292/292, Lambda 50/50, live database tests 52/52, development and test database
+  migrations 5/5, database role verification 24/24, backend/frontend/Lambda dependency audits with zero reported
+  vulnerabilities, patched Prisma lock, installation and schema engine verification.
+BLOCKER (owner-reported): npm run test:db:isolated - 13 files (11 passed, 2 failed), 84 tests (78 passed, 6 failed).
+  F07: all 7 tests passed, afterAll failed (stock_alerts_ingredient_id_fkey, f07-ingredients.db-spec.ts:66). F17: all
+  6 tests failed at fixture creation (ingredient limit 1000 reached).
+ROOT CAUSE (confirmed from code; Gate 1 read-only investigation):
+  - F07 capacity fill and several F07 tests create zero-stock ingredients through IngredientsService.create; stock 0
+    is OUT_OF_STOCK (human decision 2026-12-07, intentional) and create() opens an in-app alert (cause INITIAL, no
+    email). Archiving resolves the alert but keeps the row. stock_alerts -> ingredients is ON DELETE RESTRICT and
+    restaurant_app has no DELETE on stock_alerts, so the F07 cleanup DELETE failed and the rest of afterAll never ran.
+  - The resulting ~950 ingredients plus directly inserted F08/F12 fixtures (test inserts bypass the service limit)
+    exceed 1000; F17 fixture creation was then refused. No production defect: the limit is enforced under an advisory
+    lock, the FK RESTRICT and the DELETE revoke are intended audit controls.
+OWNER-VERIFIED DIAGNOSTICS (read-only, restaurant_test): ingredients 1009 (F07 958: 475 archived, 483 active; F08 18;
+  F12 33; all archived); 957 stock alerts, all on F07 ingredients (482 open, 475 resolved; 956 distinct ingredients);
+  1 PENDING outbox event; 956 F07 recovery candidates without movements, recipe links or order requirements, 2 F07
+  ingredients excluded; expected count after a targeted recovery 53. Execution order and the reason for every
+  retained row are not independently verified.
+GATE 3 IMPLEMENTATION (Claude, human-approved Option A with corrections; files: backend/test/db-isolated/
+  isolated-db.ts, f07-ingredients.db-spec.ts, f17-stock-alerts.db-spec.ts, f08-inventory.db-spec.ts,
+  f12-kitchen.db-spec.ts; no production code, schema, migration, package, lockfile or Prisma change):
+  - isolated-db.ts: assertIngredientCapacity; runCleanup (independent steps continue after a failure, dependent
+    steps are skipped and reported, the client is always disconnected, all errors are thrown as one AggregateError);
+    ownedIngredients (ownership check by exact tracked id and run prefix before any mutation); deleteDependencyFree
+    (chunked, exact row count per chunk); archiveThroughService (IngredientsService.update, resolves alerts);
+    assertRetainedArchivedWithoutOpenAlerts; assertNoUntrackedRunIngredients.
+  - F07: capacity fill inserted directly as HEALTHY rows (stock 1, minimum 0, every second one archived, no
+    movement), ids generated and tracked before the insert, 250-row chunks. The 10 concurrent IngredientsService
+    .create calls, 3 fulfilled / 7 ConflictException and count = MAX_INGREDIENTS are unchanged. New assertions: fill
+    archived count, no alerts and no outbox events for fill rows, no fill residue after cleanup. Cleanup deletes
+    dependency-free rows and archives retained rows through the service; expected residue per run 9 ingredients
+    (all archived, alerts resolved) and 1 outbox event.
+  - F17: capacity preflight (6 ingredients); reconciler test uses the real StockAlertReconciler with its ingredient
+    scan scoped to this run (every selection path reviewed: the scan is ingredient.findMany; the raw FOR UPDATE SKIP
+    LOCKED query and syncStockAlerts only use ids from that scan); new assertion that no other fixture alert changes;
+    cleanup with ownership check, service archiving and open-alert verification.
+  - F17 relay isolation (fast-track correction 2026-12-24, test-only): while the production relay runs, a separate
+    read-only transaction holds SELECT ... FOR UPDATE row locks on every PENDING outbox event that does not belong
+    to the test's ingredient; the unchanged claim (FOR UPDATE SKIP LOCKED) skips them, so other tests' and runs'
+    events are never claimed, published or superseded and nothing is written to them. A foreign message reaching
+    the stub fails the test (no silent acknowledgement); every other event must be unchanged afterwards (full-row
+    comparison). Claim, lease, review, fencing and AWS mocking unchanged; no production change, dependency or
+    migration.
+  - F08 and F12: business scenarios unchanged; cleanup checks ownership first (F12 also orders: fixture table and
+    run item snapshots), deletes F12 orders only after their items and requirements, archives through
+    IngredientsService and verifies no active run ingredient, no open alert and no untracked run ingredient.
+  - Why the direct fill does not weaken the capacity test: the fill only prepares MAX - 3 rows and asserted nothing
+    before; the enforcement under test (advisory lock plus count including archived rows) is exercised only by the
+    10 concurrent service calls. If archived rows were not counted, about 474 more creates would fit and the 3/7
+    assertions would fail.
+TEST COUNTS: no test case added or removed (backend unit 748, e2e 300, isolated 84: F07 7, F17 6); new assertions
+  only. Executed: backend lint exit 0 and typecheck exit 0 (Claude, 2026-12-24); no database, unit or e2e test run.
+LOCAL VERIFICATION (owner-executed on the local laptop, merged tree; recorded 2026-12-25; NOT the contributing
+  developer's historical F17 Gate 1-4 results):
+  - Targeted restaurant_test recovery (human-executed): ingredients 1009 -> 53, stock alerts 957 -> 0, outbox events
+    1 -> 0; runtime DELETE restrictions remained intact (no privilege granted to restaurant_app).
+  - Focused regression: npm run test:db:isolated -- f07-ingredients 7/7 PASS; -- f17-stock-alerts 6/6 PASS.
+  - Three consecutive complete isolated runs without manual cleanup: 84/84 PASS and 13/13 files each; durations
+    74.85 s, 67.25 s and 68.89 s.
+  - Final restaurant_test state: 173 ingredients (172 archived, 1 active), zero leftover capacity-fill fixtures, zero
+    open alerts for archived ingredients. The count matches the estimate (53 -> 173, +35 per complete run plus the
+    focused runs).
+  - Total unique automated tests passed across all completed suites: 1,526/1,526 (backend unit 748, backend e2e 300,
+    frontend 292, Lambda 50, live database 52, isolated database 84). Separate manual browser verification: 7/7 F17
+    checks PASS (owner, 2026-12-25; see CURRENT LOCAL F17 INTEGRATION STATUS).
+REMAINING LIMITATIONS:
+  - Retained test fixtures still accumulate (about 35 archived ingredients per complete isolated run, with their
+    movements, resolved alerts and events): capacity is eventually exhausted without periodic recreation or a
+    disposable-database strategy (Option B and the long-term decision are design only).
+  - Unresolved migration timestamp discrepancy (owner-reported; not investigated in this step).
+  - PostgreSQL client.query deprecation warning during the database runs (non-blocking; future maintenance).
+  - Backup archive verified, but an actual restore has not been tested.
+  - Fresh schema-check suite deferred.
+  - Live AWS email delivery not tested (AWS Gate 5 human-owned and pending).
+HUMAN APPROVAL: Gate 1 investigation and Gate 2 design reviewed 2026-12-24; Gate 3 Option A test implementation
+  approved 2026-12-24 with corrections; Option B implementation NOT approved; fast-track F17 relay isolation
+  correction approved 2026-12-24 (test-only; lint and typecheck only); targeted recovery and all database runs
+  executed by the human; documentation closeout 2026-12-25. Commit: by the human together with the F17 merge.
 
 # Additional Mandatory Implementation Requirements
 
@@ -2354,6 +2805,9 @@ Low-stock notifications must remain within the NestJS, PostgreSQL, and Owner Das
 - Maintain consistency between inventory quantities and notification states.
 
 Do not implement email notifications, Amazon SES, or a dedicated low-stock email Lambda function.
+
+> CORRECTION 2026-12-24 (human-approved with F17): the sentence above no longer applies to F17. Email through the transactional
+> outbox, Amazon SQS, AWS Lambda and Amazon SES is approved and mandatory within F17. See the PHASE 17 record.
 
 ## 4. Application-Wide UI/UX and Theme
 
