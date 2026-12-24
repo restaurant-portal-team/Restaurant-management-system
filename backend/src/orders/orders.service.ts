@@ -253,6 +253,47 @@ export class OrdersService {
   }
 
   /**
+   * F15: orders whose unguessable tracking token the caller holds, newest first, in the customer-safe view. Only the
+   * token hash is matched; order numbers never grant access. Malformed and unknown tokens are simply not found.
+   */
+  async trackOrders(trackingTokens: string[]): Promise<CustomerOrderView[]> {
+    const hashes = [...new Set(trackingTokens.filter(isCanonicalOrderingToken).map(hashOrderingToken))];
+    if (hashes.length === 0) return [];
+    const orders = await this.prisma.order.findMany({
+      where: { trackingTokenHash: { in: hashes } },
+      orderBy: { orderNumber: 'desc' },
+      select: {
+        orderNumber: true,
+        status: true,
+        createdAt: true,
+        table: { select: { number: true, label: true } },
+        items: {
+          select: {
+            menuItemId: true,
+            nameSnapshot: true,
+            unitPriceSnapshot: true,
+            quantity: true,
+            instructions: true,
+          },
+        },
+      },
+    });
+    return orders.map((order) =>
+      toCustomerOrderView(
+        order,
+        order.table,
+        order.items.map((item) => ({
+          name: item.nameSnapshot,
+          unitPriceCents: decimalToCents(item.unitPriceSnapshot),
+          quantity: item.quantity,
+          instructions: item.instructions,
+          sortKey: item.menuItemId,
+        })),
+      ),
+    );
+  }
+
+  /**
    * D5: a repeated tracking token returns the order it already created - only for the same table and the same lines;
    * anything else is a conflict (never reveals another table's order).
    */

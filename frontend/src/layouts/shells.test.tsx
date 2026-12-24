@@ -153,11 +153,11 @@ describe('customer guest shell (decision A2)', () => {
     expect(fetchMock.mock.calls.some(([input]) => (input as string).includes('/auth/'))).toBe(false);
   });
 
-  it.each([['/my-orders', 'My Orders', 'Coming in F15']])('%s renders its placeholder', async (path, title, coming) => {
+  it('/my-orders renders the guest order page (F15)', async () => {
     mockApi({});
-    renderRoute(path);
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getByText(coming)).toBeInTheDocument();
+    renderRoute('/my-orders');
+    expect(await screen.findByRole('heading', { level: 1, name: 'My Orders' })).toBeInTheDocument();
+    expect(screen.getByText('No orders on this phone')).toBeInTheDocument();
   });
 });
 

@@ -34,7 +34,12 @@ export interface NavItem {
           | 'kitchen-new'
           | 'kitchen-preparing'
           | 'kitchen-ready'
-          | 'waiter-ready';
+          | 'waiter-ready'
+          | 'owner-orders'
+          | 'kitchen-history'
+          | 'waiter-active'
+          | 'waiter-served'
+          | 'my-orders';
       };
 }
 
@@ -55,7 +60,6 @@ const F = {
   F12: { id: 'F12', name: 'Kitchen incoming orders and accept-to-prepare' },
   F13: { id: 'F13', name: 'Kitchen preparation and ready handoff' },
   F14: { id: 'F14', name: 'Waiter ready-to-serve workflow' },
-  F15: { id: 'F15', name: 'Order visibility and status tracking' },
   F16: { id: 'F16', name: 'Billing and cash payment' },
   F17: { id: 'F17', name: 'Automatic low-stock alerts' },
   F18: { id: 'F18', name: 'Owner dashboard and basic analytics' },
@@ -74,7 +78,7 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
       items: [
         { label: 'Dashboard', to: '/owner', icon: 'dashboard', end: true, page: { kind: 'overview', feature: F.F18 } },
         { label: 'Menu Management', to: '/owner/menu', icon: 'menuBook', page: { kind: 'section', id: 'menu' } },
-        { label: 'All Orders', to: '/owner/orders', icon: 'orders', page: { kind: 'planned', feature: F.F15 } },
+        { label: 'All Orders', to: '/owner/orders', icon: 'orders', page: { kind: 'section', id: 'owner-orders' } },
       ],
     },
     {
@@ -139,7 +143,12 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           icon: 'checkCircle',
           page: { kind: 'section', id: 'kitchen-ready' },
         },
-        { label: 'Order History', to: '/kitchen/history', icon: 'history', page: { kind: 'planned', feature: F.F15 } },
+        {
+          label: 'Order History',
+          to: '/kitchen/history',
+          icon: 'history',
+          page: { kind: 'section', id: 'kitchen-history' },
+        },
         { label: 'My Profile', to: '/kitchen/profile', icon: 'user', page: { kind: 'profile' } },
       ],
     },
@@ -155,14 +164,14 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           page: { kind: 'overview', feature: F.F20 },
         },
         { label: 'Tables', to: '/waiter/tables', icon: 'table', page: { kind: 'planned', feature: F.F20 } },
-        { label: 'Active Orders', to: '/waiter/orders', icon: 'orders', page: { kind: 'planned', feature: F.F15 } },
+        { label: 'Active Orders', to: '/waiter/orders', icon: 'orders', page: { kind: 'section', id: 'waiter-active' } },
         {
           label: 'Ready to Serve',
           to: '/waiter/ready',
           icon: 'checkCircle',
           page: { kind: 'section', id: 'waiter-ready' },
         },
-        { label: 'Served Orders', to: '/waiter/served', icon: 'tray', page: { kind: 'planned', feature: F.F15 } },
+        { label: 'Served Orders', to: '/waiter/served', icon: 'tray', page: { kind: 'section', id: 'waiter-served' } },
         { label: 'My Profile', to: '/waiter/profile', icon: 'user', page: { kind: 'profile' } },
       ],
     },
@@ -172,7 +181,7 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
       items: [
         { label: 'Menu', to: '/menu', icon: 'menuBook', page: { kind: 'section', id: 'customer-menu' } },
         { label: 'Cart', to: '/cart', icon: 'cart', page: { kind: 'section', id: 'cart' } },
-        { label: 'My Orders', to: '/my-orders', icon: 'orders', page: { kind: 'planned', feature: F.F15 } },
+        { label: 'My Orders', to: '/my-orders', icon: 'orders', page: { kind: 'section', id: 'my-orders' } },
       ],
     },
   ],

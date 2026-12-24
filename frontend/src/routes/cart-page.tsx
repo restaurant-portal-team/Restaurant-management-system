@@ -21,6 +21,7 @@ import { MAX_INSTRUCTIONS_LENGTH, newTrackingToken } from '../features/orders/or
 import { OrderConfirmation } from '../features/orders/order-confirmation';
 import { QuantityStepper } from '../features/orders/quantity-stepper';
 import { TableBadge } from '../features/orders/table-badge';
+import { trackedOrders } from '../features/orders/tracked-orders';
 import { useGuestTable } from '../features/orders/use-guest-table';
 import { customerMenuKey, useCustomerMenu, usePlaceOrder } from '../features/orders/use-orders';
 import { ApiError } from '../lib/api-client';
@@ -84,6 +85,8 @@ export function CartPage() {
       {
         onSuccess: ({ order }) => {
           setEstimate(centsToPrice(lines.reduce((sum, l) => sum + toCents(l.price) * BigInt(l.quantity), 0n)));
+          // F15: this phone keeps the reference so the guest can follow the order.
+          trackedOrders.add(trackingToken, order.orderNumber);
           cart.orderPlaced(order);
         },
         onError: (failure) => {

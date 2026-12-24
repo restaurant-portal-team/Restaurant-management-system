@@ -8,18 +8,23 @@ import { CartPage } from '../routes/cart-page';
 import { CustomerMenuPage } from '../routes/customer-menu-page';
 import { HomePage } from '../routes/home-page';
 import { IngredientsPage } from '../routes/ingredients-page';
+import { KitchenHistoryPage } from '../routes/kitchen-history-page';
 import { KitchenNewOrdersPage } from '../routes/kitchen-new-orders-page';
 import { KitchenPreparingPage } from '../routes/kitchen-preparing-page';
 import { KitchenReadyPage } from '../routes/kitchen-ready-page';
 import { LoginPage } from '../routes/login-page';
+import { MyOrdersPage } from '../routes/my-orders-page';
 import { NotFoundPage } from '../routes/not-found-page';
+import { OwnerOrdersPage } from '../routes/owner-orders-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
 import { MenuPage } from '../routes/menu-page';
 import { StaffPage } from '../routes/staff-page';
 import { StockAdjustmentsPage } from '../routes/stock-adjustments-page';
 import { StockHistoryPage } from '../routes/stock-history-page';
 import { TablesPage } from '../routes/tables-page';
+import { WaiterActivePage } from '../routes/waiter-active-page';
 import { WaiterReadyPage } from '../routes/waiter-ready-page';
+import { WaiterServedPage } from '../routes/waiter-served-page';
 import { ComingSoonPage, OverviewPage, ProfilePage } from '../routes/workspace-pages';
 import { type NavItem, navItems, type ShellKind } from './navigation';
 
@@ -47,6 +52,11 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'kitchen-preparing') return <KitchenPreparingPage />;
       if (item.page.id === 'kitchen-ready') return <KitchenReadyPage />;
       if (item.page.id === 'waiter-ready') return <WaiterReadyPage />;
+      if (item.page.id === 'owner-orders') return <OwnerOrdersPage />;
+      if (item.page.id === 'kitchen-history') return <KitchenHistoryPage />;
+      if (item.page.id === 'waiter-active') return <WaiterActivePage />;
+      if (item.page.id === 'waiter-served') return <WaiterServedPage />;
+      if (item.page.id === 'my-orders') return <MyOrdersPage />;
       return <StaffPage />;
   }
 }

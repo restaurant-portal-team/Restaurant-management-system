@@ -1486,16 +1486,72 @@ HUMAN APPROVAL: Proposal approved 2026-12-22 with corrections (see APPROVED SCOP
 COMMIT RECOMMENDATION: feat(waiter): add ready-to-serve list with confirmed serving
 
 PHASE 15 | FEATURE F15: Order visibility and status tracking
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-24)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner all-orders, customer own-order status, kitchen/waiter filtered lists and history; 5–10s polling or manual refresh; prevent cross-customer data leakage.
 ACCEPTANCE CRITERIA: One source of truth; status consistent across roles; permissions and refresh verified.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
+APPROVED SCOPE (2026-12-24, "Approve F15", decisions D1-D8 as recommended; no migration, no new dependency):
+  D1 guest tracking is POST /api/v1/orders/track with the tracking tokens in the body, never in a URL (the requirements'
+     GET /customer/orders/:token is a recorded discrepancy). D2 tracking tokens are kept in localStorage for 12 hours, at
+     most 10, with a "Remove from this phone" action. D3 GET /api/v1/orders/:id is OWNER only.
+  D4 kitchen history (SERVED, CANCELLED) and waiter served orders cover the last 7 days, without prices, payment or staff
+     names. D5 25 orders per page with "Load more". D6 active lists and guest tracking poll every 10 s; histories refresh
+     manually; the owner list polls only while a single page is loaded. D7 tracking limit 300 requests/minute per IP
+     (phones on the restaurant Wi-Fi share one address). D8 cancellation is NOT part of F15 and is not assigned to any
+     feature yet: open human decision.
+  Approved edits to completed files: backend orders.controller.ts, orders.service.ts, orders.module.ts, order.dto.ts,
+     fake-order-db.ts; frontend order-api.ts, cart-page.tsx, order-confirmation.tsx, navigation.ts, router.tsx; docs.
+  Gate 2 (live restaurant_test) and Gate 3 (browser) need separate approval.
+IMPLEMENTATION SUMMARY (2026-12-24; Gate 1 offline, Gate 2 live and Gate 3 browser PASS):
+  - Backend: OrderViewsController / OrderViewsService (read only). One orders table for every role; separate selects per role,
+    so prices, payment and names are never read for kitchen or waiters. Guest tracking by token hash in OrdersService.
+  - Frontend: Owner All Orders (status filter, order number search, detail dialog with timeline), Kitchen Order History,
+    Waiter Active Orders and Served Orders, guest My Orders with progress steps. The cart saves the tracking token after a
+    successful order and the confirmation links to My Orders.
+FILES CHANGED:
+  NEW backend: src/orders/order-views.controller.ts, order-views.service.ts, order-views.types.ts, dto/order-views.dto.ts,
+    order-views.service.spec.ts; test/order-views.e2e-spec.ts, test/support/fake-order-views-db.ts,
+    test/db-isolated/f15-order-views.db-spec.ts.
+  NEW frontend: features/orders/order-views-api.ts, use-order-views.ts, order-status.ts, tracked-orders.ts (+ test),
+    load-more.tsx, order-history.tsx, order-detail-dialog.tsx; routes/owner-orders-page.tsx, kitchen-history-page.tsx,
+    waiter-active-page.tsx, waiter-served-page.tsx, my-orders-page.tsx, order-views-pages.test.tsx.
+  MODIFIED (approved): the backend and frontend files listed in APPROVED SCOPE; test/orders.e2e-spec.ts and
+    layouts/shells.test.tsx (one assertion block each); docs (4 files).
+API ENDPOINTS: GET /api/v1/orders, GET /api/v1/orders/:id, POST /api/v1/orders/track (see api-endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-24): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 586/586; test:e2e 245/245 (11 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 261/261 (19 new).
+  - Two assertions written before F15 were updated with human approval ("Approve both", 2026-12-24):
+    test/orders.e2e-spec.ts (guest GET /orders and /:id: 404 -> 401) and layouts/shells.test.tsx (/my-orders placeholder ->
+    guest order page).
+  Gate 2 live (2026-12-24, human-approved "Approve both"; restaurant_app @ restaurant_test): PASS.
+  - npm run test:db:isolated -- f15-order-views: exit 0, 4/4. Only the F15 file was run.
+  - Role views from one table, 7-day limit, paging without gaps; a status change seen by owner and guest from the same
+    row; tracking returns only the presented token's order; views change no order, stock or movement.
+  - Read-only before/after counts and sums: restaurant_dev and restaurant_test identical; no zz-f15 row left.
+  Gate 3 browser (2026-12-24, human-approved "Approve Gate 3"; localhost, restaurant_dev): PASS. Run by Claude.
+  - Guest placed order #376 (Table 2, 1 Chicken Pizza, Rs 1,450.50) and followed it on My Orders: Received, Preparing,
+    Ready, Served appeared without a manual refresh. The note with HTML was shown as text.
+  - Kitchen Test accepted it and marked it ready; Waiter Test served it. Active, Served ("You"), Kitchen History and the
+    owner list and detail (timeline with names) showed the same status. Status filter, number search and invalid input OK.
+  - Refused: guest GET /orders 401; kitchen and waiter order detail and foreign views 403 (logged); unknown token and order
+    number as token -> empty list; extra body field and limit=9999 -> 400. Token not in any URL; no 5xx.
+  - Mobile 375 px (My Orders, All Orders) and dark mode without page overflow; dialog opened by keyboard, Escape restores
+    focus; "Remove from this phone" cleared the stored token and moved focus to the list heading.
+  - Data kept in restaurant_dev: order #376 SERVED and UNPAID; Flour Stock In 200 g; 3 STOCK_OUT movements (Flour 98.500,
+    Mozzarella 56.500, egg 4.000 left; none negative). Table 2 got a new ordering link (the older QR no longer works).
+    Table 2 and Chicken Pizza were switched off again as before. restaurant_test unchanged.
+  - Not checked in the browser: cancelled orders and "Load more" (no such dev data; covered by automated tests).
+SECURITY REVIEW (OWASP / STRIDE):
+  - Access control: staff routes are outside the @Public controller (401 without a session); per-role views are deny by
+    default (403, logged); guests are matched by token hash only. Disclosure: per-role allowlists, no-store, notes as text,
+    tokens never in URLs or logs. Injection: strict query DTO, Prisma only. DoS: page limits, 7-day window, throttles.
+  - Residual risk: someone using the same phone within 12 hours can see its orders (accepted in D2; removable).
+KNOWN LIMITATIONS / BLOCKERS: Orders placed before F15, in a private window or from another phone cannot be tracked by the
+  guest. Statuses update by polling (up to about 10 s later). Cancellation is an open human decision (D8).
+HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8 and the listed file edits). Two test updates, Gate 2 and Gate 3
+  approved 2026-12-24. Completion approved 2026-12-24 ("Approve completion").
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 16 | FEATURE F16: Billing and cash payment

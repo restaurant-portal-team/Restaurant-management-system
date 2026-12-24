@@ -150,6 +150,13 @@ export async function placeOrder(input: {
   return { order: parsePlacedOrder(body.order), replayed: body.replayed };
 }
 
+/** F15: current status of the orders behind these tracking tokens. The tokens travel in the body, never in the URL. */
+export async function trackOrders(trackingTokens: string[], signal?: AbortSignal): Promise<PlacedOrder[]> {
+  const body = await apiPost<{ orders?: unknown }>('/orders/track', { trackingTokens }, { signal });
+  if (!Array.isArray(body.orders)) throw unexpected();
+  return body.orders.map(parsePlacedOrder);
+}
+
 /** 256-bit random order reference (decision D5), reused on retries so a resubmit never creates a second order. */
 export function newTrackingToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));

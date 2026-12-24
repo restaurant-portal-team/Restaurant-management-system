@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Icon } from '../../components/ui/icon';
@@ -55,10 +56,18 @@ export function OrderConfirmation({ order, estimate, onOrderMore }: OrderConfirm
         </p>
       ) : null}
       <p className="mt-6 text-sm text-ink-muted">Please keep this order number if you need help from our staff.</p>
-      <Button className="mt-6" onClick={onOrderMore}>
-        <Icon name="plus" className="size-4" />
-        Order more
-      </Button>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        <Button onClick={onOrderMore}>
+          <Icon name="plus" className="size-4" />
+          Order more
+        </Button>
+        <Link
+          to="/my-orders"
+          className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline dark:text-brand-300"
+        >
+          Track order
+        </Link>
+      </div>
     </Card>
   );
 }

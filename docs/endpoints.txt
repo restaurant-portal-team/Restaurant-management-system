@@ -34,3 +34,6 @@ POST /api/v1/orders/:id/start-preparing
 POST /api/v1/orders/:id/mark-ready
 GET /api/v1/waiter/ready-orders
 POST /api/v1/orders/:id/mark-served
+GET /api/v1/orders
+GET /api/v1/orders/:id
+POST /api/v1/orders/track

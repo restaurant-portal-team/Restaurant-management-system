@@ -776,6 +776,61 @@ TEST EVIDENCE: unit (12 of 14 F14 tests), e2e waiter.e2e-spec.ts (12 F14 tests f
 NOTES / CHANGE HISTORY: 2026-12-22 created in F14 (catalog path, D1). The requirements document proposes
         PATCH /orders/:id/served - recorded discrepancy, no duplicate endpoint.
 
+FEATURE ID: F15
+METHOD + PATH: GET /api/v1/orders
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER, KITCHEN_STAFF, WAITER. The role comes from the session and decides statuses,
+        period and fields. A view, status or orderNumber the role may not use -> 403.
+REQUEST QUERY / VALIDATION: view (all | active | history), status (order status), orderNumber (owner only, 1-9 digits),
+        limit (1-100, default 25), cursor (nextCursor of the previous page). Unknown or repeated parameters -> 400.
+RULES: OWNER view=all (default): every order. KITCHEN_STAFF view=history (default): SERVED and CANCELLED of the last 7
+        days. WAITER view=active (default): PENDING, PREPARING, READY; view=history: SERVED of the last 7 days.
+PAGINATION CONVENTION: 25 per page by order number (unique, so no duplicates or gaps); newest first, except active lists,
+        which are oldest first. nextCursor is null on the last page.
+SUCCESS RESPONSE: 200 {"orders":[...],"nextCursor":"300"|null}. Cache-Control: no-store.
+        Owner row: id, orderNumber, status, paymentStatus, table, itemCount, subtotal, createdAt.
+        Kitchen / waiter row: id, orderNumber, status, table, items (name, quantity, instructions), createdAt, acceptedAt,
+        readyAt, servedAt, cancelledAt; waiters also get servedByMe. No prices, payment, names, stock or tokens.
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/orders/order-views.controller.ts (separate from the @Public guest controller)
+        -> order-views.service.ts list
+FRONTEND CONSUMER: features/orders/order-views-api.ts, use-order-views.ts -> routes/owner-orders-page.tsx (/owner/orders),
+        kitchen-history-page.tsx (/kitchen/history), waiter-active-page.tsx (/waiter/orders), waiter-served-page.tsx
+        (/waiter/served). Active lists and a single-page owner list poll every 10 s; histories refresh manually.
+TEST EVIDENCE: unit order-views.service.spec.ts, e2e order-views.e2e-spec.ts, frontend order-views-pages.test.tsx; live
+        test/db-isolated/f15-order-views.db-spec.ts 4/4 PASS 2026-12-24.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F15.
+
+FEATURE ID: F15
+METHOD + PATH: GET /api/v1/orders/:id
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER only (D3) - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: :id must be a UUID (400).
+SUCCESS RESPONSE: 200 the owner row plus items (name, quantity, unitPrice, lineTotal, instructions), timeline (status, at,
+        by = staff full name or null for the guest) and cancelReason. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Order not found."
+BACKEND CONTROLLER / SERVICE: order-views.controller.ts -> order-views.service.ts detail
+FRONTEND CONSUMER: features/orders/order-detail-dialog.tsx on /owner/orders
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F15. Paying an order is F16.
+
+FEATURE ID: F15
+METHOD + PATH: POST /api/v1/orders/track
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: public (guests, decision A2); allowed Origin required (403). OWNERSHIP: only orders whose 256-bit tracking
+        token is presented are returned; the server matches the token hash. Order numbers never grant access.
+REQUEST DTO / VALIDATION: {"trackingTokens": string[1..10]}, each at most 64 characters; other fields -> 400. The tokens are in
+        the body so they never reach a URL, history or access log, and are never logged.
+RULES: unknown, malformed and duplicate tokens are left out without a hint. Newest first. Reads only.
+SUCCESS RESPONSE: 200 {"orders":[customer-safe order view of POST /api/v1/orders]}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 403 (Origin); 429 (300 requests per minute per address: phones share the restaurant Wi-Fi).
+BACKEND CONTROLLER / SERVICE: OrdersController.track -> OrdersService.trackOrders
+FRONTEND CONSUMER: features/orders/order-api.ts trackOrders via use-order-views.ts useMyOrders -> routes/my-orders-page.tsx
+        (/my-orders). Tokens: features/orders/tracked-orders.ts (localStorage, 12 hours, at most 10, removable).
+TEST EVIDENCE: e2e order-views.e2e-spec.ts, frontend tracked-orders.test.ts and order-views-pages.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F15. The requirements document proposes GET /customer/orders/:token - recorded
+        discrepancy (D1).
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -824,8 +879,9 @@ F12  POST   /api/v1/orders/:id/start-preparing  IMPLEMENTED (verified offline, l
 F13  POST   /api/v1/orders/:id/mark-ready       IMPLEMENTED (verified offline, live and in browser 2026-12-22)
 F14  GET    /api/v1/waiter/ready-orders         IMPLEMENTED (offline + live + browser PASS 2026-12-22)
 F14  POST   /api/v1/orders/:id/mark-served      IMPLEMENTED (offline + live + browser PASS 2026-12-22)
-F15  GET    /api/v1/orders                      PLANNED
-F15  GET    /api/v1/orders/:id                  PLANNED
+F15  GET    /api/v1/orders                      IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F15  GET    /api/v1/orders/:id                  IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F15  POST   /api/v1/orders/track                IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F16  GET    /api/v1/orders/:id/bill             PLANNED
 F16  POST   /api/v1/orders/:id/payments         PLANNED
 F17  GET    /api/v1/inventory/low-stock         PLANNED

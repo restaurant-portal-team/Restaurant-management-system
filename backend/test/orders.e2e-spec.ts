@@ -214,9 +214,9 @@ describe('F11 guest ordering (e2e)', () => {
       expect(db.state.orders).toHaveLength(0);
     });
 
-    it('does not expose order reads or other methods in F11 (no such routes: 404)', async () => {
-      expect((await http().get('/api/v1/orders')).status).toBe(404);
-      expect((await http().get(`/api/v1/orders/${PIZZA}`)).status).toBe(404);
+    it('does not expose order reads to guests (F15: 401) or other methods (no such routes: 404)', async () => {
+      expect((await http().get('/api/v1/orders')).status).toBe(401);
+      expect((await http().get(`/api/v1/orders/${PIZZA}`)).status).toBe(401);
       expect((await http().patch('/api/v1/orders').set('Origin', ORIGIN).send({})).status).toBe(404);
       expect((await http().delete('/api/v1/orders').set('Origin', ORIGIN)).status).toBe(404);
     });

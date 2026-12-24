@@ -13,6 +13,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { MAX_INSTRUCTIONS_LENGTH, MAX_LINE_QUANTITY, MAX_ORDER_LINES } from '../orders.types.js';
+import { MAX_TRACKED_ORDERS } from '../order-views.types.js';
 
 /** Token strings are capped here; their canonical format is checked in the service (no oracle for table tokens). */
 const TOKEN_MAX = 64;
@@ -21,6 +22,16 @@ export class VerifyTableDto {
   @IsString()
   @MaxLength(TOKEN_MAX)
   tableToken!: string;
+}
+
+/** F15 (D1): the tokens travel in the body, never in a URL. */
+export class TrackOrdersDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_TRACKED_ORDERS)
+  @IsString({ each: true })
+  @MaxLength(TOKEN_MAX, { each: true })
+  trackingTokens!: string[];
 }
 
 export class OrderLineDto {

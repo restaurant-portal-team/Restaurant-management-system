@@ -132,6 +132,23 @@ export function createFakeOrderDb(seed: {
             .map((i) => ({ ...i, unitPriceSnapshot: decimal(i.unitPriceSnapshot) })),
         };
       }),
+    /** F15 guest tracking. */
+    findMany: (args: { where: { trackingTokenHash: { in: string[] } } }) =>
+      run(() =>
+        state.orders
+          .filter((o) => args.where.trackingTokenHash.in.includes(o.trackingTokenHash))
+          .sort((a, b) => b.orderNumber - a.orderNumber)
+          .map((o) => {
+            const table = state.tables.find((t) => t.id === o.tableId);
+            return {
+              ...o,
+              table: { number: table?.number ?? 0, label: table?.label ?? null },
+              items: state.items
+                .filter((i) => i.orderId === o.id)
+                .map((i) => ({ ...i, unitPriceSnapshot: decimal(i.unitPriceSnapshot) })),
+            };
+          }),
+      ),
     create: (args: { data: { tableId: string; trackingTokenHash: string; subtotal: string } }) =>
       run(() => {
         hooks.beforeInsert?.();
