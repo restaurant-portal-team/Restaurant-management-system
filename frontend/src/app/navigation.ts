@@ -39,7 +39,8 @@ export interface NavItem {
           | 'kitchen-history'
           | 'waiter-active'
           | 'waiter-served'
-          | 'my-orders';
+          | 'my-orders'
+          | 'billing';
       };
 }
 
@@ -60,7 +61,6 @@ const F = {
   F12: { id: 'F12', name: 'Kitchen incoming orders and accept-to-prepare' },
   F13: { id: 'F13', name: 'Kitchen preparation and ready handoff' },
   F14: { id: 'F14', name: 'Waiter ready-to-serve workflow' },
-  F16: { id: 'F16', name: 'Billing and cash payment' },
   F17: { id: 'F17', name: 'Automatic low-stock alerts' },
   F18: { id: 'F18', name: 'Owner dashboard and basic analytics' },
   F19: { id: 'F19', name: 'Kitchen overview dashboard' },
@@ -115,7 +115,7 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
       items: [
         { label: 'Tables', to: '/owner/tables', icon: 'table', page: { kind: 'section', id: 'tables' } },
         { label: 'Staff Management', to: '/owner/staff', icon: 'users', page: { kind: 'section', id: 'staff' } },
-        { label: 'Billing', to: '/owner/billing', icon: 'receipt', page: { kind: 'planned', feature: F.F16 } },
+        { label: 'Billing', to: '/owner/billing', icon: 'receipt', page: { kind: 'section', id: 'billing' } },
         { label: 'Settings', to: '/owner/settings', icon: 'settings', page: { kind: 'profile' } },
       ],
     },

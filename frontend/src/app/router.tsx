@@ -4,6 +4,7 @@ import type { StaffRole } from '../features/auth/auth-api';
 import { GuestShell } from '../layouts/guest-shell';
 import { RootLayout } from '../layouts/root-layout';
 import { StaffShell } from '../layouts/staff-shell';
+import { BillingPage } from '../routes/billing-page';
 import { CartPage } from '../routes/cart-page';
 import { CustomerMenuPage } from '../routes/customer-menu-page';
 import { HomePage } from '../routes/home-page';
@@ -57,6 +58,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'waiter-active') return <WaiterActivePage />;
       if (item.page.id === 'waiter-served') return <WaiterServedPage />;
       if (item.page.id === 'my-orders') return <MyOrdersPage />;
+      if (item.page.id === 'billing') return <BillingPage />;
       return <StaffPage />;
   }
 }

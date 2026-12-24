@@ -1,0 +1,45 @@
+/* F16 receipt: hidden on screen, and the only thing on paper while it exists (portal in <body>). */
+.print-receipt {
+  display: none;
+}
+
+@media print {
+  html:has(.print-receipt),
+  body:has(> .print-receipt) {
+    background: #fff !important;
+  }
+
+  body:has(> .print-receipt) > *:not(.print-receipt) {
+    display: none !important;
+  }
+
+  .print-receipt {
+    display: block;
+    max-width: 80mm;
+    margin: 0 auto;
+    color: #000;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .print-receipt h1 {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .print-receipt li,
+  .print-receipt dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    break-inside: avoid;
+  }
+
+  .print-receipt ul,
+  .print-receipt dl {
+    margin: 8px 0;
+    border-top: 1px dashed #000;
+    padding-top: 8px;
+  }
+}

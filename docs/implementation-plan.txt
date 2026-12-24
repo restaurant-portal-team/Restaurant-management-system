@@ -1555,16 +1555,65 @@ HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8 and the listed file edits). 
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 16 | FEATURE F16: Billing and cash payment
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-24)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner views order bill and records cash payment, payment status separately from serving status; prevent double payment and calculate totals server-side.
 ACCEPTANCE CRITERIA: SERVED does not imply PAID; paid/unpaid views accurate; duplicate payment blocked.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
+APPROVED SCOPE (2026-12-24, "Approve F16", decisions D1-D8 as recommended; no migration, no new dependency):
+  D1 only the owner records payments. D2 only SERVED orders can be paid. D3 optional discount in rupees, 0 to the full
+     subtotal, reason required when above 0. D4 one payment per order; the same owner's identical retry returns the first
+     payment (replayed), anything else is "already paid" (409). D5 browser-print receipt, not a tax invoice. D6 REVOKE UPDATE
+     on payments from the runtime role: SQL prepared by Claude, run by the human; F16 works without it. D7 a payment cannot
+     be reversed in the app (refunds out of scope). D8 cancellation is a later separate feature (PENDING orders only, per
+     the requirements).
+  Path: POST /orders/:id/payments (plan) instead of /orders/:id/pay (requirements) - recorded discrepancy.
+  Approved edits to completed files: backend src/app.module.ts; frontend app/navigation.ts, app/router.tsx; docs.
+  Gate 2 and Gate 3 need separate approval. Paid test orders stay in restaurant_test (payments cannot be deleted).
+IMPLEMENTATION SUMMARY (2026-12-24; Gate 1 offline, Gate 2 live and Gate 3 browser PASS):
+  - Backend: new billing module. Payment and PAID status are written in one transaction under the order row lock; totals are
+    exact BigInt cents from the frozen item prices.
+  - Frontend: Owner Billing with "To pay" and "Paid" lists, bill dialog with optional discount, a confirm step that names the
+    cash amount, and a printable receipt. All Orders and Tables refresh after a payment.
+FILES CHANGED:
+  NEW backend: src/billing/billing.controller.ts, billing.service.ts, billing.types.ts, billing.module.ts, dto/billing.dto.ts,
+    billing.service.spec.ts; test/billing.e2e-spec.ts, test/support/fake-billing-db.ts,
+    test/db-isolated/f16-billing.db-spec.ts.
+  NEW frontend: features/billing/billing-api.ts, use-billing.ts, bill-dialog.tsx, receipt.tsx, receipt.css, format.ts;
+    routes/billing-page.tsx (+ test).
+  MODIFIED (approved): src/app.module.ts; app/navigation.ts, app/router.tsx; docs (4 files).
+API ENDPOINTS: GET /api/v1/billing/orders, GET /api/v1/orders/:id/bill, POST /api/v1/orders/:id/payments.
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-24): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 605/605 (19 new); test:e2e 279/279 (34 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 280/280 (19 new).
+  Gate 2 live (2026-12-24, human-approved "Approve Gate 2"; restaurant_app @ restaurant_test): PASS.
+  - npm run test:db:isolated -- f16-billing: exit 0, 4/4. Only the F16 file was run.
+  - 6 concurrent payments by two users recorded one; exact discount; second payment P2002; DELETE on payments denied; a wrong
+    total violates the CHECK and rolls back; READY refused; locked order -> safe 503, still UNPAID.
+  - Read-only before/after: restaurant_dev identical. restaurant_test: +2 SERVED + PAID orders with 4 items and 2 payments
+    (permanent, as approved); stock, movements and all other counts unchanged.
+  Gate 3 browser (2026-12-24, human-approved "Approve Gate 3"; localhost, restaurant_dev): PASS. Run by Claude.
+  - #376 paid Rs 1,450.50: opened by keyboard, Back, then a double click on confirm sent one request and recorded one payment;
+    identical retry replayed, a different payment 409, a client-sent total 400.
+  - #331 paid Rs 2,801 (Rs 2,901 less Rs 100 discount, reason "F16 test") at 375 px in dark mode; discount above the bill and
+    a missing reason were refused in the form.
+  - Receipt layout checked by applying the print rules on screen, and the button called the browser print once; no paper print.
+  - To pay / Paid lists, All Orders (Paid) and Table 2 (OCCUPIED with 1 unpaid order -> AVAILABLE with none) correct.
+  - Guest 401 and Kitchen / Waiter 403 on all three routes; no 5xx; reason not in the log.
+  - The Paid list caption was corrected after the check to "Newest orders first" (it is ordered by order number).
+  - Data kept in restaurant_dev: orders #331 and #376 SERVED + PAID and 2 payments; stock and movements unchanged.
+    restaurant_test unchanged since Gate 2.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Elevation: owner only on the server (401 / 403 tested). Tampering: the client sends only discount and reason; totals and
+    actor come from the server. Repudiation: recorded_by, paid_at and an audit log; no API changes or deletes a payment.
+    Disclosure: allowlisted fields, no-store, reason shown as text and not logged. DoS: page limit, 30 payments per minute,
+    3 s lock timeout.
+  - S-F16-1 (D6, human, pending): restaurant_app still has UPDATE on payments (no DELETE). The application never uses it.
+    Proposed on restaurant_dev and restaurant_test, on both laptops: REVOKE UPDATE ON public.payments FROM restaurant_app;
+KNOWN LIMITATIONS / BLOCKERS: A wrong payment cannot be reversed in the app (D7). Cancellation is a later feature (D8).
+  The All Orders "Total" (F15) is the bill before discount; the amount paid is shown in Billing.
+HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8); Gates 2 and 3 approved 2026-12-24. Completion approved 2026-12-24
+  ("Approve completion"). S-F16-1 remains a pending human task.
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 17 | FEATURE F17: Automatic low-stock alerts

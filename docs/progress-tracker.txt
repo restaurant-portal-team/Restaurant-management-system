@@ -5,7 +5,7 @@ Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
 Last Updated: 2026-12-24
-Current Phase: none in progress (F15 COMPLETED 2026-12-24; next: F16, needs proposal and approval)
+Current Phase: none in progress (F16 COMPLETED 2026-12-24; next: F17, needs proposal and approval)
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -14,13 +14,13 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 15 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15)
+- Completed Phases: 16 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16)
 - In Progress: 0
-- Pending Phases: 6 (F16-F21)
-- Verified Tasks: 254 / 322 (F01-F15 254)
+- Pending Phases: 5 (F17-F21)
+- Verified Tasks: 269 / 322 (F01-F16 269)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
-  S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables). After pulling F08 the second developer must run db:migrate:deploy
+  S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables), S-F16-1 (UPDATE on payments). After pulling F08 the second developer must run db:migrate:deploy
   (and the restaurant_test config if used). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
   F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
@@ -587,34 +587,34 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F16 - Billing and cash payment
-Status: PENDING
+Status: COMPLETED (2026-12-24)
 Dependencies: Prior approved foundation and relevant completed modules (F14)
-Progress: 0 / 15
+Progress: 15 / 15
 
 Backend:
-[ ] GET /api/v1/orders/:id/bill with server-side totals
-[ ] POST /api/v1/orders/:id/payments records a cash payment
-[ ] Payment status kept separate from order status
-[ ] Duplicate payment blocked
+[x] GET /api/v1/orders/:id/bill with server-side totals (unit/e2e PASS 2026-12-24)
+[x] POST /api/v1/orders/:id/payments records a cash payment (unit/e2e PASS 2026-12-24)
+[x] Payment status kept separate from order status (unit/e2e PASS 2026-12-24)
+[x] Duplicate payment blocked (offline + live PASS 2026-12-24)
 
 Frontend:
-[ ] Bill view
-[ ] Record cash payment action
-[ ] Paid/unpaid order views
+[x] Bill view (frontend tests + browser PASS 2026-12-24)
+[x] Record cash payment action (frontend tests + browser PASS 2026-12-24)
+[x] Paid/unpaid order views (frontend tests + browser PASS 2026-12-24)
 
 Security:
-[ ] Owner-only payment recording
-[ ] Payments cannot be deleted (consistent with E2)
+[x] Owner-only payment recording (unit/e2e PASS 2026-12-24)
+[x] Payments cannot be deleted (consistent with E2) (offline + live PASS 2026-12-24)
 
 Testing / Verification:
-[ ] SERVED does not imply PAID
-[ ] Duplicate payment tests
-[ ] Total calculation accuracy tests
+[x] SERVED does not imply PAID (unit/e2e PASS 2026-12-24)
+[x] Duplicate payment tests (offline + live PASS 2026-12-24)
+[x] Total calculation accuracy tests (unit/e2e PASS 2026-12-24)
 
 Human Approval:
-[ ] Cancellation/refund policy decision (if it affects billing)
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Cancellation/refund policy decision (2026-12-24: D7 no refunds, D8 cancellation is a later feature)
+[x] Proposal approved (2026-12-24, D1-D8)
+[x] Completion approved after verification (2026-12-24)
 
 ---------------------------------------------------------------------------------------------------
 

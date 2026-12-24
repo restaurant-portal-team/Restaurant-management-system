@@ -831,6 +831,58 @@ TEST EVIDENCE: e2e order-views.e2e-spec.ts, frontend tracked-orders.test.ts and 
 NOTES / CHANGE HISTORY: 2026-12-24 created in F15. The requirements document proposes GET /customer/orders/:token - recorded
         discrepancy (D1).
 
+FEATURE ID: F16
+METHOD + PATH: GET /api/v1/billing/orders
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER only (D1) - KITCHEN_STAFF and WAITER 403.
+REQUEST QUERY / VALIDATION: payment (UNPAID default | PAID), limit (1-100, default 25), cursor (nextCursor of the previous
+        page). Unknown or repeated parameters -> 400.
+RULES: SERVED orders only. UNPAID oldest first, PAID newest first, by order number.
+SUCCESS RESPONSE: 200 {"orders":[{id, orderNumber, paymentStatus, table, itemCount, subtotal, servedAt, payment: {discount,
+        total, paidAt} | null}],"nextCursor":"300"|null}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/billing/billing.controller.ts -> billing.service.ts list
+FRONTEND CONSUMER: features/billing/use-billing.ts -> routes/billing-page.tsx (/owner/billing), polled every 10 s while one
+        page is loaded.
+TEST EVIDENCE: billing.service.spec.ts, e2e billing.e2e-spec.ts, frontend billing-page.test.tsx; live
+        test/db-isolated/f16-billing.db-spec.ts 4/4 PASS 2026-12-24.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F16.
+
+FEATURE ID: F16
+METHOD + PATH: GET /api/v1/orders/:id/bill
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER only - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: :id must be a UUID (400).
+SUCCESS RESPONSE: 200 {id, orderNumber, status, paymentStatus, payable, table, items (name, quantity, unitPrice, lineTotal from
+        the frozen order-time prices), subtotal, createdAt, servedAt, payment: {method, discount, discountReason, total,
+        paidAt, recordedBy (full name)} | null}. payable = SERVED and UNPAID. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Order not found."
+BACKEND CONTROLLER / SERVICE: billing.controller.ts -> billing.service.ts bill
+FRONTEND CONSUMER: features/billing/bill-dialog.tsx and receipt.tsx (browser print)
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F16.
+
+FEATURE ID: F16
+METHOD + PATH: POST /api/v1/orders/:id/payments
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session and allowed Origin required (401 / 403); OWNER only - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: {"discount"?: decimal string >= 0 with at most 2 decimals, "discountReason"?: 1-300 characters}. The
+        reason is required with a discount above 0 and refused without one. Other fields (total, method, actor, time,
+        status) -> 400.
+RULES: only SERVED and UNPAID orders. One transaction: order row lock (3 s), total computed from the frozen item prices and
+        compared with the stored subtotal, payment inserted, order set PAID (version + 1). Order status, items and stock are
+        never changed. One payment per order (row lock + unique order_id). The same owner repeating the same discount and
+        reason gets the first payment (replayed: true).
+SUCCESS RESPONSE: 200 {"bill": as GET /orders/:id/bill, "replayed": boolean}. Cache-Control: no-store.
+ERROR RESPONSES: 400 (validation, discount above the bill); 401; 403; 404; 409 (already paid, not served, cancelled, bill does
+        not add up); 429 (30 requests per minute); 503 (busy, nothing recorded).
+BACKEND CONTROLLER / SERVICE: billing.controller.ts -> billing.service.ts recordPayment. Audit log:
+        billing_payment_recorded / billing_payment_rejected (no reason text).
+FRONTEND CONSUMER: features/billing/bill-dialog.tsx (bill -> confirm -> receipt)
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F16. The requirements document names it POST /orders/:id/pay - recorded
+        discrepancy. No endpoint changes or deletes a payment (D7).
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -882,8 +934,9 @@ F14  POST   /api/v1/orders/:id/mark-served      IMPLEMENTED (offline + live + br
 F15  GET    /api/v1/orders                      IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F15  GET    /api/v1/orders/:id                  IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F15  POST   /api/v1/orders/track                IMPLEMENTED (offline, live, browser PASS 2026-12-24)
-F16  GET    /api/v1/orders/:id/bill             PLANNED
-F16  POST   /api/v1/orders/:id/payments         PLANNED
+F16  GET    /api/v1/billing/orders              IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F16  GET    /api/v1/orders/:id/bill             IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F16  POST   /api/v1/orders/:id/payments         IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F17  GET    /api/v1/inventory/low-stock         PLANNED
 F18  GET    /api/v1/dashboard/owner             PLANNED
 F19  GET    /api/v1/dashboard/kitchen           PLANNED
