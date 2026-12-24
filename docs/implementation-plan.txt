@@ -1624,7 +1624,9 @@ HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8); Gates 2 and 3 approved 202
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 17 | FEATURE F17: Automatic low-stock alerts
-STATUS: PROCESSING - AWS integration pending; local integration verification in progress (F17 controlled merge 2026-12-24).
+STATUS: PROCESSING - AWS integration pending (AWS Gate 5, human-owned). Local integration verification COMPLETE;
+  F17 merge commit and GitHub push COMPLETED by the owner (owner-confirmed 2026-12-25; merge commit 4f121e4 "merge:
+  integrate F17 with security and test remediation").
   Historical: Gates 1-4 PASS 2026-12-24 on the contributing developer's laptop; Gate 5 not started.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Derived current-stock alerts for 0=OUT_OF_STOCK, 0<stock<minimum=LOW_STOCK, stock>0 and stock>=minimum=HEALTHY
@@ -1701,7 +1703,8 @@ API ENDPOINTS: GET /api/v1/inventory/low-stock, GET /api/v1/inventory/low-stock/
 TESTS / VERIFICATION:
   EVIDENCE SCOPE (F17 controlled merge, 2026-12-24): the Gate 1-4 results in this record are HISTORICAL results recorded
   by the contributing developer on that developer's laptop ("first laptop") before the merge. They do NOT verify the
-  current merged tree on the local laptop; local F17 integration verification is in progress (see F17 CONTROLLED MERGE).
+  current merged tree on the local laptop; local F17 integration verification was later completed (see F17 CONTROLLED
+  MERGE).
   Gate 1 offline (2026-12-24): PASS. No migration, live database test, AWS call or browser test was run.
   - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 677/677 (72 new); test:e2e 300/300 (21 new).
   - frontend: lint 0, typecheck 0, build 0; npm test 292/292 (12 new).
@@ -1801,17 +1804,203 @@ HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D12 with corrections); Gates 2,
 COMMIT RECOMMENDATION: feat(inventory): add low-stock alerts with email outbox and notifier
 
 PHASE 18 | FEATURE F18: Owner dashboard and basic analytics
-STATUS: PENDING
-DEPENDENCIES: Prior approved foundation and relevant completed modules
+STATUS: COMPLETED - 2026-12-25 (human final acceptance). Gate 1 (offline) PASS, Gate 2 (live restaurant_test) PASS,
+  Gate 3 (manual browser, restaurant_dev) PASS (owner-confirmed). Local acceptance only: SM-TIME-01 (UTC timestamp
+  integrity) remains PENDING and a mandatory production deployment blocker. Branch feature/owner-dashboard (Git by
+  the human).
+DEPENDENCIES: Prior approved foundation and relevant completed modules (F15 order views, F16 billing, F17 stock status)
 SCOPE: Today paid sales, total orders, active orders, low-stock count, recent orders, seven-day sales and top dishes; honest metrics from backend.
+APPROVED SCOPE (human approval 2026-12-25, D1-D4 with mandatory requirements): GET /api/v1/dashboard/owner (OWNER only);
+  current operational counts (PENDING, PREPARING, READY, SERVED+UNPAID, low and out-of-stock ingredients, unread alerts)
+  independent of the period; period financials (paid sales, total non-cancelled orders, paid orders, average paid order
+  value, discounts, cancelled orders) with previous-period comparisons; daily paid-sales chart; top five dishes; five
+  most recent orders; link to All Orders. Periods today, yesterday, last 7 / 30 days, this month, previous month, custom
+  (max 92 days); BUSINESS_TIMEZONE (optional, default Asia/Karachi, validated). No migration, permission change or new
+  package. Out of scope (preserved as future requirements, no new feature numbers): expenses, profit and loss,
+  food-cost analytics, PDF/Excel exports, advanced category/dish/status filters, PENDING order cancellation.
 ACCEPTANCE CRITERIA: Aggregations accurate; no mock values in production; date/timezone and cancellation rules tested.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+PAYMENT MODEL CHECK (before the financial code, 2026-12-25): payments.order_id is UNIQUE (one payment per order); method
+  CASH only; discount_amount and total_amount = subtotal - discount stored on the payment; payment only for SERVED +
+  UNPAID orders, which then become PAID. No partial payments, refunds or payment corrections exist, so no approved metric
+  is ambiguous. No cancellation endpoint exists yet (orders.cancelled_at is never set by current code), so the
+  cancelled-order count is correct but currently 0.
+METRIC DEFINITIONS (exact; every window is [start, end) in UTC, built from business days in BUSINESS_TIMEZONE):
+  - Paid cohort: orders with payment_status PAID and status <> CANCELLED whose payment.paid_at lies in the window.
+  - Paid sales = SUM(payments.total_amount) of the cohort (net, after discounts), attributed to the payment time.
+  - Discounts = SUM(payments.discount_amount) of the same cohort. Paid orders = COUNT(DISTINCT payments.order_id).
+  - Average paid order value = paid sales / paid orders, rounded half up to whole cents; null when there is no paid
+    order (never divided by all orders).
+  - Total orders = orders created in the window whose current status is not CANCELLED (paid or unpaid).
+  - Cancelled orders = orders with status CANCELLED whose cancelled_at lies in the window (cancellation time basis).
+  - Change % = (current - previous) / previous x 100, rounded half away from zero to one decimal; null when previous
+    is 0 or either side is unavailable. Increases are shown as direction only, never as good or bad.
+  - Chart: SUM(total_amount) of the cohort per business day of paid_at, every day filled (0.00 for days without
+    sales), chronological. SQL groups by whole hours since the chart start (paid_at minus the bound start); the
+    service maps each hour to its business day in BUSINESS_TIMEZONE (Gate 2 change, see GATE 2 FINDING).
+    Today: a separate seven-day trend (today and the six days
+    before), labelled as a trend, not today's total; every other period: exactly its own days.
+  - Top dishes: cohort order items grouped by the stable menu_item_id (renamed dish = one row; same name, different
+    dish = two rows), shown with the latest name snapshot; quantity = SUM(quantity); gross = SUM(unit_price_snapshot x
+    quantity) = Gross Sales (Before Discounts), never net paid sales; order: quantity desc, gross desc, menu_item_id
+    asc (older dish first, UUIDv7); limit 5.
+  - Operational: order counts by current status; SERVED + UNPAID per F16; low = not archived and 0 < stock < minimum,
+    out = not archived and stock = 0 (F17 rules, from the ingredient rows); unread = open alerts (open_key) with
+    read_at NULL on those ingredients. Reading an alert never lowers the low/out counts.
+  - Money: PostgreSQL sums DECIMAL(10,2) exactly and returns text; the API converts to BigInt cents and returns "N.dd"
+    strings; no floating point. The frontend only formats, never recalculates.
+PERIOD AND COMPARISON BOUNDARIES: today [local midnight, now) vs yesterday [midnight, midnight + elapsed); yesterday vs
+  the day before (whole days); last 7 / 30 = the 7 / 30 business days ending today, vs the same number of days before,
+  cut to the same elapsed time; this month [1st, now) vs the previous month cut to the same elapsed time and capped at
+  its end (31 March -> whole February); previous month vs the month before (whole months); custom from..to inclusive vs
+  the same number of days immediately before (whole days, or same elapsed time when to = today). Any period containing
+  today is incomplete (ends now, basis SAME_ELAPSED_TIME); otherwise basis FULL_PERIOD. Custom rules: both dates
+  required, real calendar dates (YYYY-MM-DD, leap years checked), from >= 2020-01-01, from <= to, at most 92 days;
+  FUTURE DATES ARE REJECTED with 400 (decision recorded here), judged by the business day; from/to with a fixed period
+  -> 400. Daylight saving is handled by a two-pass local-midnight calculation (Asia/Karachi has none).
+SNAPSHOT AND QUERY STRATEGY: one interactive transaction, isolationLevel RepeatableRead, maxWait 3 s, timeout 8 s; first
+  statement SET TRANSACTION READ ONLY, then current_setting(transaction_isolation / transaction_read_only) is checked
+  and the request fails closed unless it is "repeatable read" / "on". Seven sequential aggregate SELECTs plus one
+  bounded findMany (5 recent orders by order_number desc): operational counts, stock counts, financial totals
+  (current and previous via FILTER in one scan), order counts, chart, top dishes. All values are bound parameters; no
+  row locks, no writes, no N+1, no unbounded result (chart <= 92 rows, dishes 5, recent 5). Transient database errors
+  -> 503 with a safe message; period errors -> 400 before any database access.
+IMPLEMENTATION SUMMARY (Gate 1): backend DashboardModule (controller, service, period/business-time/math helpers, DTO,
+  types), BUSINESS_TIMEZONE in env validation; frontend Owner dashboard page replacing the F18 placeholder at /owner
+  (KPI cards, live cards with links, period selector with custom range, accessible SVG bar chart with table
+  alternative, top dishes, recent orders, loading/empty/error/retry states, dark mode classes, keyboard-accessible
+  controls, reduced-motion variants). Polling: TanStack Query, key includes the period (a late answer for an old period
+  can never replace the current one), refetch every 30 s, no polling while the tab is hidden, refetch on focus, one
+  request at a time per key, last good figures kept with a "could not refresh" notice and a last-updated time; retry
+  only for network, 429 and 5xx errors (3 attempts, 2 s / 4 s / 8 s, after 429 from 15 s doubling, max 60 s).
+FILES CHANGED (Gate 1):
+  - New backend: src/dashboard/{business-time.ts, dashboard-periods.ts, dashboard-math.ts, dashboard.types.ts,
+    dashboard.service.ts, dashboard.controller.ts, dashboard.module.ts, dto/dashboard-query.dto.ts,
+    dashboard-periods.spec.ts, dashboard-math.spec.ts, dashboard.service.spec.ts}; test/dashboard.e2e-spec.ts;
+    test/db-isolated/f18-dashboard.db-spec.ts (Gate 2).
+  - Modified backend: src/app.module.ts (DashboardModule), src/config/env.validation.ts and env.validation.spec.ts
+    (BUSINESS_TIMEZONE), .env.example (commented BUSINESS_TIMEZONE).
+  - New frontend: src/features/dashboard/{dashboard-api.ts, use-owner-dashboard.ts, sales-chart.tsx, format.ts,
+    dashboard-api.test.ts}; src/routes/owner-dashboard-page.tsx and owner-dashboard-page.test.tsx.
+  - Modified frontend: src/app/navigation.ts (owner Dashboard -> section owner-dashboard; unused F18 placeholder entry
+    removed), src/app/router.tsx (route). Existing placeholder tests needed no change (the page keeps the
+    "Owner workspace" eyebrow and "Welcome, <name>" heading they assert).
+  - Docs: README.md (section 7.5), docs/api-endpoints.txt, docs/endpoints.txt, this file, docs/progress-tracker.txt.
+API ENDPOINTS: GET /api/v1/dashboard/owner - IMPLEMENTED (code + offline Gate 1); see docs/api-endpoints.txt.
+TESTS / VERIFICATION (Gate 1, executed by Claude 2026-12-25, local laptop, no database):
+  - Backend: lint exit 0; typecheck exit 0; build (nest build) exit 0; e2e 317/317 PASS (15 files; 300 existing + 17
+    new F18); unit 778 of 782 PASS (748 existing + 34 new: 32 dashboard, 2 env). The 4 failing tests are the existing
+    engine-verification tests in scripts/db (check-contract, migration-sql x2, schema-check-prisma), which refuse to
+    run without PRISMA_SCHEMA_ENGINE_BINARY (the owner's verified engine path, not set in Claude's shell); unrelated to
+    F18 (no schema or script change). Owner re-run with the verified engine: DONE 2026-12-25 - ENGINE-VERIFY-PASS
+    (trusted SHA-256 and approved engine commit matched); npm test 42/42 files, 782/782 PASS, 14.73 s; no dependency
+    or code change. Gate 1 is therefore fully PASS
+    (the 4 engine-verification tests pass). Owner command used (PowerShell, backend):
+    $env:PRISMA_SCHEMA_ENGINE_BINARY = '<approved hash-verified engine path>'; node tools/prisma-lock/engine-verify.mjs
+    (must print ENGINE-VERIFY-PASS); npm test -- scripts/db/check-contract.spec.ts scripts/db/migration-sql.spec.ts
+    scripts/db/schema-check-prisma.spec.ts; then npm test (expected 782/782; Gate 2 replaced one test, count unchanged).
+  - Frontend: lint exit 0; typecheck exit 0; build exit 0 (existing >500 kB chunk warning); tests 312/312 PASS (33
+    files; 292 existing + 20 new F18).
+  - Lambda low-stock-notifier: node --test 50/50 PASS (unchanged; F17 notification code not modified).
+  - Covered offline: OWNER-only (401 guest, 403 kitchen/waiter, nothing read), strict validation (12 x 400 cases incl.
+    injection text, repeated and unknown parameters), business-zone midnight, month/year boundaries, leap years, DST
+    zones, 92/93-day limit, future dates, exact decimal parsing beyond 2^53 cents, average over paid orders only, zero
+    sales and zero previous values (null, no Infinity/NaN), incomplete-period comparisons, zero-filled chart days,
+    top-dish mapping, active vs unread low-stock counts, period-independent operational SQL (no parameters), snapshot
+    settings check fails closed, read-only statements only, all values bound, response allowlist (no tokens, emails,
+    staff, recipes, menu ids), polling every 30 s, no polling when hidden, no overlapping requests, stale-period
+    answer ignored, loading/empty/error/retry states, strict client response parsing.
+GATE 2 - LIVE POSTGRESQL (approved and executed by Claude 2026-12-25; restaurant_app @ restaurant_test through
+  connectIsolated; npm run test:db:isolated -- f18-dashboard; delta assertions against a before/after snapshot):
+  - Final run: 5/5 PASS (1 file, 1.67 s). Fixtures: O1 1000.00 - 100.00 discount, O2 450.50, O3 333.33 - 0.33
+    discount (paid through BillingService.recordPayment), O4 SERVED unpaid, O5 PENDING, O6 CANCELLED (temporary).
+  - Expected vs actual (final run): paid sales +1683.50 (6734.00 -> 8417.50) PASS; discounts +100.33 (401.32 ->
+    501.65) PASS; paid orders +3 (12 -> 15) PASS; total non-cancelled orders +5 (12 -> 17; O6 excluded) PASS;
+    cancelled +1 (0 -> 1) PASS; pending +1 (6 -> 7) PASS; served-unpaid +1 (0 -> 1) PASS; dashboard-wide average
+    expected (6734.00 + 1683.50) / (12 + 3) = 561.1666 -> 561.17, actual 561.17 PASS (the baseline consists of
+    earlier identical F18 runs, so it was also 561.17; the three fixtures alone = 561.17); previous-period value
+    unchanged PASS.
+  - Chart: today's bar +1683.50, every other day +0.00, today's bar = paid sales PASS. Top five dishes equal an
+    independent BigInt calculation from the rows (retained rows of earlier runs included); renamed dish A = one row
+    with its latest name (qty 1901, gross 950.50); dish B with the old same name = separate row (503, 833.33) PASS.
+  - Payment-period boundary: a payment exactly at the window end is excluded and 1 ms later included PASS. Custom
+    range = same result as Today; previous month and operational counts unaffected by the period PASS.
+  - REPEATABLE READ: an order committed by another connection after the first aggregate is NOT seen by the later
+    queries of the same request (order count and operational count unchanged) and is seen by the next request PASS.
+  - Read-only: inside the snapshot options PostgreSQL reports "repeatable read" / "on" and an UPDATE fails with
+    "cannot execute UPDATE in a read-only transaction" PASS.
+  - EXPLAIN (ANALYZE, BUFFERS) of all 6 aggregate queries recorded inside the read-only snapshot (last30, 55 orders,
+    22 payments, 69 order items, 173 ingredients); no LockRows / ModifyTable node PASS. Operational counts: Seq Scan
+    orders 0.035 ms; stock: Seq Scan ingredients + hash join stock_alerts 0.065 ms; financial: Index Scan
+    payments_paid_at_idx + nested loop orders 0.205 ms; order counts: Seq Scan orders (created_at / cancelled_at OR
+    filter, no usable index) 0.105 ms; chart: payments_paid_at_idx 0.523 ms; top dishes: payments_paid_at_idx + hash
+    join order_items + orders_pkey 0.191 ms. No index or schema change made.
+  - Development runs: 5 executions in total; runs 1 and 2 failed at assertions (run 1: GATE 2 FINDING below; run 2:
+    the top-dish assertion did not allow for retained rows of run 1 - rewritten as the independent calculation above),
+    runs 3-5 PASS. Two read-only diagnostics (timestamp check, fixture count) ran as temporary files and were removed.
+  - Permanent fixture records (restaurant_app cannot delete payments or referenced dishes): 12 per run (2 menu
+    items, archived; 3 orders; 4 order items; 3 payments); 5 runs = 60 rows (10 archived menu items, 15 paid orders,
+    20 order items, 15 payments; verified read-only: 0 unpaid F18 orders and 0 active F18 menu items left). All
+    unpaid fixture orders (O4, O5, O6, snapshot probe) were deleted after an ownership check. No existing record,
+    payment, inventory movement, stock, alert or permission was changed; append-only protections unchanged.
+  - After the Gate 2 code change (Claude 2026-12-25): backend lint 0, typecheck 0, build 0, e2e 317/317, dashboard
+    and config unit tests 57/57 (dashboard 32 incl. the rewritten zone/DST chart test). Frontend unchanged (not
+    re-run). Full backend unit run: owner re-run 782/782 PASS (see Gate 1).
+GATE 2 FINDING (pre-existing, outside F18; reported, not fixed): restaurant_test runs with session TimeZone
+  Asia/Karachi and the PrismaPg driver adapter sends JavaScript dates as wall-clock UTC text without an offset, so
+  PostgreSQL stores every Prisma-written timestamptz 5 hours earlier than the real instant (example: payment written
+  20:20Z, stored 15:20Z). Values round-trip unchanged through Prisma and bound parameters are shifted the same way, so
+  application comparisons stay consistent; but SQL that uses the stored instant directly (AT TIME ZONE, now(),
+  database defaults, pgAdmin views) is off by the session offset. Affected: F18 chart (fixed by the hour-bucket
+  grouping, independent of the session zone); possibly F08 movement history (inventory.service.ts formats
+  created_at AT TIME ZONE 'UTC') and any raw SQL or external reader (e.g. the F17 Lambda) - needs a separate review.
+  restaurant_dev very likely behaves the same (same server). A fix (for example session TimeZone UTC on the
+  connection) changes how existing rows read and needs a separate proposal, data analysis and approval.
+  RECHECK 2026-12-25 after the owner fixed the Windows clock (W32Time running, NTP time.windows.com, zone Pakistan
+  Standard Time; fresh process; read-only query on restaurant_test): JavaScript now = PostgreSQL now() = Windows UTC
+  (20:48:20Z, within 7 ms), so the Windows clock is NOT the cause. A bound JavaScript date arrives as 15:48:20Z
+  (now() minus bound = 18000 s = 5 h) and PostgreSQL now() read back through Prisma becomes 01:48:20Z next day (+5 h).
+  ROOT CAUSE: the combination of the PostgreSQL TimeZone setting Asia/Karachi (server setting and session) and the
+  PrismaPg adapter serialization, which writes and reads timestamptz as UTC wall-clock text without honouring the
+  offset. Prisma-written values round-trip unchanged (-5 h on write, +5 h on read); database-generated values
+  (now(), SQL defaults) look 5 h in the future to the application; SQL-side formatting of stored values is 5 h early.
+  Existing rows remain shifted (latest payment stored 15:26:20Z for a 20:26Z event). F18 windows and the hour-bucket
+  chart are consistent under this behaviour. Not fixed; a fix needs a separate proposal and approval.
+SECURITY REVIEW (OWASP / STRIDE, Gate 1): Broken access control / elevation - @Roles(OWNER) with the role read from the
+  database; tested 401/403. Injection / tampering - strict DTO (IsIn, date pattern, whitelist), tagged-template
+  parameters only, no string-built SQL; the client cannot send totals. Information disclosure - explicit response
+  allowlist (recent orders reuse the F15 owner view: id, number, status, payment status, table, item count, subtotal,
+  time); no emails, tokens, token hashes, recipes, staff names or stock quantities; generic 5xx. DoS - route throttle
+  30/min, bounded windows (92 days), bounded results, 8 s transaction timeout. Repudiation - read-only, no audit
+  event needed. Integrity - no writes; read-only transaction enforced by PostgreSQL. Misconfiguration - invalid
+  BUSINESS_TIMEZONE aborts startup without echoing the value. No new dependency. Pending tasks S-F06-1, S-F07-1,
+  S-F09-1, S-F16-1 and the payment/inventory permission-hardening items are unchanged and still open.
+KNOWN LIMITATIONS / BLOCKERS: (1) Performance: order counts filter on created_at / cancelled_at, which have no leading
+  index (existing index is (status, created_at)), so that query scans orders; payments use the paid_at index. Fine for
+  a single restaurant (Gate 2 EXPLAIN: 0.105 ms on 55 orders); an index would need separate approval. (2) Cancelled orders
+  stay 0 until a cancellation feature exists. (3) Comparison windows use elapsed milliseconds, so across a daylight
+  saving change in another zone the cut can differ by one hour (none in Asia/Karachi). (4) Payments committed after
+  the snapshot started are shown at the next refresh. (5) Gate 3 (manual browser) in progress; Gate 1 fully PASS.
+  (6) Pre-existing timestamp offset finding (GATE 2 FINDING). F17 stays PROCESSING (AWS Gate 5).
+GATE 3 - MANUAL BROWSER (owner-executed and owner-confirmed 2026-12-25, restaurant_dev, local laptop; no business
+  record created or changed): 9/9 PASS - (1) dashboard rendering and empty states; (2) operational counts matched
+  Orders, Billing and Inventory Alerts; (3) period selection with operational counts independent of the period; (4)
+  custom date range validation; (5) financial accuracy against existing payment records; (6) accessibility, keyboard
+  navigation and the sales table; (7) automatic refresh on returning to the browser tab; (8) Waiter and Kitchen Staff
+  access restrictions; (9) responsive layout and theme. Manual checks are not counted in the automated totals.
+FINAL VERIFICATION SUMMARY: Gate 1 PASS - ENGINE-VERIFY-PASS (approved engine), backend unit 782/782, backend e2e
+  317/317, frontend 312/312, Lambda 50/50, lint/typecheck/build PASS (backend and frontend). Gate 2 PASS - live isolated
+  PostgreSQL 5/5 (financial aggregation deltas, payment-period boundary, top dishes, chart, REPEATABLE READ snapshot,
+  read-only enforcement, EXPLAIN plans). Gate 3 PASS - 9/9 manual browser checks. Security: OWNER-only (401/403
+  tested), strict validation, response allowlist, read-only snapshot, throttle; no new dependency, migration or
+  permission change. Open items NOT resolved by F18: SM-TIME-01 (PENDING, production blocker); S-F06-1, S-F07-1,
+  S-F09-1, S-F16-1 and the payment/inventory permission-hardening tasks; F17 AWS Gate 5.
+HUMAN APPROVAL: F18 implementation approved 2026-12-25 (D1-D4 with the mandatory requirements, 92-day custom range,
+  Asia/Karachi default, optional BUSINESS_TIMEZONE, 30 s refresh, seven-day trend for Today). Gate 2 approved and
+  executed 2026-12-25 (incl. the hour-bucket chart correction inside the F18 code). Gate 3 approved and executed by the
+  owner 2026-12-25. HUMAN FINAL ACCEPTANCE: granted 2026-12-25 - F18 COMPLETED (local acceptance; production deployment
+  still requires SM-TIME-01).
+COMMIT RECOMMENDATION: feat(dashboard): add owner dashboard with period analytics (by the human on
+  feature/owner-dashboard).
 
 PHASE 19 | FEATURE F19: Kitchen overview dashboard
 STATUS: PENDING
@@ -2330,7 +2519,9 @@ SCOPE (human-approved 2026-12-24): reconcile the three documentation conflict bl
   docs/progress-tracker.txt) semantically, modifying only these two files. Both sides preserved: local F01-F16, SM-01/
   SM-02/SM-03, sanitization, findings and integration evidence; incoming F17 scope, D1-D12, architecture, implementation,
   endpoints, migration, acceptance criteria, security review, limitations and Gates 1-5 requirements.
-FEATURE STATUS: F17 PROCESSING - AWS integration pending; local integration verification in progress.
+FEATURE STATUS: F17 PROCESSING - AWS integration pending (AWS Gate 5). Local integration verification COMPLETE;
+  F17 merge commit and GitHub push COMPLETED by the owner (owner-confirmed 2026-12-25; merge commit 4f121e4 "merge:
+  integrate F17 with security and test remediation").
 HISTORICAL FEATURE PROGRESS (per-phase evidence; NOT local integration evidence):
   - Completed phases 16/21 (F01-F16); in progress: F17; pending phases: F18-F21.
   - Historical verified tasks 290/335 (F01-F16 269; F17 21 of 24), consistent with the detailed tracker (F17 list extended
@@ -2407,7 +2598,9 @@ CURRENT LOCAL F17 INTEGRATION STATUS (local laptop, 2026-12-24):
     is scanner evidence only, not a guarantee of complete security. The documentation changes made after these scans
     (README.md, docs/api-endpoints.txt, docs/implementation-plan.txt, docs/progress-tracker.txt) must be restaged and
     covered by a final staged scan before the commit. Open security tasks and limitations remain as recorded.
-  - Merge commit and GitHub push: PENDING (Git is human-only; push clearance NOT granted).
+  - Merge commit and GitHub push: COMPLETED by the owner (owner-confirmed 2026-12-25; merge commit 4f121e4). The
+    restaging and final staged scan of the later documentation changes were owner actions before that commit; their
+    result was not separately reported to Claude.
   - AWS Gate 5: PENDING and separately human-owned (AWS, Terraform, Ansible and Vault remain human-owned).
 REVIEW OBSERVATIONS (recorded during the controlled merge; observations, not confirmed vulnerabilities):
   - Rare duplicate email delivery remains possible.
@@ -2422,9 +2615,39 @@ OPEN FINDINGS (unchanged): S-F06-1 (DELETE on restaurant_tables), S-F07-1 (DELET
   preserved), S-F16-1 (UPDATE on payments; F16 human task D6). No database permission was changed in this step.
 
 
+SECURITY MAINTENANCE RECORD SM-TIME-01: UTC Timestamp Integrity Remediation
+STATUS: PENDING - registered 2026-12-25 by human decision; NOT approved for implementation. No database configuration
+  change, timestamp update, migration, dependency change or Git operation is authorized. MUST be completed and
+  verified before any production deployment.
+ORIGIN: F18 Gate 2 finding and owner-acknowledged root cause (see PHASE 18, GATE 2 FINDING and RECHECK): PostgreSQL
+  TimeZone Asia/Karachi plus PrismaPg adapter serialization of timestamptz as UTC wall-clock text without the offset.
+  The Windows clock was ruled out (JavaScript, PostgreSQL and Windows UTC agree).
+REQUIREMENTS (recorded 2026-12-25):
+  - PostgreSQL application sessions should ultimately use UTC.
+  - Database timestamps must represent correct UTC instants.
+  - BUSINESS_TIMEZONE remains Asia/Karachi for business reporting.
+  - The frontend displays appropriate local time.
+  - Investigate Prisma-generated and database-generated timestamps separately.
+  - Assess historical data before proposing any correction; NEVER apply a blanket five-hour correction to all
+    existing timestamps.
+  - Assess authentication expiry (sessions, setup tokens), payment reporting, inventory history, order tracking,
+    outbox scheduling (available_at, lease_until), Lambda notifications and audit logs.
+  - Verify F18 reporting with mixed timestamp origins and business-day boundaries.
+  - Assess whether the F18 hour-bucket chart workaround remains necessary after the proper fix.
+F18 IMPACT ASSESSMENT (read-only, 2026-12-25): every column F18 reads (payments.paid_at, orders.created_at,
+  orders.cancelled_at) is written only through Prisma (paid_at explicit, created_at by the Prisma client default,
+  cancelled_at not written by any current code); no raw SQL writes those tables. Bound windows are shifted the same
+  way, so current F18 financial figures are consistent (confirmed by Gate 2). Residual risk: rows inserted outside
+  Prisma (SQL defaults, pgAdmin) would fall 5 hours off and could land on the wrong business day. Known
+  database-generated writes: scripts/auth/bootstrap-owner.ts (users timestamps via now()).
+PROPOSAL: to be presented separately for approval (inventory of timestamp columns by origin; historical data
+  assessment; session TimeZone UTC on the application connection; per-column correction plan only where evidence
+  supports it; regression tests across the listed areas).
+
 SECURITY MAINTENANCE RECORD S-DEP-3: Backend mysql2 SQL injection advisory remediation (GHSA-f763-mv98-7rv9)
 STATUS: TECHNICALLY REMEDIATED AND VERIFIED - LOCAL (2026-12-24); backend only; inside the uncommitted F17 controlled
-  merge (no commit or push yet; Git is human-only). Full F17 integration verification remains PENDING.
+  merge (state at the remediation: no commit or push yet; Git is human-only; full F17 integration verification was
+  later completed and the merge was committed and pushed by the owner, merge commit 4f121e4).
 FINDING: GHSA-f763-mv98-7rv9 / CVE-2026-139877, HIGH (CVSS 7.4, CWE-89). mysql2 <= 3.24.6 escapes a single quote as \'
   regardless of the server's NO_BACKSLASH_ESCAPES SQL mode, so values passed to connection.query()/escape() can inject
   SQL; first patched version 3.25.0. Found by the full and production npm audits after the merged backend installation

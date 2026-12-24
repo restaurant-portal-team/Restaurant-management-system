@@ -31,6 +31,11 @@ export interface AppConfig {
   /** F17: SQS queue URL and its region; empty while email is disabled. AWS credentials are never read from here. */
   STOCK_EMAIL_QUEUE_URL: string;
   AWS_REGION: string;
+  /**
+   * F18: IANA time zone that defines the restaurant's business calendar days for reporting (default Asia/Karachi).
+   * Never taken from the browser or the server machine.
+   */
+  BUSINESS_TIMEZONE: string;
 }
 
 export class EnvValidationError extends Error {
@@ -176,6 +181,27 @@ function validateStockEmail(
   return { STOCK_EMAIL_ENABLED: true, STOCK_EMAIL_QUEUE_URL: queueUrl, AWS_REGION: region };
 }
 
+export const DEFAULT_BUSINESS_TIMEZONE = 'Asia/Karachi';
+
+/** F18: an IANA zone name (Area/Location, or UTC) that this runtime's ICU data knows. */
+function validateBusinessTimezone(value: string | undefined, problems: string[]): string {
+  if (value === undefined) return DEFAULT_BUSINESS_TIMEZONE;
+  const shaped = value === 'UTC' || /^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+){1,2}$/.test(value);
+  let known = false;
+  if (shaped) {
+    try {
+      known = new Intl.DateTimeFormat('en-US', { timeZone: value }).resolvedOptions().timeZone !== '';
+    } catch {
+      known = false;
+    }
+  }
+  if (!known) {
+    problems.push('BUSINESS_TIMEZONE must be a valid IANA time zone such as Asia/Karachi.');
+    return DEFAULT_BUSINESS_TIMEZONE;
+  }
+  return value;
+}
+
 export function validateEnv(raw: Record<string, unknown>): AppConfig {
   const problems: string[] = [];
 
@@ -207,6 +233,7 @@ export function validateEnv(raw: Record<string, unknown>): AppConfig {
     SESSION_ABSOLUTE_TTL_MINUTES: integer(raw, 'SESSION_ABSOLUTE_TTL_MINUTES', 720, 5, 1_440, problems),
     SESSION_IDLE_TIMEOUT_MINUTES: integer(raw, 'SESSION_IDLE_TIMEOUT_MINUTES', 120, 5, 1_440, problems),
     ...validateStockEmail(raw, problems),
+    BUSINESS_TIMEZONE: validateBusinessTimezone(text(raw, 'BUSINESS_TIMEZONE'), problems),
   };
 
   if (config.SESSION_IDLE_TIMEOUT_MINUTES > config.SESSION_ABSOLUTE_TTL_MINUTES) {

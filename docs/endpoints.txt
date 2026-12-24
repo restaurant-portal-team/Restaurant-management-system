@@ -43,3 +43,4 @@ POST /api/v1/orders/:id/payments
 GET /api/v1/inventory/low-stock
 GET /api/v1/inventory/low-stock/count
 POST /api/v1/inventory/low-stock/read
+GET /api/v1/dashboard/owner

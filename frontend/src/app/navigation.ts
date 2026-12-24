@@ -41,7 +41,8 @@ export interface NavItem {
           | 'waiter-served'
           | 'my-orders'
           | 'billing'
-          | 'low-stock';
+          | 'low-stock'
+          | 'owner-dashboard';
       };
 }
 
@@ -62,7 +63,6 @@ const F = {
   F12: { id: 'F12', name: 'Kitchen incoming orders and accept-to-prepare' },
   F13: { id: 'F13', name: 'Kitchen preparation and ready handoff' },
   F14: { id: 'F14', name: 'Waiter ready-to-serve workflow' },
-  F18: { id: 'F18', name: 'Owner dashboard and basic analytics' },
   F19: { id: 'F19', name: 'Kitchen overview dashboard' },
   F20: { id: 'F20', name: 'Waiter overview dashboard' },
 } as const satisfies Record<string, PlannedFeature>;
@@ -76,7 +76,13 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
   OWNER: [
     {
       items: [
-        { label: 'Dashboard', to: '/owner', icon: 'dashboard', end: true, page: { kind: 'overview', feature: F.F18 } },
+        {
+          label: 'Dashboard',
+          to: '/owner',
+          icon: 'dashboard',
+          end: true,
+          page: { kind: 'section', id: 'owner-dashboard' },
+        },
         { label: 'Menu Management', to: '/owner/menu', icon: 'menuBook', page: { kind: 'section', id: 'menu' } },
         { label: 'All Orders', to: '/owner/orders', icon: 'orders', page: { kind: 'section', id: 'owner-orders' } },
       ],

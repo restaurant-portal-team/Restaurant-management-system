@@ -4,14 +4,15 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-25 (F17 controlled merge: incoming F17 commit merged by the owner into local main at the F08-F16
-  merge commit 0a718b6; documentation conflicts resolved and staged by the owner; S-DEP-3 (mysql2 advisory) remediated;
-  local application, database, isolated fixture, manual browser verification and final security scans complete;
-  restaging and a final staged scan of the later documentation changes, merge commit and push PENDING)
-Current Phase: F17 PROCESSING - AWS integration pending; local integration verification in progress (historical: Gates
-  1-4 PASS 2026-12-24 on the contributing developer's laptop; Gate 5 not started); next: F18, needs its own proposal and
-  explicit human approval (historical F18 eligibility after Gate 4 preserved; on the local laptop F18 may start only after
-  successful local F17 Gates 1-4 verification and separate explicit human approval)
+Last Updated: 2026-12-25 (F18 COMPLETED - human final acceptance after Gates 1-3 PASS; SM-TIME-01 registered,
+  PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
+  local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
+  F17 AWS Gate 5 PENDING)
+Current Phase: F18 COMPLETED 2026-12-25 (Gates 1-3 PASS, human final acceptance); next: F19, needs its own
+  proposal and explicit human approval. F17 PROCESSING - AWS integration pending (AWS Gate 5
+  human-owned; merged and pushed by the owner; local F17 integration verification
+  recorded in the F17 CONTROLLED MERGE section; historical Gates 1-4 PASS 2026-12-24 on the contributing developer's
+  laptop).
 Status basis: phase statuses and [x] items below are historical per-phase verification evidence recorded when each
   feature or maintenance task closed (F17 items: on the contributing developer's laptop). They do NOT verify the current
   merged tree (see CURRENT INTEGRATION VERIFICATION and the F17 CONTROLLED MERGE section).
@@ -23,11 +24,11 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 16 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16)
-- In Progress: 1 (F17 - AWS integration pending; local integration verification in progress)
-- Pending Phases: 4 (F18-F21)
-- Verified Tasks: 290 / 335 (F01-F16 269, F17 21; historical per-phase feature verification evidence; the F17 items were
-  verified on the contributing developer's laptop and do not mean that F17 passed local integration testing)
+- Completed Phases: 17 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16, F18)
+- In Progress: 1 (F17 - AWS integration pending)
+- Pending Phases: 3 (F19-F21)
+- Verified Tasks: 303 / 335 (F01-F16 269, F17 23, F18 11; F17 Gates 1-4 items are historical evidence of the
+  contributing developer's laptop; the two new F17 items are the owner-confirmed merge commit and push)
 - CURRENT INTEGRATION VERIFICATION (merged F01-F16 + SM-01/SM-02/SM-03 tree, owner-executed 2026-12-24): SUBSTANTIALLY
   COMPLETE - 1,334/1,334 distinct automated tests across 92 files, security integration (npm ls --all exit 0 backend and
   frontend), database and manual browser verification PASS; final staged secret scan PASS (exit 0, no findings); merge
@@ -40,8 +41,9 @@ OVERALL PROGRESS
   verified pre-migration backups (restore not tested), F17 migration (5/5 both databases), DELETE revoke, roles
   24/24, live database 52/52, isolated database 84/84 (three consecutive runs), manual browser checks 7/7
   and final security scans PASS (Gitleaks staged, unpushed history and staged snapshot: zero detected leaks);
-  PENDING: restaging plus a final staged scan of the later documentation changes, merge commit and push; AWS Gate 5
+  merge commit 4f121e4 and GitHub push COMPLETED by the owner (owner-confirmed 2026-12-25); PENDING: AWS Gate 5
   human-owned (see F17 CONTROLLED MERGE).
+- Production deployment blocker: SM-TIME-01 (UTC timestamp integrity) must be completed first.
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu_categories and menu_items; DELETE on recipe_ingredients
@@ -658,11 +660,11 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F17 - Automatic low-stock alerts
-Status: PROCESSING - AWS integration pending; local integration verification in progress (historical: Gates 1-4 PASS
-2026-12-24 on the contributing developer's laptop; Gate 5 waits for the AWS infrastructure; the second laptop still needs
-the Gate 2 procedure)
+Status: PROCESSING - AWS integration pending (Gate 5 waits for the AWS infrastructure, human-owned); local integration
+verification COMPLETE; merge commit 4f121e4 and GitHub push completed by the owner (owner-confirmed 2026-12-25)
+(historical: Gates 1-4 PASS 2026-12-24 on the contributing developer's laptop)
 Dependencies: Prior approved foundation and relevant completed modules (F07, F08, F12)
-Progress: 21 / 24
+Progress: 23 / 24
 Note (2026-12-24): the list was extended from 11 to 24 items for the approved F17-A and F17-B scope. Two old items were
 wrong ("0 < stock <= minimum = LOW_STOCK", "stock exactly at the minimum is still LOW_STOCK") and now follow the human
 decision of 2026-12-07.
@@ -710,30 +712,51 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F18 - Owner dashboard and basic analytics
-Status: PENDING
+Status: COMPLETED - 2026-12-25 (human final acceptance; Gates 1-3 PASS; local acceptance - SM-TIME-01 remains a
+production deployment blocker)
 Dependencies: Prior approved foundation and relevant completed modules (F15-F17)
-Progress: 0 / 11
+Progress: 11 / 11
 
 Backend:
-[ ] GET /api/v1/dashboard/owner: today's paid sales, total orders, active orders, low-stock count
-[ ] Recent orders, seven-day sales and top dishes aggregations
+[x] GET /api/v1/dashboard/owner: today's paid sales, total orders, active orders, low-stock count (offline PASS;
+    Gate 2 live deltas PASS on restaurant_test 2026-12-25)
+[x] Recent orders, seven-day sales and top dishes aggregations (Gate 2: chart deltas and top five vs independent
+    calculation PASS 2026-12-25)
 
 Frontend:
-[ ] Dashboard cards and charts using only backend data
+[x] Dashboard cards and charts using only backend data (20 offline tests PASS; Gate 3 manual browser 9/9 PASS,
+    owner-confirmed 2026-12-25)
 
 Security:
-[ ] Owner-only access
+[x] Owner-only access (e2e: guest 401, kitchen/waiter 403, no data read; Claude 2026-12-25)
 
 Testing / Verification:
-[ ] Aggregation accuracy tests
-[ ] Date/timezone tests
-[ ] Cancellation rule tests
-[ ] No mock values in production
+[x] Aggregation accuracy tests (Gate 2: paid sales +1683.50, discounts +100.33, paid +3, total +5, pending +1,
+    served-unpaid +1, average 561.17 = expected; f18-dashboard.db-spec.ts 5/5 PASS 2026-12-25)
+[x] Date/timezone tests (Asia/Karachi midnight, month/year boundaries, leap years, DST zones, 92-day limit, future
+    dates; dashboard-periods.spec.ts PASS 2026-12-25)
+[x] Cancellation rule tests (Gate 2: temporary CANCELLED order counted as cancelled +1, excluded from total orders)
+[x] No mock values in production (all figures from the API; strict response parser; loading state shows no
+    numbers; tests PASS 2026-12-25)
 
 Human Approval:
-[ ] Timezone and cancellation metric rules approved
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Timezone and cancellation metric rules approved (2026-12-25: Asia/Karachi default, BUSINESS_TIMEZONE optional,
+    cancellation by cancelled_at; future custom dates rejected)
+[x] Proposal approved (2026-12-25, D1-D4 with mandatory requirements)
+[x] Completion approved after verification (human final acceptance 2026-12-25)
+Gate 1 evidence (Claude 2026-12-25): backend lint/typecheck/build exit 0, e2e 317/317, unit 778/782 in Claude's shell (4
+existing engine-verification tests need PRISMA_SCHEMA_ENGINE_BINARY); owner re-run 2026-12-25 with the approved engine:
+ENGINE-VERIFY-PASS (trusted SHA-256 and engine commit matched), 42/42 files, 782/782 PASS (14.73 s), no code or
+dependency change; frontend lint/typecheck/build exit 0, tests 312/312; Lambda 50/50. Gate 1 fully PASS.
+Gate 2 evidence (Claude 2026-12-25, restaurant_app @ restaurant_test): f18-dashboard.db-spec.ts 5/5 PASS (deltas,
+boundary, REPEATABLE READ, read-only, EXPLAIN of 6 queries without locks); permanent fixture rows 60 (5 runs x 12);
+chart grouping fixed for the session time zone (pre-existing timestamp offset finding reported); backend lint,
+typecheck, build 0, e2e 317/317, dashboard and config unit 57/57.
+Gate 3 evidence (owner-executed and owner-confirmed 2026-12-25, restaurant_dev): 9/9 PASS - rendering and empty
+states; operational counts vs Orders, Billing and Inventory Alerts; period selection with independent operational
+counts; custom range validation; financial accuracy vs existing payments; accessibility, keyboard and sales table;
+refresh on tab return; Waiter/Kitchen Staff restrictions; responsive layout and theme. Human final acceptance
+2026-12-25: F18 COMPLETED (local). SM-TIME-01 PENDING (production blocker); F17 AWS Gate 5 PENDING.
 
 ---------------------------------------------------------------------------------------------------
 
@@ -912,6 +935,20 @@ SM-03 progress: 8 / 8
 [x] Commit by the human (Git is human-only): 7390e23 (owner-reported)
 Not executed: online npm audit (no disclosure approval; zero vulnerabilities not claimed). Backend unchanged (144 files).
 
+SECURITY MAINTENANCE SM-TIME-01 - UTC Timestamp Integrity Remediation (registered 2026-12-25; details:
+docs/implementation-plan.txt, SECURITY MAINTENANCE RECORD SM-TIME-01)
+Status: PENDING - not approved for implementation; REQUIRED before production deployment
+SM-TIME-01 progress: 0 / 8
+[ ] Remediation proposal approved by the human
+[ ] Timestamp column inventory by origin (Prisma-generated vs database-generated)
+[ ] Historical data assessment (no blanket five-hour correction)
+[ ] Application PostgreSQL sessions use UTC; stored values are correct UTC instants
+[ ] Area checks: authentication expiry, payment reporting, inventory history, order tracking, outbox scheduling,
+    Lambda notifications, audit logs
+[ ] F18 verified with mixed timestamp origins and business-day boundaries (BUSINESS_TIMEZONE Asia/Karachi)
+[ ] Decision on keeping the F18 hour-bucket chart grouping
+[ ] Completion approved by the human after verification
+
 F07 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-11; details: docs/implementation-plan.txt, same heading)
 [x] QR test conflict resolved: incoming approved quiet-zone optimisation kept; SM-03 15_000 ms timeout superseded and
     removed (SM-03 timing kept above as historical evidence)
@@ -1030,8 +1067,8 @@ docs/implementation-plan.txt, same heading)
     -261); diff checks PASS; no conflicts, unstaged changes or unexpected untracked files at verification; tests
     1,526/1,526 and manual browser 7/7 PASS. Not a guarantee of complete security. Later documentation changes must be
     restaged and rescanned before the commit
-[ ] Merge commit by the human (Git is human-only)
-[ ] GitHub push by the human (final push clearance NOT granted)
+[x] Merge commit by the human (owner-confirmed 2026-12-25; merge commit 4f121e4)
+[x] GitHub push by the human (owner-confirmed 2026-12-25)
 [ ] AWS Gate 5 (separately human-owned)
 Historical evidence: F17 Gates 1-4 PASS were recorded by the contributing developer on that developer's laptop. The F17
 npm audit numbers come from that environment and do not overwrite the local SM-01/SM-02/SM-03 record; merged-tree
