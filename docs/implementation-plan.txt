@@ -1617,26 +1617,150 @@ HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8); Gates 2 and 3 approved 202
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 17 | FEATURE F17: Automatic low-stock alerts
-STATUS: PENDING
+STATUS: PROCESSING - AWS integration pending (Gates 1-4 PASS 2026-12-24; Gate 5 not started)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Derived current-stock alerts for 0=OUT_OF_STOCK, 0<stock<minimum=LOW_STOCK, stock>0 and stock>=minimum=HEALTHY
-  (human decision 2026-12-07); owner bell/count and alert list; auto-resolve after restock.
+  (human decision 2026-12-07); owner bell/count and alert list; auto-resolve after restock. F17-B (2026-12-24): one email to
+  the owner through outbox -> SQS -> Lambda -> SES.
 F17 REQUIREMENTS RECORDED 2026-12-07 (human, during F07 approval; F17 not started, needs its own proposal):
   - Owner Dashboard notification bell with unread low-stock alert count; details show ingredient name, remaining
     stock and minimum stock; automatic resolution when stock recovers to >= minimum (and > 0); duplicate
     notification prevention; authoritative inventory state in NestJS + PostgreSQL.
-  - PENDING HUMAN DECISION: email notifications to the configured Owner email via Transactional Outbox -> Amazon SQS
-    -> AWS Lambda -> Amazon SES. This conflicts with "Additional Mandatory Implementation Requirements" section 3.2
-    ("Do not implement email notifications, Amazon SES ..."); to be resolved by the human developers before F17.
-    AWS/Terraform/Vault remain human-owned.
-ACCEPTANCE CRITERIA: Healthy excluded from alerts; exact threshold still low; alert count refreshes.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+  - Email via Transactional Outbox -> Amazon SQS -> AWS Lambda -> Amazon SES. RESOLVED 2026-12-24: the human approved it as
+    mandatory within F17. AWS/Terraform/Vault remain human-owned.
+CORRECTIONS 2026-12-24 (human-approved with F17):
+  - Section 3.2 "Do not implement email notifications, Amazon SES ..." no longer applies to F17 (note added there).
+  - "Exact threshold still low" (old acceptance text) contradicted the decision of 2026-12-07: exactly at the minimum is HEALTHY.
+  - The requirements document lets the bell show active alerts; the human decided on the unread count.
+ACCEPTANCE CRITERIA: Healthy (also exactly at the minimum) excluded from alerts; one open alert per ingredient; alert count
+  refreshes; an email failure never affects stock; COMPLETED only after Gate 5.
+APPROVED SCOPE (2026-12-24, "Approve F17", decisions D1-D12 with the mandatory corrections of that message):
+  Gate 1 offline (this record). Gate 2 migration and permission hardening, Gate 3 live database, Gate 4 browser, Gate 5 AWS:
+  separate approval each. F18 may start after Gate 4 while F17 stays "PROCESSING - AWS integration pending".
+  Order cancellation (PENDING orders only) is NOT part of F17; it stays an unresolved requirement without an owner feature.
+IMPLEMENTATION SUMMARY (Gate 1, 2026-12-24):
+  ALERT EPISODE (stock_alerts; written in the transaction of the stock, minimum or archive change):
+    HEALTHY -> LOW or OUT  opens an episode: version 1, unread, email event
+    LOW -> LOW             nothing
+    LOW -> OUT             same episode: version + 1, unread, OUT event
+    OUT -> LOW             same episode: severity LOW, version and read state kept, no email
+    LOW or OUT -> HEALTHY  resolved (STOCK_RECOVERED or MINIMUM_CHANGED); the next low opens a new episode
+    archived               resolved (ARCHIVED), no email; unarchived while low: new episode with email
+    initial or reconciled  an ingredient created low, and an alert opened by the reconciler, send no email because no
+                           transition was observed; a later escalation of the same episode does send one
+  OUTBOX EVENT (notification_outbox; one row per episode and severity, the id never changes):
+    PENDING -> PUBLISHED   SQS accepted the message (final)
+    PENDING -> SUPERSEDED  no longer true at publication: ALERT_RESOLVED, INGREDIENT_ARCHIVED, SEVERITY_CHANGED, EXPIRED (24 h)
+    PENDING -> PENDING     failed attempt: retry after 1 min, doubling up to 60 min, half of it random
+    PENDING -> FAILED      after 12 attempts (about 5 to 6 hours), with an error log
+    SUPERSEDED or FAILED -> PENDING  when the same episode reaches that severity again
+  - Lock order everywhere: order -> ingredients (by id) -> alerts -> outbox.
+  - Relay every 15 s, up to 10 events, one at a time: claim (FOR UPDATE SKIP LOCKED, 60 s lease with a random token), re-check
+    under the alert row lock, commit, publish (10 s limit) without any database lock, record the outcome only with the same token.
+  - Emails wait 2 minutes, so a corrected typing mistake sends nothing.
+  - Recipient: the email of the one active OWNER at publication. None, several or an invalid address: nothing is sent, error log,
+    retry. The address is not stored in PostgreSQL; the SQS message contains it.
+  - Reconciler at startup and every 5 minutes, batches of 200, one short transaction per wrong ingredient. It corrects the
+    current state but cannot reconstruct missed changes; direct database edits of stock are not supported.
+  - STOCK_EMAIL_ENABLED=false by default: no AWS call. Events collect (at most two per episode); after enabling, only true events
+    younger than 24 h are sent.
+  - Frontend: Owner header bell (99+), panel, Low Stock Alerts page (out of stock first), mark read / all read, Restock link,
+    30 s polling, paused in hidden tabs, immediate refresh after stock changes in the same browser.
+  - Lambda lambda/low-stock-notifier: contract, states, failure table, AWS resources, IAM and alarms in its README.md.
+FILES CHANGED:
+  NEW backend: prisma/migrations/20261224120000_f17_stock_alerts_outbox/migration.sql; src/stock-alerts/ (stock-alert-sync,
+    stock-alerts.service, .controller, .module, .types, dto, stock-alert-reconciler, 2 specs); src/notifications/
+    (outbox-relay.service, sqs-publisher, stock-email-message, notifications.module, 1 spec); src/common/periodic-task.ts
+    (+ spec), src/common/error-code.ts; test/stock-alerts.e2e-spec.ts, test/support/fake-stock-alerts-db.ts,
+    test/db-isolated/f17-stock-alerts.db-spec.ts (NOT RUN).
+  NEW frontend: features/stock-alerts/ (stock-alerts-api.ts, use-stock-alerts.ts, alert-list.tsx, notification-bell.tsx);
+    routes/low-stock-page.tsx (+ test).
+  NEW lambda/low-stock-notifier: index.mjs, src/ (5 files), test/, events/sample-event.json, package.json + lock, README.md,
+    .env.example.
+  MODIFIED (approved): backend ingredients.service.ts, inventory.service.ts, kitchen.service.ts (one call each path),
+    schema.prisma, app.module.ts, env.validation.ts (+ spec), .env.example, package.json + lock; test fakes (ingredients,
+    inventory, kitchen); contract and migration specs (6 files); frontend staff-shell.tsx, icon.tsx, navigation.ts, router.tsx,
+    shells.test.tsx (its "coming soon" example is now Waiter > Tables, F20); README.md; docs (4 files).
+API ENDPOINTS: GET /api/v1/inventory/low-stock, GET /api/v1/inventory/low-stock/count, POST /api/v1/inventory/low-stock/read.
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-24): PASS. No migration, live database test, AWS call or browser test was run.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 677/677 (72 new); test:e2e 300/300 (21 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 292/292 (12 new).
+  - lambda: npm test 50/50 with mocked SES and DynamoDB.
+  - In a first run with three suites at once, 2 tests timed out (check-contract.spec.ts, recipe-dialog.test.tsx). Both passed
+    twice alone, and both full suites then passed one after another.
+  - npm audit: backend 13 findings (1 critical, 6 high, 6 moderate), the same 13 as with the F16 lock file; lambda 0; frontend 8
+    (1 critical, 7 moderate), production dependencies 0. The critical one is cross-spawn, already present before F17. Nothing
+    was upgraded (S-DEP-1/2).
+  - The 9 new CHECK constraints are compared with a predicted PostgreSQL form; test:db:schema-check confirms it at Gate 2.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Spoofing / elevation: OWNER only on the server, 401/403 and Origin tested. Tampering: strict DTO; the client sends only ids and
+    versions; the Lambda refuses messages whose type and stock disagree. Repudiation: who read an alert and when; no DELETE after
+    the hardening. Disclosure: no-store, no address in the database, logs with ids and codes only. DoS: rate limits, batches,
+    bounded attempts, SES send slot. Injection: ORM or bound parameters; HTML escaped; control characters refused.
+  - AWS: SDK default credential chain, no keys in files. Business emails stay separate from security monitoring and n8n.
+KNOWN LIMITATIONS / BLOCKERS:
+  - Not exactly once: a crash or timeout after SQS or SES accepted a message can cause a second email.
+  - The stock can change between the re-check and the delivery; the email shows the amounts with their time.
+  - Out of stock and then low again within the 2 minutes sends no email; the bell still shows the alert.
+  - An already published OUT event is not sent again if the same episode runs out a second time; the bell becomes unread again.
+  - Restock opens Stock In without selecting the ingredient (that page is a completed F08 file).
+  - PUBLISHED and SENT mean accepted by AWS, not delivered to the inbox.
+  - Outbox and alert rows are kept. A clean-up can only be run by the human as restaurant_migrator.
+MANUAL RECOVERY of FAILED events (human, as restaurant_migrator, after fixing the cause):
+  UPDATE notification_outbox SET status = 'PENDING', attempts = 0, activated_at = now(), available_at = now()
+   WHERE status = 'FAILED';
+  The relay re-checks every event, so outdated ones are still dropped.
+GATE 2 PROCEDURE (human-approved 2026-12-24 "Approve Gate 2"; needed on both laptops):
+  Targets: restaurant_dev, restaurant_test; read-only or disposable: restaurant-dev-shadow, restaurant_schema_check.
+  Roles: restaurant_migrator deploys, the human runs the REVOKE, restaurant_app is only checked.
+  1. Stop the backend. Preflight: npm run db:assert-isolation; npm run db:migrate:status (only the F17 migration pending).
+  2. Backups with pg_dump -Fc of both databases outside the repository.
+  3. npm run db:migrate:check-shadow; npm run test:db:schema-check.
+  4. npm run db:migrate:deploy; npx prisma migrate deploy --config prisma.test-db.config.ts
+  5. Before any backend start, in restaurant_dev AND restaurant_test:
+       REVOKE DELETE ON public.stock_alerts, public.notification_outbox FROM restaurant_app;
+  6. Check in both databases (expected: t, t, t, f, f for both rows):
+       SELECT t AS table_name, has_table_privilege('restaurant_app', t, 'SELECT') AS sel,
+              has_table_privilege('restaurant_app', t, 'INSERT') AS ins, has_table_privilege('restaurant_app', t, 'UPDATE') AS upd,
+              has_table_privilege('restaurant_app', t, 'DELETE') AS del, has_table_privilege('restaurant_app', t, 'TRUNCATE') AS trunc
+         FROM unnest(ARRAY['public.stock_alerts', 'public.notification_outbox']) AS t;
+  7. npm run test:db; npm run db:verify-roles; then the backend may start.
+  Recovery: the migration is one transaction, so a failure leaves nothing behind (then prisma migrate resolve, after reporting).
+  After success the tables are additive: the F16 backend runs unchanged with them. Dropping them or restoring a backup needs
+  separate approval.
+GATE 2 RESULTS (2026-12-24, first laptop): PASS. The second laptop still needs the whole procedure.
+  - Preflight PASS: isolation, backend stopped, no other sessions, PostgreSQL 17.12, only the F17 migration pending in both.
+  - Backups: E:/db-backups/restaurant_dev-before-f17-20261224.dump (60,566 bytes) and restaurant_test-before-f17-20261224.dump
+    (133,801 bytes); pg_restore --list reads both.
+  - check-shadow: "No difference detected". test:db:schema-check 10/10, which confirms the 9 new CHECK forms.
+  - Migration applied to restaurant_dev and restaurant_test; both "up to date". Row counts and stock checksum of the existing
+    tables are unchanged; both new tables are empty.
+  - REVOKE DELETE on both tables run in both databases by Claude as restaurant_migrator, because the user asked Claude to do it
+    instead of using pgAdmin. Checked: SELECT, INSERT, UPDATE yes; DELETE, TRUNCATE no. No other privilege was changed.
+  - npm run test:db 52/52; npm run db:verify-roles 24/24. The backend was not started.
+GATE 3 RESULTS (2026-12-24, "Approve Gates 3 and 4"; restaurant_app @ restaurant_test): PASS.
+  - npm run test:db:isolated -- f17-stock-alerts: 6/6; only this file was run. Lifecycle; three concurrent stock changes with two
+    reconcilers give one alert and one event; version-aware reading; two relays publish once and stock can change during the
+    publication (stub, no AWS); superseding and fencing; DELETE denied, second open alert and inconsistent rows refused.
+  - restaurant_test: +6 archived ingredients, 17 movements, 7 alerts, 9 events (permanent). restaurant_dev unchanged.
+  - NOT RUN live: the alert written by a kitchen order deduction (offline PASS; same function and lock order).
+GATE 4 RESULTS (2026-12-24, localhost, restaurant_dev, run by Claude): PASS.
+  - First start: the reconciler opened 3 alerts (Flour, egg, Mozzarella) without email events; relay "stock_email_disabled".
+  - Test ingredient "ZZ F17 test": healthy -> no alert; waste -> low, bell 3 -> 4 within 1.5 s; Mark all read -> bell empty, alerts
+    stay listed; stock 0 -> unread again, listed first as out of stock; stock-in sent outside the page to exactly the minimum
+    -> alert ended, page updated by polling after 28 s; low again, then archived -> alert ended.
+  - Stale version ignored; unknown field and repeated id 400. Guest 401, Kitchen and Waiter 403 on all three routes and no bell.
+    No 5xx; no names or addresses in the F17 log lines.
+  - Escape closes the panel and returns the focus; 375 px dark mode without overflow, touch targets at least 44 px.
+  - Fixed after the check: on phones the bell made "Sign out" wrap (staff-shell.tsx). Frontend lint, typecheck, build 0 and
+    292/292 afterwards.
+  - Data kept in restaurant_dev: the archived test ingredient with 5 movements, 5 alerts and 3 pending events (dropped as
+    outdated when email is enabled). The 5 real ingredients are unchanged; their 3 alerts are marked as read, still active.
+HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D12 with corrections); Gates 2, 3 and 4 approved 2026-12-24. Gate 5 and
+  completion: not granted.
+  S-F16-1, S-F06-1, S-F07-1, S-F09-1, S-DEP-1 and S-DEP-2 stay pending.
+COMMIT RECOMMENDATION: feat(inventory): add low-stock alerts with email outbox and notifier
 
 PHASE 18 | FEATURE F18: Owner dashboard and basic analytics
 STATUS: PENDING
@@ -1902,6 +2026,9 @@ Low-stock notifications must remain within the NestJS, PostgreSQL, and Owner Das
 - Maintain consistency between inventory quantities and notification states.
 
 Do not implement email notifications, Amazon SES, or a dedicated low-stock email Lambda function.
+
+> CORRECTION 2026-12-24 (human-approved with F17): the sentence above no longer applies to F17. Email through the transactional
+> outbox, Amazon SQS, AWS Lambda and Amazon SES is approved and mandatory within F17. See the PHASE 17 record.
 
 ## 4. Application-Wide UI/UX and Theme
 

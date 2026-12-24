@@ -307,6 +307,24 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
 - Live verification: `npm run test:db:isolated` also runs `test/db-isolated/f06-tables-concurrency.db-spec.ts`
   (restaurant_test only; table numbers 9000-9999; deletes only the rows it created).
 
+### 7.4 Low-stock alerts and emails (F17)
+
+- **Status:** `0` = out of stock; `0 < stock < minimum` = low; otherwise healthy (exactly at the minimum is healthy).
+- **Bell and page (Owner only):** every stock change updates the alert in the same database transaction. An alert is unread
+  when it opens and again when it gets worse (low -> out). Reading only clears the bell; the alert ends when the stock is back
+  at the minimum, the minimum is lowered, or the ingredient is archived. Other devices see changes at their next poll (30 s).
+- **Emails are off by default** (`STOCK_EMAIL_ENABLED=false`): no AWS service is called and the in-app alerts work fully.
+  Events still collect in `notification_outbox`; when emails are switched on, events older than 24 hours or no longer true
+  are dropped, so there is no flood.
+- **When on**, `STOCK_EMAIL_QUEUE_URL` and `AWS_REGION` are required. Never put AWS keys in `.env`; the SDK default credential
+  chain is used. An email goes to the one active Owner about two minutes after the change. With no Owner, or more than one, nothing
+  is sent and an error is logged.
+- **Consumer, AWS requirements, permissions and failure handling:** `lambda/low-stock-notifier/README.md`.
+- **Do not edit stock directly in the database.** A check at startup and every 5 minutes corrects the alerts, but it cannot
+  know what happened in between and sends no email for alerts it opens.
+- **After pulling F17 (both laptops):** stop the backend, `npm install`, apply the migration, run the `REVOKE` and its check, and
+  only then start the backend. Exact steps: `docs/implementation-plan.txt`, F17, "GATE 2 PROCEDURE".
+
 ## 8. Git hygiene
 
 Git operations are performed by the developer. `.gitignore` excludes all `.env*` files except `*.example`, build output and the generated Prisma client. `docs/` (including `implementation-plan.txt`, `progress-tracker.txt` and `endpoints.txt`) and `CLAUDE.md` are Git-tracked. Verify locally with:

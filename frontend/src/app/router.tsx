@@ -14,6 +14,7 @@ import { KitchenNewOrdersPage } from '../routes/kitchen-new-orders-page';
 import { KitchenPreparingPage } from '../routes/kitchen-preparing-page';
 import { KitchenReadyPage } from '../routes/kitchen-ready-page';
 import { LoginPage } from '../routes/login-page';
+import { LowStockPage } from '../routes/low-stock-page';
 import { MyOrdersPage } from '../routes/my-orders-page';
 import { NotFoundPage } from '../routes/not-found-page';
 import { OwnerOrdersPage } from '../routes/owner-orders-page';
@@ -59,6 +60,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'waiter-served') return <WaiterServedPage />;
       if (item.page.id === 'my-orders') return <MyOrdersPage />;
       if (item.page.id === 'billing') return <BillingPage />;
+      if (item.page.id === 'low-stock') return <LowStockPage />;
       return <StaffPage />;
   }
 }

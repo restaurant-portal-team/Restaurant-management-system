@@ -6,6 +6,7 @@
  * test/db-isolated/f08-inventory.db-spec.ts (needs separate approval).
  */
 import { randomUUID } from 'node:crypto';
+import { createFakeAlertTables } from './fake-stock-alerts-db.js';
 
 export interface FakeStockIngredient {
   id: string;
@@ -80,6 +81,7 @@ export function createFakeInventoryDb(
 ) {
   const ingredients = initial.map((i) => ({ ...i }));
   const movements = initialMovements.map((m) => ({ ...m }));
+  const alertTables = createFakeAlertTables(() => ingredients);
   const sql: string[] = [];
   const failures = new Map<Op, Error[]>();
   const hooks: Partial<Record<Op, () => void>> = {};
@@ -137,6 +139,7 @@ export function createFakeInventoryDb(
   };
 
   const ingredient = {
+    findMany: ({ where }: { where: Record<string, unknown> }) => settle(() => alertTables.findStockStates(where)),
     findUnique: ({ where, select }: { where: { id: string }; select?: Record<string, unknown> }) =>
       settle(() => {
         const row = ingredients.find((i) => i.id === where.id);
@@ -237,17 +240,20 @@ export function createFakeInventoryDb(
   const snapshot = () => ({
     ingredients: ingredients.map((i) => ({ ...i })),
     movements: movements.map((m) => ({ ...m })),
+    alerts: alertTables.snapshot(),
   });
   const restore = (state: ReturnType<typeof snapshot>) => {
     ingredients.splice(0, ingredients.length, ...state.ingredients);
     movements.splice(0, movements.length, ...state.movements);
+    alertTables.restore(state.alerts);
   };
-  const txClient = { ingredient, inventoryMovement, $executeRaw, $queryRaw };
+  const txClient = { ingredient, inventoryMovement, ...alertTables.models, $executeRaw, $queryRaw };
   let queue: Promise<unknown> = Promise.resolve();
 
   return {
     ingredients,
     movements,
+    alertTables,
     sql,
     hooks,
     failNext(op: Op, error: Error) {

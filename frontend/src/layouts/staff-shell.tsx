@@ -4,6 +4,7 @@ import { NAVIGATION, shellBasePath } from '../app/navigation';
 import { Dialog } from '../components/ui/dialog';
 import { Icon } from '../components/ui/icon';
 import { roleLabel, type StaffRole } from '../features/auth/auth-api';
+import { NotificationBell } from '../features/stock-alerts/notification-bell';
 import { AccountMenu } from './account-menu';
 import { Brand, SkipLink } from './brand';
 import { SidebarNav } from './sidebar-nav';
@@ -34,7 +35,7 @@ export function StaffShell({ role }: { role: StaffRole }) {
       <div className="flex min-h-dvh min-w-0 flex-col">
         <header className="sticky top-0 z-30 border-b border-line bg-surface/80 backdrop-blur-md">
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-            <div className="flex items-center gap-2 lg:invisible">
+            <div className="flex min-w-0 items-center gap-2 lg:invisible">
               <button
                 type="button"
                 onClick={() => {
@@ -51,7 +52,10 @@ export function StaffShell({ role }: { role: StaffRole }) {
                 <Brand to={shellBasePath(role)} />
               </span>
             </div>
-            <AccountMenu />
+            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+              {role === 'OWNER' ? <NotificationBell /> : null}
+              <AccountMenu />
+            </div>
           </div>
         </header>
 

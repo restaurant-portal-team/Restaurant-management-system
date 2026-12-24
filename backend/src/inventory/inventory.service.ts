@@ -19,6 +19,7 @@ import {
   stockStatus,
 } from '../ingredients/quantity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { syncStockAlerts } from '../stock-alerts/stock-alert-sync.js';
 import { isTransientDbError } from '../tables/tables.service.js';
 import type { CreateAdjustmentDto, ListMovementsQuery } from './dto/inventory.dto.js';
 import {
@@ -186,7 +187,8 @@ class Replay {
  *   2. idempotency lookup FIRST: same key + same request_hash -> replay (no mutation); same key + different hash -> 409;
  *   3. archived -> 409; expectedStock / expectedStockVersion mismatch -> 409 (stale, incl. ABA);
  *   4. exact bigint arithmetic, PCS whole numbers, 0 <= new stock <= 10,000,000;
- *   5. UPDATE stock_quantity and stock_version = stock_version + 1, INSERT the movement with key + hash; COMMIT.
+ *   5. UPDATE stock_quantity and stock_version = stock_version + 1, INSERT the movement with key + hash;
+ *   6. F17: update the low-stock alert and its email event; COMMIT.
  * A unique violation on the idempotency index (a concurrent request with the same key on another ingredient) aborts the
  * transaction; the follow-up lookup runs in a fresh statement outside it.
  * Logging: action, type, ingredient id, actor id, request id only - never quantities, reasons or keys.
@@ -416,6 +418,7 @@ export class InventoryService {
       },
       select: { id: true },
     });
+    await syncStockAlerts(tx, [request.ingredientId], 'STOCK');
     return { movementId: movement.id };
   }
 

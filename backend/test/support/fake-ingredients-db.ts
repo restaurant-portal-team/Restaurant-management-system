@@ -6,6 +6,7 @@
  * test/db-isolated/f07-ingredients.db-spec.ts.
  */
 import { randomUUID } from 'node:crypto';
+import { createFakeAlertTables } from './fake-stock-alerts-db.js';
 
 export interface FakeIngredient {
   id: string;
@@ -72,6 +73,7 @@ export function createFakeIngredientsDb(
   const movements: FakeMovement[] = (refs.movements ?? []).map((m) => ({ ...m }));
   const recipes = [...(refs.recipes ?? [])];
   const requirements = [...(refs.requirements ?? [])];
+  const alertTables = createFakeAlertTables(() => ingredients);
   const sql: string[] = [];
   const transactions: unknown[] = [];
   const failures = new Map<Op, Error[]>();
@@ -105,9 +107,10 @@ export function createFakeIngredientsDb(
   };
 
   const ingredient = {
-    findMany: ({ select }: { select?: Record<string, unknown> } = {}) =>
+    findMany: ({ where, select }: { where?: Record<string, unknown>; select?: Record<string, unknown> } = {}) =>
       settle(() =>
-        [...ingredients]
+        ingredients
+          .filter((i) => where === undefined || alertTables.findStockStates(where).some((s) => s.id === i.id))
           .sort((a, b) => (a.nameKey < b.nameKey ? -1 : a.nameKey > b.nameKey ? 1 : 0))
           .map((row) => view(row, select)),
       ),
@@ -197,10 +200,12 @@ export function createFakeIngredientsDb(
   const snapshot = () => ({
     ingredients: ingredients.map((i) => ({ ...i })),
     movements: movements.map((m) => ({ ...m })),
+    alerts: alertTables.snapshot(),
   });
   const restore = (state: ReturnType<typeof snapshot>) => {
     ingredients.splice(0, ingredients.length, ...state.ingredients);
     movements.splice(0, movements.length, ...state.movements);
+    alertTables.restore(state.alerts);
   };
 
   const txClient = {
@@ -208,6 +213,7 @@ export function createFakeIngredientsDb(
     inventoryMovement,
     recipeIngredient,
     orderIngredientRequirement,
+    ...alertTables.models,
     $executeRaw,
     $queryRaw,
   };
@@ -218,6 +224,7 @@ export function createFakeIngredientsDb(
     movements,
     recipes,
     requirements,
+    alertTables,
     sql,
     transactions,
     failNext(op: Op, error: Error) {

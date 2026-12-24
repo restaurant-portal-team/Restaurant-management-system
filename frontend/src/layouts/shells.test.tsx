@@ -56,16 +56,16 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
   });
 
   it('shows an honest "coming soon" state (no fake data) for sections not built yet', async () => {
-    mockApi(signedInAs(OWNER));
-    renderRoute('/owner/inventory/alerts');
+    mockApi(signedInAs(WAITER));
+    renderRoute('/waiter/tables');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Low Stock Alerts' })).toBeInTheDocument();
-    expect(screen.getByText('Coming in F17')).toBeInTheDocument();
-    expect(screen.getByText(/Automatic low-stock alerts/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tables' })).toBeInTheDocument();
+    expect(screen.getByText('Coming in F20')).toBeInTheDocument();
+    expect(screen.getByText(/Waiter overview dashboard/)).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: 'Owner navigation' });
-    expect(within(nav).getByRole('link', { name: 'Low Stock Alerts' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
+    const nav = screen.getByRole('navigation', { name: 'Waiter navigation' });
+    expect(within(nav).getByRole('link', { name: 'Tables' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Waiter Overview' })).not.toHaveAttribute('aria-current');
   });
 
   it('My Profile shows the real signed-in account from /auth/me', async () => {

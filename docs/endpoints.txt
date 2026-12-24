@@ -40,3 +40,6 @@ POST /api/v1/orders/track
 GET /api/v1/billing/orders
 GET /api/v1/orders/:id/bill
 POST /api/v1/orders/:id/payments
+GET /api/v1/inventory/low-stock
+GET /api/v1/inventory/low-stock/count
+POST /api/v1/inventory/low-stock/read

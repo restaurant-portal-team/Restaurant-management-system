@@ -147,4 +147,26 @@ describe('validateEnv', () => {
       errorMessage({ ...validRaw, SESSION_ABSOLUTE_TTL_MINUTES: '60', SESSION_IDLE_TIMEOUT_MINUTES: '90' }),
     ).toContain('must not exceed');
   });
+
+  describe('stock emails (F17)', () => {
+    const queue = 'https://sqs.eu-west-1.amazonaws.com/000000000000/restaurant-low-stock';
+    const on = { ...validRaw, STOCK_EMAIL_ENABLED: 'true', STOCK_EMAIL_QUEUE_URL: queue, AWS_REGION: 'eu-west-1' };
+
+    it('is disabled by default and then ignores the AWS settings', () => {
+      const off = { STOCK_EMAIL_ENABLED: false, STOCK_EMAIL_QUEUE_URL: '', AWS_REGION: '' };
+      expect(validateEnv(validRaw)).toMatchObject(off);
+      expect(validateEnv({ ...on, STOCK_EMAIL_ENABLED: 'false', STOCK_EMAIL_QUEUE_URL: 'x' })).toMatchObject(off);
+    });
+
+    it('requires a queue URL and matching region when enabled, and never echoes them', () => {
+      expect(validateEnv(on)).toMatchObject({ STOCK_EMAIL_ENABLED: true, STOCK_EMAIL_QUEUE_URL: queue });
+      expect(errorMessage({ ...on, AWS_REGION: undefined })).toContain('AWS_REGION is required');
+      for (const url of [undefined, 'http://sqs.eu-west-1.amazonaws.com/000000000000/q', 'https://evil.example/q', queue.replace('eu-west-1', 'us-east-1')]) {
+        const message = errorMessage({ ...on, STOCK_EMAIL_QUEUE_URL: url });
+        expect(message).toContain('STOCK_EMAIL_QUEUE_URL must be');
+        expect(message).not.toContain('evil.example');
+      }
+      expect(errorMessage({ ...on, STOCK_EMAIL_ENABLED: 'yes' })).toContain('must be true or false');
+    });
+  });
 });

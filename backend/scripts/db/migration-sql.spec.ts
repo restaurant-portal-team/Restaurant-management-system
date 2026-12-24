@@ -36,6 +36,9 @@ const SESSIONS_MIGRATION = '20261120100000_staff_sessions';
 /** F08 (human-approved 2026-12-10): additive stock_version and idempotency columns. */
 const F08_MIGRATION = '20261210120000_f08_stock_version_idempotency';
 
+/** F17 (human-approved 2026-12-24): additive stock_alerts and notification_outbox tables. */
+const F17_MIGRATION = '20261224120000_f17_stock_alerts_outbox';
+
 /** Removes the approved DROP CONSTRAINT clauses (remediation migration only) before forbidden-statement scans. */
 function withoutApprovedDrops(folder: string, code: string): string {
   if (folder !== REMEDIATION_MIGRATION) return code;
@@ -369,6 +372,42 @@ describe('Prisma migrations (offline)', () => {
         'ALTER TABLE "inventory_movements" ADD CONSTRAINT "inventory_movements_idempotency_pair_chk" CHECK (("idempotency_key" IS NULL) = ("request_hash" IS NULL)), ADD CONSTRAINT "inventory_movements_request_hash_format_chk" CHECK ("request_hash" IS NULL OR "request_hash" ~ \'^[0-9a-f]{64}$\')',
         'COMMIT',
       ]);
+    });
+  });
+
+  describe('F17 stock alerts and outbox migration (approved 2026-12-24)', () => {
+    const sql = readMigration(F17_MIGRATION);
+    const code = stripComments(sql);
+    const statements = sqlStatements(sql);
+
+    it('exists and sorts last', () => {
+      expect(migrationFolders().at(-1)).toBe(F17_MIGRATION);
+    });
+
+    it('is additive only: three enums, two tables, five indexes and ALTER TABLE on the two new tables only', () => {
+      const other = statements.filter(
+        (s) =>
+          !/^(BEGIN|COMMIT|SET LOCAL |CREATE TYPE |CREATE TABLE "(stock_alerts|notification_outbox)" |CREATE (UNIQUE )?INDEX "(stock_alerts|notification_outbox)_|ALTER TABLE "(stock_alerts|notification_outbox)" ADD CONSTRAINT )/.test(s),
+      );
+      expect(other).toEqual([]);
+      expect(statements.filter((s) => s.startsWith('CREATE TYPE '))).toHaveLength(3);
+      expect(statements.filter((s) => s.startsWith('CREATE TABLE '))).toHaveLength(2);
+      expect(statements.filter((s) => /^CREATE (UNIQUE )?INDEX /.test(s))).toHaveLength(5);
+    });
+
+    it('allows one open episode per ingredient and one event per episode and severity', () => {
+      expect(code).toContain('CREATE UNIQUE INDEX "stock_alerts_open_key_key" ON "stock_alerts"("open_key");');
+      expect(code).toContain(
+        'CREATE UNIQUE INDEX "notification_outbox_alert_id_severity_key" ON "notification_outbox"("alert_id", "severity");',
+      );
+    });
+
+    it('uses ON DELETE RESTRICT for its three foreign keys, adds nine CHECKs and stores no address or name', () => {
+      const fks = code.match(/FOREIGN KEY .*$/gm) ?? [];
+      expect(fks).toHaveLength(3);
+      for (const fk of fks) expect(fk).toMatch(/ON DELETE RESTRICT ON UPDATE RESTRICT;$/);
+      expect(code.match(/ADD CONSTRAINT "[a-z_]+_chk"/g)).toHaveLength(9);
+      expect(code).not.toMatch(/"[a-z_]*(email|recipient|name)[a-z_]*"/);
     });
   });
 

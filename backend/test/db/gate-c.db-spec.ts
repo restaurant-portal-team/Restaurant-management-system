@@ -39,6 +39,8 @@ const APP_TABLES = [
   'order_ingredient_requirements',
   'inventory_movements',
   'payments',
+  'stock_alerts',
+  'notification_outbox',
 ] as const;
 
 const MIGRATION_SQL = readFileSync(
@@ -282,6 +284,9 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
         staff_setup_tokens: { upd: true, del: false },
         inventory_movements: { upd: false, del: false },
         payments: { upd: true, del: false },
+        // F17 (human REVOKE at Gate 2): alerts and outbox events are resolved or superseded, never deleted.
+        stock_alerts: { upd: true, del: false },
+        notification_outbox: { upd: true, del: false },
       };
       for (const table of APP_TABLES) {
         const result = await client.query<Record<string, boolean | string>>(

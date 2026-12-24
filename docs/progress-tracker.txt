@@ -5,7 +5,7 @@ Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
 Last Updated: 2026-12-24
-Current Phase: none in progress (F16 COMPLETED 2026-12-24; next: F17, needs proposal and approval)
+Current Phase: F17 PROCESSING - AWS integration pending (Gates 1-4 PASS 2026-12-24); next: F18, needs proposal and approval
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -15,9 +15,9 @@ README.md, docs/api-endpoints.txt or prior approved session records, not re-run 
 
 OVERALL PROGRESS
 - Completed Phases: 16 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16)
-- In Progress: 0
-- Pending Phases: 5 (F17-F21)
-- Verified Tasks: 269 / 322 (F01-F16 269)
+- In Progress: 1 (F17)
+- Pending Phases: 4 (F18-F21)
+- Verified Tasks: 290 / 335 (F01-F16 269, F17 21)
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-DEP-1/S-DEP-2 (pre-existing dependency findings), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu tables), S-F16-1 (UPDATE on payments). After pulling F08 the second developer must run db:migrate:deploy
@@ -619,30 +619,51 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F17 - Automatic low-stock alerts
-Status: PENDING
-Dependencies: Prior approved foundation and relevant completed modules (F07, F08)
-Progress: 0 / 11
+Status: PROCESSING - AWS integration pending (Gates 1-4 PASS 2026-12-24; Gate 5 waits for the AWS infrastructure;
+the second laptop still needs the Gate 2 procedure)
+Dependencies: Prior approved foundation and relevant completed modules (F07, F08, F12)
+Progress: 21 / 24
+Note (2026-12-24): the list was extended from 11 to 24 items for the approved F17-A and F17-B scope. Two old items were
+wrong ("0 < stock <= minimum = LOW_STOCK", "stock exactly at the minimum is still LOW_STOCK") and now follow the human
+decision of 2026-12-07.
 
 Backend:
-[ ] GET /api/v1/inventory/low-stock derives alerts from current stock
-[ ] Classification: 0 = OUT_OF_STOCK, 0 < stock <= minimum = LOW_STOCK, stock > minimum = HEALTHY (excluded)
-[ ] Alerts auto-resolve after restock
+[x] Status rules: 0 = OUT_OF_STOCK, 0 < stock < minimum = LOW_STOCK, otherwise HEALTHY (unit PASS 2026-12-24)
+[x] GET /inventory/low-stock and /count (unit/e2e PASS 2026-12-24)
+[x] POST /inventory/low-stock/read, version-aware (unit/e2e PASS 2026-12-24)
+[x] One alert episode per ingredient: open, escalate, resolve, archive, unarchive (unit PASS 2026-12-24)
+[x] Alert and email event written with the stock change, rolled back together (offline + live PASS 2026-12-24)
+[x] Reconciler at startup and every 5 minutes (offline + live PASS 2026-12-24)
+[x] Outbox relay: lease and fencing, re-check, retry, off by default (offline PASS 2026-12-24, mocked SQS)
+
+Database:
+[x] Migration applied to restaurant_dev and restaurant_test (Gate 2, 2026-12-24, first laptop)
+[x] DELETE revoked from restaurant_app on both new tables, both databases (Gate 2, 2026-12-24, first laptop)
 
 Frontend:
-[ ] Owner notification bell with count
-[ ] Alert list
-[ ] Alert count refreshes
+[x] Owner notification bell with unread count (frontend tests + browser PASS 2026-12-24)
+[x] Alert panel and Low Stock Alerts page (frontend tests + browser PASS 2026-12-24)
+[x] Alert count refreshes (frontend tests + browser PASS 2026-12-24)
+
+AWS / Lambda:
+[x] Email consumer: validation, deduplication, SES rate, partial failures (offline PASS 2026-12-24, mocked AWS)
+[ ] AWS infrastructure created (human)
+[ ] Real email sent and received (Gate 5)
 
 Security:
-[ ] Owner-only access
+[x] Owner-only access and Origin check (e2e PASS 2026-12-24)
+[x] No recipient stored in the database; logs without addresses, names or quantities (offline PASS 2026-12-24)
+[x] Dependency audit: F17 packages add no finding (2026-12-24)
 
 Testing / Verification:
-[ ] Stock exactly at the minimum is still LOW_STOCK
-[ ] HEALTHY items excluded from alerts
+[x] Stock exactly at the minimum is HEALTHY (unit PASS 2026-12-24)
+[x] HEALTHY items excluded from alerts (unit/e2e PASS 2026-12-24)
+[x] Live database tests (Gate 3, 6/6 PASS 2026-12-24; order deduction not run live)
+[x] Browser tests (Gate 4 PASS 2026-12-24)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-24, D1-D12 with corrections)
+[ ] Completion approved after verification (only after Gate 5)
 
 ---------------------------------------------------------------------------------------------------
 

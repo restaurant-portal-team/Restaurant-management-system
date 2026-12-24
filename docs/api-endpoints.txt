@@ -883,6 +883,47 @@ TEST EVIDENCE: as above.
 NOTES / CHANGE HISTORY: 2026-12-24 created in F16. The requirements document names it POST /orders/:id/pay - recorded
         discrepancy. No endpoint changes or deletes a payment (D7).
 
+FEATURE ID: F17
+METHOD + PATH: GET /api/v1/inventory/low-stock
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. Needs the F17 migration.
+AUTH / ROLES: session required (401); OWNER only - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: none.
+SUCCESS RESPONSE: 200 {activeCount, unreadCount, alerts: [{id, version, ingredientId, ingredientName, unit, stockQuantity,
+        minimumStock (exact decimal strings), stockStatus LOW_STOCK | OUT_OF_STOCK, openedAt, isRead}]}. OUT_OF_STOCK first, then
+        the oldest. At most 1000 (the ingredient limit). Cache-Control: no-store.
+ERROR RESPONSES: 401; 403; 429 (global limit).
+BACKEND CONTROLLER / SERVICE: stock-alerts.controller.ts -> stock-alerts.service.ts list
+FRONTEND CONSUMER: features/stock-alerts (bell panel) and routes/low-stock-page.tsx
+TEST EVIDENCE: stock-alerts.service.spec.ts, test/stock-alerts.e2e-spec.ts, routes/low-stock-page.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F17.
+
+FEATURE ID: F17
+METHOD + PATH: GET /api/v1/inventory/low-stock/count
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. Needs the F17 migration.
+AUTH / ROLES: session required (401); OWNER only - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: none.
+SUCCESS RESPONSE: 200 {activeCount, unreadCount}, computed like the list. Cache-Control: no-store.
+ERROR RESPONSES: 401; 403; 429 (global limit).
+BACKEND CONTROLLER / SERVICE: stock-alerts.controller.ts -> stock-alerts.service.ts counts
+FRONTEND CONSUMER: features/stock-alerts/notification-bell.tsx (every 30 s while the tab is visible)
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F17.
+
+FEATURE ID: F17
+METHOD + PATH: POST /api/v1/inventory/low-stock/read
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. Needs the F17 migration.
+AUTH / ROLES: session and allowed Origin required (401 / 403); OWNER only - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: {"alerts": [{"id": UUID, "version": integer 1-2147483647}]}, 1-1000 items. A repeated id, a wrong type or
+        any other field -> 400.
+RULES: marks an alert only if it is open, unread and still has exactly this version. An older version (the alert got worse in
+        between), a resolved, already read or unknown alert is ignored, not an error. Reading never resolves an alert.
+SUCCESS RESPONSE: 200 {marked, ignored, activeCount, unreadCount}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 429 (60 requests per minute); 503 (busy, nothing changed).
+BACKEND CONTROLLER / SERVICE: stock-alerts.controller.ts -> stock-alerts.service.ts markRead. Log: stock_alerts_read (count, actor).
+FRONTEND CONSUMER: features/stock-alerts (Mark read, Mark all read)
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F17.
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -937,7 +978,9 @@ F15  POST   /api/v1/orders/track                IMPLEMENTED (offline, live, brow
 F16  GET    /api/v1/billing/orders              IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F16  GET    /api/v1/orders/:id/bill             IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F16  POST   /api/v1/orders/:id/payments         IMPLEMENTED (offline, live, browser PASS 2026-12-24)
-F17  GET    /api/v1/inventory/low-stock         PLANNED
+F17  GET    /api/v1/inventory/low-stock         IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F17  GET    /api/v1/inventory/low-stock/count   IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F17  POST   /api/v1/inventory/low-stock/read    IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F18  GET    /api/v1/dashboard/owner             PLANNED
 F19  GET    /api/v1/dashboard/kitchen           PLANNED
 F20  GET    /api/v1/dashboard/waiter            PLANNED
