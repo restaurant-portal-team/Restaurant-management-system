@@ -661,120 +661,966 @@ COMMIT RECOMMENDATION: Gate 1 code: feat(ingredients): add owner ingredient cata
   verification records: docs(ingredients): record live and browser verification for F07
 
 PHASE 08 | FEATURE F08: Inventory restock and adjustments
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-16)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner records stock-in, waste and corrections with reasons and audit movements; protect against negative stock.
 ACCEPTANCE CRITERIA: Atomic stock updates and movement records; audit trail; concurrent adjustments tested.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-12-10, "Confirm, implement F08"; branch feature/inventory-adjustments):
+  - OWNER-only POST /api/v1/inventory/adjustments (STOCK_IN quantity > 0, optional note; WASTE quantity > 0 + reason;
+    ADJUSTMENT countedStock + reason, server-computed non-zero delta; STOCK_OUT never accepted; conflicting or unknown
+    fields -> 400; no cost fields) and GET /api/v1/inventory/movements (keyset pagination by created_at DESC, id DESC;
+    strict cursor/filters; archived ingredients included; current - not historical - ingredient and actor names).
+  - Exact F07 quantity utilities; PCS whole numbers; stock 0..10,000,000; insufficient stock -> 409; archived -> 409.
+  - Concurrency (A2 Option 1): SELECT ... FOR UPDATE per the F07 row-locking protocol; mandatory expectedStock AND
+    expectedStockVersion; persistent Idempotency-Key (UUID header, required) with SHA-256 request_hash of a canonical
+    validated request incl. actor; replay check before stale/version/archive checks; same key + same request -> replay
+    of the stored movement (reconstructed response, never a new movement or version increment); same key + different
+    request -> 409 without disclosing details; unique-violation follow-up lookup in a fresh transaction.
+  - Additive migration 20261210120000_f08_stock_version_idempotency (approved 2026-12-10): ingredients.stock_version
+    BIGINT NOT NULL DEFAULT 0 (+ non-negative CHECK); inventory_movements.idempotency_key UUID NULL UNIQUE,
+    request_hash CHAR(64) NULL (+ pair CHECK and lowercase-hex format CHECK). Migration files only; EXECUTION NOT
+    APPROVED (a guarded execution proposal is required before Gate 2).
+  - F07 integration: stock_version increments on actual unit / minimum / archive changes (not on name-only or identical
+    values); new ingredients start at 0; F07 API contracts unchanged.
+  - Approved test maintenance: migration-sql.spec.ts (additive ALTER folding + negative drift tests), migration-history
+    list, CHECK contract (48), check-contract.spec.ts, shells.test.tsx example -> F17 page, F07 tests/support.
+  - No AWS/F17; costs deferred to the financial phase; S-F06-1 and S-F07-1 stay pending.
+IMPLEMENTATION SUMMARY (2026-12-13, Gate 1 offline only; migration NOT executed anywhere):
+  - Migration backend/prisma/migrations/20261210120000_f08_stock_version_idempotency/migration.sql: Prisma-generated block
+    taken verbatim from an OFFLINE `prisma migrate diff --from-schema <F07 schema> --to-schema <F08 schema> --script`
+    (ADD COLUMN stock_version BIGINT NOT NULL DEFAULT 0; ADD COLUMN idempotency_key UUID, request_hash CHAR(64); CREATE
+    UNIQUE INDEX inventory_movements_idempotency_key_key) + three hand-written CHECKs (stock_version >= 0; key/hash
+    pair; request_hash lowercase 64-hex). BEGIN/COMMIT, lock_timeout 5s, statement_timeout 60s. Locking/scanning impact
+    documented in the file header (ACCESS EXCLUSIVE until COMMIT; index build scans and blocks writes; CHECK validation
+    scans each table).
+  - Backend backend/src/inventory/: InventoryController (OWNER; POST adjustments 201 / replay 200; GET movements; no
+    update/delete), InventoryService (row lock -> idempotency lookup -> archive/stale/version checks -> exact bigint
+    arithmetic -> stock + stock_version + 1 + movement insert in one transaction; fresh-statement lookup after an
+    idempotency unique violation; only that index is treated as an idempotency conflict), request-hash.ts (UUID key,
+    canonical SHA-256 incl. actor), inventory.types.ts (views, strict keyset cursor). Reuses the F07 quantity utilities.
+  - F07 integration: IngredientsService.update increments stock_version on actual unit / minimum / archive changes
+    only; protocol documented in ingredients.types.ts (mandatory for F12 and every future stock mutation path).
+  - CORS allowlist +Idempotency-Key (backend/src/app.setup.ts); api-client optional request headers
+    (frontend/src/lib/api-client.ts) - both human-approved 2026-12-13.
+  - Frontend: /owner/inventory/adjustments (ingredient picker of active ingredients, current stock + status, Stock in /
+    Waste / Count correction tabs, exact g/kg ml/L preview with new stock and status, required reason, duplicate-click
+    guard, confirmed success vs confirmed rejection vs UNKNOWN outcome with "Retry safely" reusing the same key and
+    payload, 409 -> authoritative stock reloaded and review required) and /owner/inventory/history (filters, keyset
+    "Load more", archived ingredients included, current names).
+API ENDPOINTS: POST /api/v1/inventory/adjustments, GET /api/v1/inventory/movements (docs/api-endpoints.txt and
+  docs/endpoints.txt).
+FILES CHANGED:
+  NEW backend: prisma/migrations/20261210120000_f08_stock_version_idempotency/migration.sql;
+    src/inventory/{inventory.module,inventory.controller,inventory.service,inventory.service.spec,inventory.types,
+    request-hash}.ts, src/inventory/dto/inventory.dto.ts; test/inventory.e2e-spec.ts; test/support/fake-inventory-db.ts;
+    test/db-isolated/f08-inventory.db-spec.ts (8/8 PASS live 2026-12-16);
+    prisma.test-db.config.ts (Gate 2, guarded restaurant_test migration config).
+  NEW frontend: src/features/inventory/{inventory-api,use-inventory,idempotency,idempotency.test,stock-math}.ts;
+    src/routes/stock-adjustments-page.tsx (+ .test.tsx), src/routes/stock-history-page.tsx (+ .test.tsx).
+  MODIFIED (approved integration): backend/prisma/schema.prisma (3 fields; Prisma formatter realigned the
+    InventoryMovement field columns only), backend/src/app.module.ts, backend/src/app.setup.ts (CORS header),
+    backend/src/ingredients/{ingredients.service,ingredients.types}.ts, backend/src/ingredients/ingredients.service.spec.ts
+    (+6 tests), backend/test/support/fake-ingredients-db.ts, backend/test/ingredients.e2e-spec.ts (bigint-safe snapshot),
+    backend/scripts/db/migration-sql.spec.ts (strict additive-ALTER folding, F08 policy block, negative drift tests),
+    backend/scripts/db/check-contract.spec.ts (count 48, negative test), backend/test/contracts/check-constraints.ts
+    (+3), backend/test/db/migration-history.db-spec.ts (+1 name), frontend/src/lib/api-client.ts (headers option),
+    frontend/src/app/{navigation,router}.ts(x), frontend/src/layouts/shells.test.tsx (example -> F17 Low Stock Alerts,
+    verified route/heading/description/label), docs.
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-13; no command connected to a database):
+  - Backend: lint PASS, typecheck PASS, build PASS, prisma validate PASS, prisma generate (local client only); unit
+    432/432 PASS (was 377: inventory 32, F07 version protocol 6, migration policy/negative drift and contract tests);
+    e2e 130/130 PASS (was 107; +23 inventory: CORS preflight allows Idempotency-Key only for the web origin, 401/403
+    incl. replays, CSRF, create 201 / replay 200 / reused key 409 without details, validation and mass assignment incl.
+    STOCK_OUT and cost fields, stale/archived/insufficient 409, history validation, no update/delete routes).
+  - migration-sql.spec.ts 42/42 (drift test with folding of the approved ADD COLUMN statements; negative tests: wrong
+    type, missing column, wrong default, nullability, missing index all detected; unrecognised statements throw);
+    check-contract.spec.ts 54/54 (48 contracts; missing-CHECK negative test).
+  - Frontend: lint PASS, typecheck PASS, build PASS; tests 142/142 PASS (was 125; +17).
+  - Known reliability concern: the offline Prisma CLI diff tests stalled once more during development (35 s) and passed
+    on re-run; timeouts unchanged.
+  - Live steps were NOT RUN at Gate 1; they were executed at Gate 2 (below). Human browser test still pending.
+LIVE VERIFICATION (Gate 2, guarded migration execution plan human-approved 2026-12-16):
+  - Read-only preflight (every session BEGIN READ ONLY): no PG* variables; all URLs loopback; one PostgreSQL 17.12
+    cluster, port 5432; identities restaurant_dev/restaurant_app, restaurant_dev/restaurant_migrator, restaurant_test/
+    restaurant_app, restaurant_test/restaurant_migrator, restaurant-dev-shadow/restaurant_migrator,
+    restaurant_schema_check/restaurant_schema_checker. History on dev and test: 3 earlier migrations applied with matching
+    checksums, F08 migration NOT APPLIED, 0 DB-only migrations. restaurant_app cannot read _prisma_migrations in
+    restaurant_test (42501, expected; read with the migrator). Dev: users 2, tables 1, ingredients 5, movements 4. Test:
+    users 155, ingredients 1, movements 1, 0 zz-f08 rows. No other sessions on dev/test; backend not running.
+  - npm run db:migrate:check-shadow: isolation PASS; "No difference detected" (shadow only).
+  - npm run test:db:schema-check: 10/10 PASS (disposable restaurant_schema_check). fresh-schema compares all 48 CHECK
+    contracts with pg_get_constraintdef: the 3 new canonical forms are confirmed on PostgreSQL 17.12.
+  - NEW backend/prisma.test-db.config.ts (human-approved): restaurant_migrator URL with only the database name replaced
+    by restaurant_test; refuses any other name and refuses targets equal to the migration or shadow database; no shadow
+    URL. Read-only `prisma migrate status --config prisma.test-db.config.ts` confirmed restaurant_test @ 127.0.0.1:5432
+    with only the F08 migration pending. Prettier PASS, typecheck PASS, npm run lint PASS (root prisma.*.config.ts
+    files are outside the ESLint project, same as the existing configs).
+    CORRECTION 2026-12-17 (human-approved): the lint statement above was wrong - the exit code shown was that of `tail`.
+    The file was missing from backend/tsconfig.json "include" (the other three prisma.*.config.ts files are listed),
+    so `npm run lint` failed on it and `npm run typecheck` skipped it. Fixed by adding it to "include" (one line);
+    re-verified in F09 Gate 2 (see the F09 record).
+  - Backups (human asked Claude to take them, 2026-12-16): pg_dump -Fc as restaurant_migrator (credentials passed only in
+    the child-process environment, never printed) -> E:/db-backups/restaurant_dev-before-f08-20261216.dump (54,980 bytes)
+    and E:/db-backups/restaurant_test-before-f08-20261216.dump (81,495 bytes), outside the repository; pg_restore --list
+    readable, 120 TOC entries each, table data for all 14 tables incl. _prisma_migrations.
+  - npm run db:migrate:deploy (restaurant_dev; isolation PASS): F08 migration applied; migrate status "Database schema is
+    up to date!". prisma migrate deploy --config prisma.test-db.config.ts (restaurant_test): applied; status up to date.
+  - npm run test:db: 52/52 PASS (incl. Gate C CHECK contract and migration-history with 4 migrations).
+  - npm run test:db:isolated: 29/29 PASS (F05 6, F06 8, F07 7, F08 8). F08 on real PostgreSQL: stock-in atomically
+    updates stock, stock_version + 1 and writes one movement with key + hash; same key in parallel -> exactly one
+    movement, the others replay; same key on two ingredients in parallel -> one success, one 409 (unique index); ABA
+    stale correction rejected after +x/-x; parallel waste never drives stock negative; real FK failure rolls back stock
+    and version; append-only (UPDATE/DELETE 42501) and CHECK backstops hold; history keyset order without duplicates.
+  - npm run db:verify-roles: 24/24 PASS. Totals Gate 2: 115 checks PASS (52 + 29 + 10 + 24) + shadow dry run, 0 failed.
+  - Read-only post-check: restaurant_dev data unchanged (users 2, tables 1, ingredients 5, movements 4) with the 3 new
+    columns present; restaurant_test now users 177, ingredients 11, movements 14 (approved accumulation, option (a):
+    9 archived zz-f08 + 1 archived zz-f07 ingredients from this run, F05 test users); 0 active ingredients.
+  - Gate 3 human browser verification 2026-12-16: PASS, reported by the human ("Browser test done") for the 8-step
+    checklist: ingredient picker and current stock/status; stock in with kg preview; waste reason and insufficient-stock
+    guard; count correction equal-stock guard; stale two-tab conflict (409, stock reloaded); offline save -> unknown
+    outcome panel -> "Retry safely" producing one movement; Stock History order, type filter and Load more; Kitchen and
+    Waiter cannot open the pages. No per-step defects were reported.
+  - Git (from the repository snapshot given to this session; Claude ran no git commands): Gate 1 code committed by the
+    human as 5ea65da "feat(inventory): add stock adjustments with idempotent movements"; F07 records as 669c0eb.
+SECURITY IMPACT & OWASP / STRIDE CLOSEOUT (evidence, not a guarantee):
+  - A01 Broken Access Control / E: OWNER-only at controller level (RolesGuard), incl. replays; 401/403 e2e matrix;
+    Kitchen/Waiter blocked in browser. IDOR: single-restaurant data, ingredient existence checked under lock (404).
+  - A03 Injection: DTO whitelist + forbidNonWhitelisted; only tagged/parameterised $queryRaw with fixed positions; strict
+    UUID/enum/limit/cursor validation (e2e 400 cases).
+  - A04 Insecure Design / T: server-computed deltas from the locked row; STOCK_OUT and cost fields rejected; stock bounds
+    0..10,000,000 plus DB CHECKs; expectedStock + stock_version (ABA) proven live; idempotency key + request hash.
+  - A05 Misconfiguration: CORS allows Idempotency-Key only for the configured web origin; no-store on both endpoints.
+  - A08 Integrity / R: append-only inventory_movements (UPDATE/DELETE 42501 live), actor, type, signed delta, balance
+    after, reason, key and hash on every movement; atomic rollback proven live.
+  - A09 Logging: inventory_adjusted / inventory_adjustment_replayed with type, ingredient, actor and request id only
+    (no bodies, keys or hashes).
+  - A10 Exceptional conditions / D: lock_timeout 3 s -> 503; unique-race resolved by a fresh lookup; unknown network
+    outcome handled in the UI without automatic resubmission; history limit max 100 with keyset pagination; global
+    throttle unchanged.
+  - I: key-reuse conflicts disclose nothing about the original request; responses carry only stock summary fields.
+  - Remaining risks: S-F06-1 and S-F07-1 (least-privilege DELETE grants) remain pending; history shows current names.
+KNOWN LIMITATIONS / BLOCKERS:
+  - The 3 new CHECK canonical forms were confirmed on PostgreSQL 17.12 by schema-check at Gate 2.
+  - Replay responses are rebuilt from the stored movement (balanceAfter) plus the CURRENT ingredient state; they are
+    not stored copies of the original response.
+  - History shows current ingredient/actor names (no historical snapshots in the schema).
+  - Purchase costs deferred to the financial phase (no cost fields accepted).
+PENDING SECURITY TASKS: S-F06-1, S-F07-1 unchanged.
+HUMAN APPROVAL: Proposal approved 2026-12-10; A2 Option 1 + migration files 2026-12-10; header changes 2026-12-13.
+  Guarded migration execution (Gate 2) approved and executed 2026-12-16. Gate 3 browser test passed and completion
+  approved 2026-12-16 ("Browser test done").
+  Second developer after pulling F08 (corrected 2026-12-24, see the 2026-12-24 merge reconciliation record; the original
+  instruction recommended `npx prisma migrate deploy --config prisma.test-db.config.ts`, and npx could fetch an
+  unverified package): from backend/, first complete the SM-01 workflow - node tools/prisma-lock/verify-lock.mjs PASS;
+  set PRISMA_SCHEMA_ENGINE_BINARY to the approved platform-specific verified schema engine (user-specific path outside
+  the repository); node tools/prisma-lock/engine-verify.mjs PASS; node tools/prisma-lock/verify-install.mjs PASS. Then,
+  only after separate human approval and a passing isolation check (npm run db:assert-isolation), run
+  `npm run db:migrate:deploy` (restaurant_dev) and, if they use the isolated suite,
+  `node node_modules/prisma/build/index.js migrate deploy --config prisma.test-db.config.ts` (restaurant_test; the
+  config keeps its restaurant_test-only isolation guards). Any failing step stops the procedure.
+COMMIT RECOMMENDATION: Gate 1 code: feat(inventory): add stock adjustments with idempotent movements (5ea65da);
+  Gate 2/3 records + test-db config: chore(inventory): record F08 migration rollout and verification
 
 PHASE 09 | FEATURE F09: Menu categories and dishes
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-17)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner manages categories and menu items, price, description, availability and optional images; customer menu shows only public fields.
 ACCEPTANCE CRITERIA: Menu CRUD, pricing validation, inactive-item filtering and role permissions verified.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (human-approved 2026-12-17 "yes i approve f09", recommended decisions D1-D5; no migration):
+  - OWNER-only GET/POST /api/v1/menu/categories, PATCH /api/v1/menu/categories/:id (name, sortOrder, isActive),
+    GET/POST /api/v1/menu-items, PATCH /api/v1/menu-items/:id (name, categoryId, description, price, isAvailable,
+    isArchived). No DELETE routes (soft archive). Public read-only GET /api/v1/menu (D3) returning only category
+    {id, name} and item {id, name, description, price} for active categories and available, non-archived items;
+    stricter throttle; no table token (ordering token is F11).
+  - Names via F02 normalizeName (category 1-80, item 1-120; category unique globally, item unique per category).
+    Price: decimal string, <= 2 decimals, 0.01..1,000,000.00, currency Rs/PKR (D4); JSON numbers rejected.
+    Description optional, <= 500, no control characters. Limits 50 categories / 500 items (D5).
+  - D1: isAvailable=true refused unless the dish has at least one recipe ingredient (recipes arrive in F10); archived
+    dishes are never available (archive forces isAvailable=false; unarchive stays unavailable).
+  - D2: no images in F09 (imageUrl not accepted; UI placeholder); images deferred to the S3 pipeline phase.
+  - D5: categories with items may be deactivated (items hidden from the public menu).
+  - Concurrency: unique-index races -> 409; archive/availability decisions under SELECT ... FOR UPDATE; concurrent
+    edits of the same dish are last-write-wins (single Owner; documented limitation).
+  - S-F09-1 (to record, fix separately): restaurant_app has DELETE on menu tables although the app never deletes.
+IMPLEMENTATION SUMMARY (2026-12-17, Gate 1 offline only; no migration needed - the F03 schema already has the menu
+  tables, unique indexes and CHECKs):
+  - Backend backend/src/menu/: MenuCategoriesController (OWNER: GET/POST /menu/categories, PATCH /menu/categories/:id),
+    MenuItemsController (OWNER: GET/POST /menu-items, PATCH /menu-items/:id), PublicMenuController (@Public GET /menu,
+    throttle 60/min, rejects query parameters); MenuService; money.ts (exact BigInt cents); menu.types.ts (views and the
+    public allowlist); dto/menu.dto.ts. No DELETE routes.
+  - Rules: F02 name normalisation (NFC first); category names unique, dish names unique per category (real unique
+    indexes -> 409); price strings 0.01..1,000,000.00 with <= 2 decimals (JSON numbers rejected); description NFC,
+    CRLF -> LF, newlines allowed, other control characters rejected, <= 500 code points, empty -> null; limits 50
+    categories / 500 dishes under advisory locks (20261217,9) and (20261217,10); dish updates lock the row FOR UPDATE;
+    D1 isAvailable=true needs >= 1 recipe ingredient and a non-archived dish; archive forces isAvailable=false;
+    archive + available in one request -> 400; unarchive stays off the menu; identical values are no-ops.
+  - Public menu: active categories with available, non-archived dishes only; empty categories omitted; fields
+    category {id, name} and item {id, name, description, price} only.
+  - Audit logs: menu_category_created/updated, menu_item_created/updated with actor, target, request id and changed
+    field names only (no names, prices or text).
+  - Frontend: /owner/menu (MenuPage): category cards (counts, inactive badge, edit dialog with display order,
+    activate/deactivate), dish table (placeholder image tile per D2, Rs prices, status badges incl. "Recipe needed",
+    on-menu switch with role=switch disabled without a recipe or when archived, edit dialog with live "Customers will
+    see Rs ..." preview, archive/unarchive confirmation), filters (search, category, status with counts), loading,
+    empty and retryable error states, duplicate-submit guards, aria-live notices, reduced-motion safe transitions.
+API ENDPOINTS: GET/POST /api/v1/menu/categories, PATCH /api/v1/menu/categories/:id, GET/POST /api/v1/menu-items,
+  PATCH /api/v1/menu-items/:id, GET /api/v1/menu (public) - docs/api-endpoints.txt and docs/endpoints.txt.
+FILES CHANGED:
+  NEW backend: src/menu/{menu.module,menu.controller,menu.service,menu.service.spec,menu.types,money,money.spec}.ts,
+    src/menu/dto/menu.dto.ts; test/menu.e2e-spec.ts; test/support/fake-menu-db.ts; test/db-isolated/f09-menu.db-spec.ts
+    (NOT RUN; Gate 2).
+  NEW frontend: src/features/menu/{menu-api,use-menu,money,money.test}.ts; src/routes/menu-page.tsx (+ .test.tsx).
+  MODIFIED (approved integration): backend/src/app.module.ts (MenuModule); frontend/src/app/navigation.ts and
+    router.tsx (/owner/menu becomes a section); docs.
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-17; no command connected to a database; exit codes recorded per command):
+  - Backend: typecheck exit 0, build exit 0, prisma validate exit 0; unit 484/484 PASS (was 432; +52 menu: money 36,
+    service 16 incl. D1, archive rules, limits, uniqueness, rollback, 503, filters, public allowlist); e2e 153/153 PASS
+    (was 130; +23 menu: 401/403 matrix with unchanged state, CSRF/Origin, no DELETE routes, workflow, 409/404/400,
+    mass assignment incl. imageUrl/isAvailable/nameKey, JSON-number and malformed prices, path/query validation,
+    script-like text stored verbatim, public allowlist without leaks, public query rejection, public throttle 429 after
+    60). backend lint exit 1 at Gate 1: the ONLY error was the F08 file prisma.test-db.config.ts (see discrepancy
+    below; fixed at Gate 2 -> exit 0); all F09 files lint clean.
+  - Frontend: lint exit 0, typecheck exit 0, build exit 0; tests 166/166 PASS (was 142; +24: money 14, menu page 10).
+  - Live steps were NOT RUN at Gate 1; executed at Gate 2 (below). Human browser test pending.
+LIVE VERIFICATION (Gate 2, human-approved 2026-12-17 "Approve Gate 2 + fix"; no migration):
+  - Approved F08 tooling fix applied first: backend/tsconfig.json "include" += "prisma.test-db.config.ts" (one line;
+    correction note added to the F08 record). Backend npm run lint exit 0, npm run typecheck exit 0.
+  - Read-only preflight (BEGIN READ ONLY): no PG* variables; restaurant_dev/restaurant_app and restaurant_test/
+    restaurant_app on port 5432; no other sessions; backend not running. Dev: users 2, tables 1, ingredients 5,
+    movements 6 (4 at F08 Gate 2 + 2 from the human F08 browser test), menu categories/items/recipes 0. Test: users 177,
+    ingredients 11, movements 14, menu rows 0, zz-f09 rows 0.
+  - npm run test:db:isolated: exit 0, 36/36 PASS in 5 files (F05 6, F06 8, F07 7, F08 8, F09 7). F09 on real
+    PostgreSQL 17.12: Unicode/NFC names accepted by the real name-key CHECKs and exact DECIMAL price (350.50); 6 concurrent
+    category creates with the same name (with/without trailing space) -> 1 + 5 x 409; 6 concurrent dish creates -> 1 + 5 x
+    409; D1 with a real recipe_ingredients row (409 before, available after), public menu shows exactly the allowlisted
+    dish, inactive category hides it, archive takes it off the menu; 5 rounds of concurrent archive vs publish never
+    leave a dish archived AND available; 50-category limit with 5 concurrent creates and room for 2 -> exactly 2 created,
+    3 x 409; DB CHECKs reject a wrong name key and a negative price.
+  - npm run test:db: exit 0, 52/52 PASS (restaurant_dev, rollback-only). npm run db:verify-roles: exit 0, 24/24.
+  - Read-only post-check: restaurant_dev unchanged (users 2, tables 1, ingredients 5, movements 6, menu rows 0).
+    restaurant_test: 0 zz-f09 categories/items/ingredients left (suite deletes its rows), menu rows 0; ingredients 21,
+    movements 27, users 199 = approved accumulation from re-running the F05/F07/F08 suites (archived zz-f07/zz-f08 rows,
+    F05 users).
+  - S-F09-1 confirmed live: restaurant_app has DELETE on menu_categories, menu_items, recipe_ingredients (and
+    ingredients, S-F07-1); the application never deletes them. Pending, separate approval.
+  - Gate 3 human browser verification 2026-12-17: PASS, reported by the human ("Browser test done") for the 13-step
+    checklist: empty states and disabled "Add dish"; add category, duplicate-name and display-order validation; reorder
+    via display order; add dish with "Customers will see Rs 1,450.50" preview, saved as Draft with "Recipe needed";
+    invalid price blocked; on-menu switch disabled with the recipe hint; price edit; archive/unarchive; category
+    deactivate/activate; search, category and status filters; public GET /api/v1/menu returns {"categories":[]} (D1);
+    Kitchen/Waiter cannot open the page; mobile, dark mode and keyboard. No per-step defects were reported.
+SECURITY IMPACT & OWASP / STRIDE CLOSEOUT (evidence, not a guarantee):
+  - A01 / E: OWNER-only management routes (RolesGuard; 401/403 e2e matrix with state unchanged; Kitchen/Waiter blocked
+    in browser); the only public route is read-only GET /menu. No DELETE routes.
+  - A03 Injection: DTO whitelist + forbidNonWhitelisted; Prisma parameterised queries and one tagged $queryRaw with a
+    bound UUID; strict UUID/enum/length validation; script-like text stored and returned as data (React escapes it).
+  - A04 / T: prices validated as exact strings (BigInt cents; JSON numbers rejected) with the DB CHECK as backstop;
+    isAvailable/imageUrl/nameKey not mass-assignable; D1 recipe rule and archive rules decided under a row lock (live
+    race test); limits under advisory locks (live).
+  - I: public allowlist {category id/name, item id/name/description/price} verified exactly (unit, e2e, live); no
+    stock, recipe, cost, flags or timestamps; owner views expose only hasRecipe, never recipe contents.
+  - D: public throttle 60/min (e2e 429), bounded result sizes (50/500), no query parameters accepted.
+  - R / A09: menu_category_* / menu_item_* logs with actor, target, request id and field names only.
+  - A05: Cache-Control no-store; CORS unchanged.
+  - Remaining risks: S-F09-1 (with S-F06-1, S-F07-1) least-privilege DELETE grants; last-write-wins on concurrent edits
+    of the same dish; images deferred (D2).
+DISCREPANCY FOUND IN COMPLETED F08 (reported 2026-12-17; fix human-approved and applied at F09 Gate 2):
+  - backend/prisma.test-db.config.ts (F08 Gate 2) is not listed in backend/tsconfig.json "include", unlike the other
+    three prisma.*.config.ts files, so `npm run lint` fails with a project-service parsing error and `npm run
+    typecheck` skips the file. The F08 Gate 2 record says "npm run lint PASS (root prisma.*.config.ts files are outside
+    the ESLint project, same as the existing configs)": that statement is WRONG - the shell reported the exit code of
+    `tail`, not of lint. Severity: low (tooling only; no runtime or security impact).
+  - Offline evidence for the proposed fix: a temporary tsconfig in the session scratchpad extending backend/tsconfig.json
+    with only that file: tsc exit 0 and ESLint (strict type-checked rules) exit 0.
+  - Proposed smallest fix: add "prisma.test-db.config.ts" to backend/tsconfig.json "include" (one line) and correct the
+    F08 Gate 2 sentence with a dated correction note (history preserved).
+KNOWN LIMITATIONS / BLOCKERS:
+  - D1: every dish stays a draft until F10 adds recipes (the on-menu switch is disabled with an explanation).
+  - D2: no dish images in F09 (imageUrl rejected; placeholder tile); images belong to the later S3 pipeline phase.
+  - Concurrent edits of the same dish from two Owner sessions are last-write-wins for plain fields.
+  - Category display order is a number (0-999) edited in the dialog; no drag-and-drop.
+  - S-F09-1 (pending, separate approval): restaurant_app holds DELETE on menu_categories / menu_items although the API
+    never deletes (same least-privilege gap as S-F06-1 / S-F07-1).
+  - F10 must keep D1 consistent: when a recipe becomes empty (or its last ingredient is removed), the dish must go off
+    the menu in the same transaction.
+HUMAN APPROVAL: Proposal approved 2026-12-17 (D1-D5). Gate 2 + F08 tsconfig fix approved and executed 2026-12-17.
+  Gate 3 browser test passed and completion approved 2026-12-17 ("Browser test done").
+COMMIT RECOMMENDATION: feat(menu): add owner menu management and public menu
+  (one commit for code, the F08 tsconfig fix and docs; or a separate fix(db): include test-db prisma config in tsconfig)
 
 PHASE 10 | FEATURE F10: Recipe ingredient mapping
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-20)
+APPROVED SCOPE (human-approved 2026-12-20 "Approve F10", decisions D1-D5 as recommended):
+  - OWNER-only GET /api/v1/menu-items/:id/recipe and PUT /api/v1/menu-items/:id/recipe (atomic full replace).
+  - Lines: existing, non-archived ingredients; one line per ingredient; quantityPerDish in the ingredient's own unit,
+    exact decimal string (F07 parser), PCS whole numbers.
+  - D1 at most 30 lines per recipe. D2 quantity 0.001..100,000. D3 saving an empty recipe for a dish that is on the
+    menu takes the dish off the menu in the same transaction (UI notice). D4 archived dishes may have their recipe
+    edited. D5 concurrent edits of the same recipe are last-write-wins (documented limitation).
+  - Concurrency: dish row FOR UPDATE (serialises with F09 publish/archive); ingredient rows FOR SHARE (serialises with
+    the F07 archive/unit-change row lock). No changes to F07/F09 backend code. No migration.
+  - Approved integration edits: backend/src/app.module.ts; frontend/src/routes/menu-page.tsx ("Recipe" action, hint
+    text) and menu-page.test.tsx.
+  - Recipes are never exposed publicly. S-F09-1: DELETE on recipe_ingredients is REQUIRED by the replace and stays.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner edits dish recipe using existing ingredients and per-dish quantities; unique dish/ingredient mappings; no recipe exposure to customers.
 ACCEPTANCE CRITERIA: Recipe CRUD/replace, units/positive amounts validated; referential integrity tests.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+IMPLEMENTATION SUMMARY (2026-12-20, Gate 1 offline only; no migration - recipe_ingredients, its PK, FKs and the
+  quantity > 0 CHECK exist since F03):
+  - Backend backend/src/recipes/: RecipesController (OWNER: GET and PUT /menu-items/:id/recipe; GET rejects query
+    parameters), RecipesService, recipes.types.ts, dto/recipe.dto.ts (nested lines validated via ValidateNested +
+    Type, so unknown line fields are rejected; quantities are strings).
+  - PUT = one READ COMMITTED transaction: lock_timeout 3s; dish row FOR UPDATE; referenced ingredient rows FOR SHARE
+    in id order (= ANY(uuid[])); 400 unknown ingredient, 409 archived ingredient, 400 PCS fraction (checked against
+    the locked unit); identical recipe = no-op (no writes, no audit); otherwise deleteMany + createMany; D3 empty
+    recipe on an available dish sets isAvailable=false in the same transaction (takenOffMenu=true). Duplicates
+    (case-insensitive ids) and the D2 range 0.001..100000 are rejected before any database access. D1 max 30 lines
+    (DTO). D4 archived dishes may be edited. Transient DB errors -> 503.
+  - Response: {recipe:{menuItemId, lines:[{ingredientId, name, unit, quantityPerDish "N.ddd"}]}, item: MenuItemView,
+    takenOffMenu}. Lines sorted by ingredient name key. No stock, minimums or costs.
+  - Audit: recipe_replaced actor= target= lines=N [taken_off_menu=true] [reqId] - no names or quantities.
+  - Frontend: "Recipe" action per dish on /owner/menu opens RecipeDialog: current lines with quantity fields labelled
+    "<name> (<g|ml|pcs>)", per-line errors (aria-invalid), remove buttons, ingredient search with "Add <name>" buttons
+    (archived and already-used ingredients hidden), "n of 30 ingredients" counter, D3 warning before emptying a dish
+    that is on the menu, unsaved-changes guard on Cancel/Close/Escape/backdrop, loading skeleton, retryable error,
+    link to Inventory -> Ingredients when none exist, saving state; notices on the page. The on-menu switch hint now
+    reads "Add a recipe first (use the Recipe button)."
+  - Human-approved additional integration change (2026-12-20, asked mid-implementation): frontend/src/lib/api-client.ts
+    gained an exported apiPut helper and 'PUT' in the internal method type (no change to existing functions).
+API ENDPOINTS: GET /api/v1/menu-items/:id/recipe, PUT /api/v1/menu-items/:id/recipe (docs/api-endpoints.txt,
+  docs/endpoints.txt).
+FILES CHANGED:
+  NEW backend: src/recipes/{recipes.module,recipes.controller,recipes.service,recipes.service.spec,recipes.types}.ts,
+    src/recipes/dto/recipe.dto.ts; test/recipes.e2e-spec.ts; test/support/fake-recipe-db.ts (built on the F09 menu
+    fake, unchanged); test/db-isolated/f10-recipes.db-spec.ts (NOT RUN; Gate 2).
+  NEW frontend: src/features/recipes/{recipe-api,recipe-api.test,use-recipe}.ts; src/routes/recipe-dialog.tsx
+    (+ .test.tsx).
+  MODIFIED (approved integration): backend/src/app.module.ts (RecipesModule); frontend/src/routes/menu-page.tsx
+    (Recipe action, recipe dialog state, hint text); frontend/src/lib/api-client.ts (apiPut); docs.
+  No F07/F09 backend code changed. menu-page.test.tsx needed no change (its hint assertion is a prefix match).
+TESTS / VERIFICATION (Gate 1, offline, 2026-12-20; no command connected to a database; exit code recorded per command):
+  - Backend: lint exit 0, typecheck exit 0, build exit 0, prisma validate exit 0; unit 509/509 PASS (was 484; +25
+    recipes: get/404, atomic replace + sort + canonical quantities, stale lines dropped, no-op, D3, D4, duplicates
+    before DB access, 12 malformed quantities, D2 bounds, PCS rule + rollback, unknown/archived ingredient, unknown
+    dish, 503, serialised concurrent saves); e2e 176/176 PASS (was 153; +23: 401, 403 cook/waiter with state
+    unchanged and no recipe in the body, CSRF/Origin, no DELETE route, owner workflow incl. publish via F09 PATCH,
+    public menu without recipe data, audit ids only, D3 via HTTP, 409/400/404, 15 validation cases incl. nested
+    mass assignment, JSON number, 31 lines, bad ids and query parameters, no internals in error bodies).
+  - Frontend: lint exit 0, typecheck exit 0, build exit 0; tests 186/186 PASS (was 166; +20: parseRecipeQuantity 13,
+    recipe dialog 7 incl. exact PUT body, client-side blocking, D3 warning/notice, 409 message, discard guard,
+    unchanged save sends nothing, no-ingredients link, malformed response + retry).
+  - NOT RUN (separate approval): test:db:isolated incl. f10-recipes.db-spec.ts (exact DECIMAL storage, rollback,
+    6 concurrent saves leave one complete submitted recipe, recipe save vs F07 archive race, D3 vs F09 publish race,
+    F07 archive/unit lock integration, PK/FK/CHECK backstops; rows deleted afterwards), test:db, browser test.
+    -> executed at Gate 2 (below), except the browser test.
+LIVE VERIFICATION (Gate 2, human-approved 2026-12-20 "yes i approve gate 2"; no migration; branch feature/recipe-mapping):
+  - Read-only preflight (BEGIN READ ONLY): no PG* variables; restaurant_app on restaurant_dev and restaurant_test,
+    port 5432, no other sessions, backend not running. Dev: users 2, tables 1, ingredients 5, movements 6,
+    menu categories 2 / dishes 1 (from the human F09 browser test), recipe lines 0. Test: users 199, ingredients 21,
+    movements 27, menu rows 0, zz-f10 rows 0.
+  - test:db:isolated (vitest.config.db-isolated.ts, verbose): exit 0, 43/43 PASS in 6 files (F05-F09 36 + F10 7). F10
+    on real PostgreSQL 17.12: exact DECIMAL 0.001 stored and returned; failed save (PCS fraction) rolled back with the
+    previous recipe intact; 6 concurrent saves -> all succeed and the final recipe equals exactly one submitted set;
+    5 rounds recipe save vs F07 archive -> exactly one side wins, the other 409, never an archived ingredient in a
+    recipe; 5 rounds empty-recipe save vs F09 publish -> never available with an empty recipe; F07 refuses archive
+    and unit change for an ingredient in a recipe (409); PK duplicate, FK unknown ingredient and quantity 0 CHECK
+    rejected by the database.
+  - db:verify-roles: exit 0, 24/24.
+  - test:db (restaurant_dev, rollback-only): exit 1, 51/52. The ONE failure is NOT caused by F10: completed F02 test
+    test/db/gate-c.db-spec.ts "Q1b rejects duplicate normalised names ... including Urdu" inserts a menu category
+    named "Pizza" into restaurant_dev (inside a rolled-back transaction) and expects it to succeed; restaurant_dev
+    now holds a real "Pizza" category (name_key 'pizza', created by the human during the F09 browser test), so the
+    first insert hits the unique index. The test assumed an empty menu_categories table. Reported 2026-12-20; fixed
+    the same day after approval (see the closeout below): test:db now 52/52 PASS.
+  - Read-only post-check: restaurant_dev unchanged (users 2, tables 1, ingredients 5, movements 6, categories 2,
+    dishes 1, recipe lines 0). restaurant_test: zz-f10 rows 0 (deleted by the suite); users 221, ingredients 31,
+    movements 40 = approved accumulation from re-running the F05/F07/F08 suites.
+  - Gate 3 browser test (2026-12-20): at the human's request ("browser test tum kar lo") Claude ran it in the built-in
+    browser against the local dev servers (localhost:5173 / localhost:3000); the HUMAN signed in to the Owner
+    account (Claude never typed a password). Results, all PASS:
+    1 recipe dialog opens empty ("0 of 30 ingredients") with 5 active ingredients and their units;
+    2 search "moz" narrows to Mozzarella; Add moves an ingredient into the recipe; labels associated ("egg (pcs)");
+    3 empty / PCS 1.5 / 1.2345 show per-line errors and NO PUT request is sent (network log);
+    4 save Mozzarella 150, egg 2, Flour "1,200.5" -> notice, "Recipe needed" badge gone; PUT body canonical
+      (150.000, 2.000, 1200.500), CORS preflight for PUT 204;
+    5 on-menu switch now works -> "Chicken Pizza is now on the menu.";
+    6 public GET /menu (no cookies) shows only id/name/description/price, no recipe/ingredient data; recipe GET
+      without a session -> 401;
+    7 reopened recipe shows the saved values (1200.5);
+    8 unsaved change + Escape and + Close each ask "Discard your unsaved recipe changes?"; Keep editing keeps 99;
+      Discard closes; no PUT;
+    10 archiving Mozzarella (used in the recipe) is refused with the F07 message (409);
+    9 removing all lines (last one via keyboard Enter) shows the D3 warning; save -> "...taken off the menu",
+      dish back to Draft, public menu {"categories":[]};
+    12 1280x800 dark mode readable; narrow (mobile-width) pane layout usable; Enter submits the form; Escape closes
+      an unchanged dialog. Console: only expected errors (pre-start connection refusals, 401 before login and from
+      the unauthenticated probe, the intended 409).
+    DEFECT FOUND AND FIXED during the test: after removing a line with the keyboard, focus fell to <body>. Fix in
+    frontend/src/routes/recipe-dialog.tsx: focus moves to "Find an ingredient" after a removal (ref flag + effect);
+    regression assertion added to recipe-dialog.test.tsx; re-verified in the browser (focus on the search input).
+    Frontend re-run after the fix: lint exit 0, typecheck exit 0, tests 186/186 PASS, build exit 0.
+    NOT executed in the browser: step 11 (Kitchen/Waiter sign-in) - no staff credentials may be typed by Claude;
+    server-side 403 for both roles is covered by the e2e suite (state unchanged, no recipe data in the body).
+    Dev data left by the test (approved manual test data): Chicken Pizza has its recipe (egg 2, Flour 1200.5,
+    Mozzarella 150) and is a Draft (off the menu), as before the test apart from the recipe.
+SECURITY IMPACT & OWASP / STRIDE CLOSEOUT (evidence, not a guarantee):
+  - A01 / E: OWNER-only routes (RolesGuard; e2e 401/403 matrix with unchanged state); recipe GET without a session
+    -> 401 in the browser; no DELETE route; public menu allowlist unchanged and verified live and in the browser.
+  - A03: DTO whitelist incl. nested lines (unknown line fields rejected), UUID validation, Prisma parameterised
+    queries and two tagged $queryRaw locks with bound parameters.
+  - A04 / T: quantities exact (BigInt thousandths, strings only), unit rule checked under the ingredient lock; atomic
+    replace; D3 and F09 publish serialised by the dish row lock; F07 archive/unit change serialised by FOR SHARE vs
+    FOR UPDATE (live race tests).
+  - I: responses carry ingredient id, name, unit and quantity only (no stock, minimums, costs); errors carry no
+    internals (e2e).
+  - D: 30-line limit, lock_timeout 3s -> 503, global throttling.
+  - R / A09: recipe_replaced audit with actor, dish, line count and request id; no names or quantities logged.
+  - Remaining risks: D5 last-write-wins; S-F06-1 / S-F07-1 / S-F09-1 least-privilege DELETE grants (recipe_ingredients
+    keeps DELETE by design); F02 test fragility (below).
+  - Separate item (not F10): test/db/gate-c.db-spec.ts Q1b failed on restaurant_dev because it inserted a category
+    named "Pizza" that now exists in dev. FIXED 2026-12-20 (human-approved "Fix the F02 test"): the sample pairs get
+    one shared per-run suffix (" zz-q1b-<hex>"), so each pair still normalises to one key and cannot collide with real
+    rows; assertions unchanged; still rollback-only. Re-run: npm run test:db exit 0, 52/52 PASS; backend lint exit 0,
+    typecheck exit 0; read-only post-check: restaurant_dev unchanged (categories 2, dishes 1, recipe lines 3).
+KNOWN LIMITATIONS / BLOCKERS:
+  - D5: two Owner sessions saving the same recipe at once -> last write wins (never a mix of both).
+  - Quantities are entered in the ingredient's base unit only (g, ml, pcs); no kg/L conversion in the recipe editor.
+  - Recipe changes affect future orders only; F11/F12 will snapshot requirements per order.
+  - S-F09-1 note: restaurant_app needs DELETE on recipe_ingredients (the replace deletes old lines); a future
+    least-privilege fix must keep it for this table.
+HUMAN APPROVAL: Proposal approved 2026-12-20 (D1-D5); api-client apiPut addition approved 2026-12-20; Gate 2
+  approved and executed 2026-12-20; browser test delegated to Claude and completion requested by the human
+  2026-12-20 ("f10 complete kar lo compeletly").
+COMMIT RECOMMENDATION: feat(recipes): add owner recipe editor with atomic replace
 
 PHASE 11 | FEATURE F11: Customer menu and order placement
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-21)
+APPROVED SCOPE (human-approved 2026-12-21 "Approve F11", decisions D1-D8 as recommended):
+  - Guests (decision A2, no login) order through the F06 table QR link /menu#table=<token>; the server resolves the
+    table only from the token (resolveOrderableTable, FOR SHARE, first lock). Never a client tableId.
+  - D1 dine-in only: takeaway is EXCLUDED (orders.table_id is NOT NULL; requirements default exclude). CORRECTION
+    2026-12-21: the "or takeaway order" wording in SCOPE above is superseded by D1.
+  - D2 PUBLIC POST /api/v1/orders (place order) and POST /api/v1/orders/verify-table (table number/label for the
+    header); tokens travel in the JSON body, never in URLs.
+  - D3 max 20 distinct dishes, quantity 1-20 per line, 50 items per order, instructions <= 300 chars without control
+    characters, duplicate dish lines -> 400.
+  - D4 no stock check and no stock deduction at placement; ingredient requirements are snapshotted at creation
+    (requirements section 128) into order_ingredient_requirements.
+  - D5 idempotency: the browser generates a 256-bit tracking token (same format as table tokens) and reuses it on
+    retry; only its hash is stored; a repeated token returns the existing order (200, replayed) instead of a new one.
+  - D6 throttles: POST /orders 10/min, verify-table 30/min per client; at most 10 PENDING orders per table
+    (per-table advisory lock).
+  - D7 server prices only; the confirmation shows the server total.
+  - D8 cart in sessionStorage per table, no account.
+  - Dishes are locked FOR SHARE (id order) after the table; each must be available, not archived, in an active
+    category and have a recipe (409 otherwise). Status PENDING, payment UNPAID. No migration.
+  - Approved integration edits: backend/src/app.module.ts; frontend/src/app/navigation.ts and router.tsx (/menu and
+    /cart become real pages). F06 tables code unchanged.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Customer views menu, cart and places dine-in order with verified table or takeaway order; server recalculates totals and snapshots item prices; status PENDING.
 ACCEPTANCE CRITERIA: Valid orders persist with items and amounts; no stock deduction on placement; tampering rejected.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+IMPLEMENTATION SUMMARY (2026-12-21, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-21):
+  Backend (new module backend/src/orders/, PUBLIC routes, no migration):
+  - POST /api/v1/orders: OrdersService.placeOrder in ONE READ COMMITTED transaction (lock_timeout 3s):
+    1. resolveOrderableTable(tx, tableToken) (F06, unchanged) locks the table row FOR SHARE - unknown, non-canonical,
+       rotated-away or inactive table -> 404 (same message for all; warn log "order_table_rejected", no token);
+    2. pg_advisory_xact_lock(1101, hashtext(table id)) serialises orders of one table;
+    3. D5 replay: an existing order with the same tracking-token hash is returned (200, replayed=true) only for the
+       same table and identical lines; otherwise 409 (reveals nothing); a concurrent duplicate on another table hits
+       orders_tracking_token_hash_key -> 409;
+    4. D6 PENDING cap: >= 10 PENDING orders on the table -> 429;
+    5. dishes JOIN categories FOR SHARE in id order: each must exist, be available, not archived, in an active
+       category, and have a recipe - otherwise 409 "One or more dishes are no longer available..." (no names);
+    6. totals from DB prices with exact BigInt cents; order (PENDING, UNPAID, subtotal) + order_items snapshots
+       (name, unit price, quantity, instructions) + order_ingredient_requirements aggregated per ingredient
+       (recipe quantity x dish quantity, exact thousandths; requirements section 128). Stock is never read or written
+       (D4). Audit log "order_placed order= number= table= lines= items= [reqId]" - no tokens, names or notes.
+  - POST /api/v1/orders/verify-table: returns {table:{number,label}} or 404.
+  - DTO whitelist rejects price/total/status/tableId/etc. (400); D3 limits; instructions NFC + trim, no control
+    characters, <= 300; duplicate dishes (case-insensitive ids) -> 400; tracking token must be canonical (400).
+  - Throttles: POST /orders 10/min, verify-table 30/min per client (D6); both pass the Origin (CSRF) guard.
+  Frontend (guest shell, no account):
+  - /menu (customer-menu-page.tsx): reads #table=<token> from the QR link, stores it for this tab (sessionStorage, D8)
+    and removes it from the address bar; verifies the table (badge "Table N · label"); category chips; dish cards with
+    Add / "- n +" stepper (44px targets, D3 limits with reasons); aria-live announcements; floating cart bar with
+    an estimate; browse-only notice without a QR link; clear alert for an invalid/rotated table.
+  - /cart (cart-page.tsx): lines with stepper, optional note (300 max with counter), remove, unavailable dishes
+    flagged and blocking; estimated subtotal; Place order sends ONLY ids, quantities and notes + table token +
+    tracking token (reused on retry, D5); errors 404/409/429/network handled with safe messages; confirmation
+    (order-confirmation.tsx) shows the server snapshot and total, a note when it differs from the estimate (D7),
+    focus moves to its heading; "Order more".
+  - Cart store (features/orders/cart-store.ts): sessionStorage, parsed as untrusted input; one table per tab.
+FILES CHANGED:
+  New backend: src/orders/orders.module.ts, orders.controller.ts, orders.service.ts, orders.types.ts,
+    dto/order.dto.ts, orders.service.spec.ts; test/orders.e2e-spec.ts; test/support/fake-order-db.ts;
+    test/db-isolated/f11-orders.db-spec.ts.
+  New frontend: src/features/orders/order-api.ts, cart-store.ts, use-orders.ts, use-guest-table.ts,
+    quantity-stepper.tsx, table-badge.tsx, order-confirmation.tsx, cart-store.test.ts, order-api.test.ts;
+    focus-button.ts (Gate 3 fix); src/routes/customer-menu-page.tsx, cart-page.tsx, customer-ordering.test.tsx.
+  Modified (approved integration): backend/src/app.module.ts (OrdersModule); frontend/src/app/navigation.ts and
+    router.tsx (/menu and /cart now real pages); frontend/src/layouts/shells.test.tsx (F04 test: removed the two
+    "Coming in F11" placeholder assertions that F11 replaces - the guest-shell checks are unchanged).
+  Unchanged: F06 tables code (resolver used as-is), F09/F10 code, schema and migrations.
+API ENDPOINTS: POST /api/v1/orders, POST /api/v1/orders/verify-table (docs/api-endpoints.txt, docs/endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-21), real exit codes:
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; unit 538/538 PASS (orders.service.spec.ts 29);
+    e2e 205/205 PASS (orders.e2e-spec.ts 29: tampering x9, validation x9, tokens, 409, XSS-as-text, no log leaks,
+    Origin 403, no read routes, throttles 10/min and 30/min). Note: the FIRST full unit run reported 1 failed test
+    (538 total) that could not be identified from the captured summary; 6 immediate re-runs (3x vitest run,
+    2x npm test, plus the run after the failure) all PASS 538/538 - recorded as an unreproduced intermittent result.
+  - frontend: lint 0, typecheck 0, build 0 (Vite warning: main chunk 516 kB > 500 kB advisory limit); tests 209/209
+    PASS (cart-store 8, order-api 4, customer-ordering 12).
+  Gate 2 live (human-approved 2026-12-21 "Approve Gate 2"; no migration; no writes to restaurant_dev):
+  - Read-only preflight (BEGIN READ ONLY, restaurant_app, port 5432, no other sessions): dev users 2, tables 1,
+    ingredients 5, movements 6, categories 2, dishes 1, recipe lines 3, orders 0, stock sum 655.500; test orders 0,
+    no zz-f11 rows; restaurant_app holds INSERT/DELETE on orders tables and USAGE on orders_order_number_seq.
+  - npm run test:db:isolated, first run: exit 1, 49/50 - the F11 spec itself selected a non-existent column
+    (ingredient "version" instead of "stockVersion"; PrismaClientValidationError before any order was placed).
+    afterAll cleanup ran (zz-f11 rows 0, orders 0). Test-only fix: stockVersion (2 lines).
+  - npm run test:db:isolated, re-run: exit 0, 50/50 PASS (7 files). F11 verbose run (7/7 PASS): exact snapshots +
+    aggregated requirements (450.000 / 801.500) with stock, stock_version and movements unchanged and no movement for
+    the order (D4); price change after ordering leaves the snapshot unchanged; 6 concurrent same-token submissions ->
+    1 order (D5); table deactivated / ordering link rotated while the order waits on the row lock -> 404, nothing
+    written; dish taken off the menu while waiting -> 409, rolled back; 12 concurrent orders on one table -> exactly
+    10 PENDING + two 429 (D6); FK, unique tracking hash and quantity CHECK backstops reject bad rows.
+  - npm run test:db (restaurant_dev, rollback-only): exit 0, 52/52 PASS. npm run db:verify-roles: exit 0, 24/24.
+  - Backend lint 0 and typecheck 0 re-run after the spec fix.
+  - Read-only post-check: restaurant_dev unchanged (same counts, orders 0, stock sum 655.500); restaurant_test
+    zz-f11 rows 0, orders/order_items/requirements 0 (users/ingredients/movements keep growing from the existing
+    suites, as before).
+  Gate 3 browser (2026-12-21, run by Claude in the built-in browser at the user's request "You run it"; the user
+  signed in as Owner - Claude typed no password; backend + Vite dev servers on localhost):
+  - Setup (dev data): added Table 2 "F11 test" (Table 1 was inactive; its QR left untouched) and put Chicken Pizza
+    (recipe from F10) on the menu for the test.
+  - PASS: QR link /menu#table=<token> -> table verified ("Table 2 · F11 test" badge), token removed from the address
+    bar, POST verify-table with the token in the body (CORS preflight 204, 200).
+  - PASS: Add / stepper, aria-live announcement, cart bar with estimate Rs 2,901; cart page with note (Urdu +
+    "<b>no onion</b>"), Place order -> 201, confirmation "Order #331 placed", focus on its heading, note rendered as
+    plain text (no <b> element); response body allowlisted (no ids, hashes, stock, recipe data).
+  - PASS (read-only DB check): order 331 PENDING / UNPAID, subtotal 2901.00, tracking hash 64 chars, inventory not
+    deducted; item snapshot Chicken Pizza 1450.50 x 2 with the note; requirements egg 4.000, Flour 2401.000,
+    Mozzarella 300.000; every ingredient's stock and stock_version unchanged; inventory_movements still 6.
+  - PASS: unknown (well-formed) table token -> alert "This table link is not valid any more...", no Add buttons,
+    stored table forgotten; deactivated table's real link -> same alert, cart cleared. F06 deactivate dialog counted
+    the F11 order as "1 open order" (occupancy integration).
+  - PASS: dark mode, narrow (~544 px) and 1280x800 desktop layouts (two-column cart).
+  - Backend log: order_placed and order_table_rejected lines contain ids/request ids only (no tokens or notes); no
+    5xx errors.
+  - DEFECTS FOUND AND FIXED during Gate 3 (frontend only, F11 files):
+    1. A malformed "#table=" link (wrong length) was ignored and the previously stored table stayed active. Fix:
+       use-guest-table.ts isMalformedTableHash -> forget the table and show the alert (new test). Re-verified in the
+       browser: alert shown, no table badge, no Add buttons.
+    2. Keyboard: Add -> stepper (and stepper -> Add) swapped the focused control and focus fell to <body>; removing a
+       cart line did the same. Fix: features/orders/focus-button.ts + per-render focus restore (menu: "One more X" /
+       "Add X"; cart: Order summary heading). Two new tests. Re-verified in the browser with Enter key presses.
+    3. Announcement grammar "1 items" -> "1 item" (test updated).
+    Re-run after fixes: frontend lint 0, typecheck 0, build 0, tests 212/212 PASS.
+  - Not browser-tested: the network-retry path (D5) - covered by frontend test, unit, e2e and the live 6-concurrent
+    test; Kitchen/Waiter have no F11 screens (public endpoints only).
+  - Dev data left by the test: Table 2 "F11 test" (now INACTIVE), order #331 (PENDING, Table 2; no cancel feature
+    until a later phase). Chicken Pizza restored to Draft. Servers stopped; temporary .claude/launch.json removed.
+    restaurant_dev now: tables 2, orders 1, order_items 1, requirements 3; stock sum still 655.500.
+KNOWN LIMITATIONS / BLOCKERS:
+  - Order status tracking for guests arrives in F15; staff order lists in F12+. No cancellation yet.
+  - D6 per-client throttling uses the in-memory throttler (per process), like the rest of the API.
+  - Vite main chunk 516 kB (advisory warning); route-level code splitting would need a separate approved change.
+HUMAN APPROVAL: Proposal approved 2026-12-21 (D1-D8); Gate 2 approved 2026-12-21; Gate 3 run by Claude at the user's
+  request; completion approved 2026-12-21 ("Approve completion").
+COMMIT RECOMMENDATION: feat(orders): add guest table ordering with server-priced cart
 
 PHASE 12 | FEATURE F12: Kitchen incoming orders and accept-to-prepare
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-21)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Kitchen sees PENDING orders; authorized Accept & Start Preparing checks recipe stock and deducts once atomically, logs inventory movements, records acceptedBy, transitions to PREPARING.
 ACCEPTANCE CRITERIA: Concurrent accepts cannot double-deduct; insufficient stock leaves PENDING; transaction rollback verified.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (2026-12-21, "Approve F12", decisions D1-D8 as recommended; no database migration):
+  D1 POST /api/v1/orders/:id/start-preparing (catalog method; the requirements document's PATCH is a recorded
+     discrepancy). D2 KITCHEN_STAFF only for both endpoints (OWNER/WAITER 403). D3 insufficient stock -> 409 naming
+     each short ingredient with required and available quantity (staff-only). D4 order row FOR UPDATE, then
+     ingredient rows FOR UPDATE in id order; one accept wins, the rest 409; deduction exactly once. D5 retry by the
+     same cook on an order already accepted by that cook -> 200, no second deduction; other users -> 409. D6 archived
+     ingredient in the requirements -> 409, order stays PENDING. D7 kitchen view: order number, table, dishes,
+     quantities, notes, times; no prices, totals, payment or token hash. D8 10 s polling, paused while the tab is
+     hidden; refresh after accept.
+IMPLEMENTATION SUMMARY (2026-12-21, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-21):
+  Backend (backend/src/kitchen/, KITCHEN_STAFF only):
+  - GET /api/v1/kitchen/orders: PENDING orders oldest first (max 100), D7 kitchen view.
+  - POST /api/v1/orders/:id/start-preparing: one READ COMMITTED transaction (lock_timeout 3s): order row FOR UPDATE,
+    then ingredient rows FOR UPDATE in id order; checks every F11 requirement snapshot against stock; shortage or
+    archived ingredient -> 409 with nothing written; otherwise decrements stock (+ stock_version), inserts one
+    STOCK_OUT movement per ingredient (actor + order), and sets PREPARING / acceptedBy / acceptedAt /
+    inventoryDeductedAt / version+1 with a conditional update. Same-cook retry -> 200 replayed (D5).
+    No request body fields accepted (400). Logs: kitchen_order_accepted / kitchen_accept_rejected reason=... with ids
+    and request id only.
+  - No database migration: the existing schema already has the acceptance columns, the exactly-once marker, the
+    movement unique index and the stock / state CHECK constraints.
+  Frontend: Kitchen "New Orders" (/kitchen/new) replaces the F12 placeholder: order cards (order number, table, wait
+    time - red after 15 min, dishes, notes as text), "Accept & start preparing" with per-order busy state, success
+    status message, error alert with the server's actionable message, 10 s polling paused while hidden, Refresh,
+    loading / empty / error states, focus kept on the list after a card leaves.
+  Discrepancies recorded: requirements list PATCH .../start-preparing (catalog POST kept, D1) and a ?status= filter
+    on the kitchen queue (F12 serves PENDING only; PREPARING/READY views are F13).
+FILES CHANGED:
+  NEW backend: src/kitchen/kitchen.module.ts, kitchen.controller.ts, kitchen.service.ts, kitchen.types.ts,
+    kitchen.service.spec.ts; test/kitchen.e2e-spec.ts; test/support/fake-kitchen-db.ts;
+    test/db-isolated/f12-kitchen.db-spec.ts.
+  NEW frontend: src/features/kitchen/kitchen-api.ts, use-kitchen.ts; src/routes/kitchen-new-orders-page.tsx,
+    kitchen-new-orders-page.test.tsx.
+  MODIFIED (approved integration only): backend/src/app.module.ts (KitchenModule import);
+    frontend/src/app/navigation.ts (section id 'kitchen-new'); frontend/src/app/router.tsx (maps it to the page).
+  Docs: implementation-plan.txt, progress-tracker.txt, api-endpoints.txt, endpoints.txt.
+API ENDPOINTS: GET /api/v1/kitchen/orders; POST /api/v1/orders/:id/start-preparing (see api-endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-21): backend lint 0, typecheck 0, build 0, prisma validate 0, unit 550/550 PASS (F12 12),
+    e2e 213/213 PASS (F12 8: 401, 403 OWNER/WAITER on both routes, CSRF missing/foreign Origin 403, bad UUID 400,
+    body fields 400, unknown order 404, insufficient stock 409 with nothing written, concurrent accepts deduct once,
+    same-cook replay 200, other cook 409, D7 response allowlist, notes/cookies absent from logs).
+    Frontend lint 0, typecheck 0, build 0 (existing Vite chunk-size warning), tests 220/220 PASS (F12 8).
+    A test-only lint fix in kitchen-new-orders-page.test.tsx was re-run afterwards: lint 0, that file 8/8.
+  Gate 2 live (approved 2026-12-21 "Approve Gate 2"; restaurant_app @ restaurant_test only):
+    - Preflight (read-only): restaurant_dev users 2, tables 2, ingredients 5, movements 6, orders 1, stock sum 655.500,
+      no other sessions; restaurant_test orders 0, tables 0.
+    - Run 1: npm run test:db:isolated exit 1 - 49 passed, 8 skipped (57). All 7 F12 tests passed, but the F12 suite
+      left its per-run table (number 9213, inactive; undeletable because accepted test orders reference it and
+      movements are append-only) inside 9000-9999, so the F06 suite refused to run ("restaurant_test already has
+      tables numbered 9000-9999"). DEFECT IN THE NEW F12 TEST (not in application code).
+    - Fix: f12-kitchen.db-spec.ts now reuses ONE shared inactive fixture table number 8999 "zz-f12-fixture" (outside
+      F06's range) and only deletes its own run's orders. One-time data fix, human-approved 2026-12-21 ("Approve
+      renumber"): UPDATE of exactly one restaurant_test row (table 9213 "zz-f12-a40080bf" -> 8999 "zz-f12-fixture");
+      guarded to restaurant_test, 1 row updated. No delete, reset or permission change.
+    - Run 2: npm run test:db:isolated exit 0 - 8 files, 57/57 PASS (F12 7/7: exact deduction + STOCK_OUT movements +
+      actor + replay; 8 concurrent accepts deduct once; two orders racing for the last stock -> one 409, never
+      negative; insufficient and archived -> PENDING, nothing written; rollback via the unique backstop; waits behind
+      an ingredient lock, 503 with no change after lock_timeout; DB CHECK backstops). npm run test:db exit 0, 52/52.
+      npm run db:verify-roles exit 0, 24/24.
+    - Post-check (read-only): restaurant_dev unchanged (same counts, stock sum 655.500). restaurant_test residue by
+      design: table 8999 (inactive) with 10 orders (8 PREPARING, 2 PENDING rollback-test orders), 12 STOCK_OUT
+      movements, 22 archived zz-f12 ingredients (none negative), one fixture category + dish (never on the menu).
+      Each further run adds 5 orders, 6 movements and 11 archived ingredients.
+  Gate 3 browser (2026-12-21, run by Claude in the built-in browser at the user's request "You run it"; localhost
+  dev servers; the human signed in as Owner and as the kitchen user - Claude typed no Owner password):
+  - Setup: dev had no kitchen account the human could use. With the human's request and test values, Claude (as
+    Owner, F05 page) created KITCHEN_STAFF "Kitchen Test" (kitchen.test@example.com) and opened its one-time setup
+    link without showing it; the human-given 10-character password was rejected by the F03 12-character policy (no
+    change made); the human then set a compliant password and signed in.
+  - PASS: /kitchen/new shows order #331 (Table 2 · F11 test, 2× Chicken Pizza, note "کم مرچ <b>no onion</b>" as plain
+    text, wait time red after 15 min, "Waiting" badge); 10 s polling observed in network entries.
+  - PASS: accept with low stock (keyboard Enter) -> alert "Not enough stock to start order #331: egg (need 4 pcs, have
+    0 pcs), Flour (need 2,401 g, have 500 g), Mozzarella (need 300 g, have 6.5 g). Ask the owner to restock."; order
+    stays listed and PENDING; log kitchen_accept_rejected reason=insufficient_stock.
+  - PASS RBAC from real sessions: kitchen -> GET /inventory/movements 403, GET /staff 403, POST start-preparing with a
+    body field 400; owner -> GET /kitchen/orders 403, POST start-preparing 403. Queue response keys only id,
+    orderNumber, status, table, items, createdAt, acceptedAt.
+  - Restock (human-approved "Approve restock"; Owner, F08 page, note "F12 Gate 3 test restock"): egg +10 (0 -> 10),
+    Flour +3,000 g (500 -> 3,500), Mozzarella +500 g (6.5 -> 506.5) - three STOCK_IN movements in restaurant_dev.
+  - PASS accept (keyboard): "Order #331 is now preparing.", card removed, empty state, focus on the list heading.
+    Read-only DB check: order 331 PREPARING, version 1, accepted by Kitchen Test (KITCHEN_STAFF), accepted_at =
+    inventory_deducted_at; stock egg 6 (v2), Flour 1,099 (v2), Mozzarella 206.5 (v3); three STOCK_OUT movements
+    (-4, -2,401, -300) with order and actor; log kitchen_order_accepted ... ingredients=3 (ids only).
+  - PASS D5 in the browser: a second POST for #331 by the same cook -> 200 replayed:true; stock and movement count
+    (12) unchanged.
+  - PASS: dark mode and 1280x800 desktop layout; narrow (~544 px) layout.
+  - DEFECT FOUND AND FIXED (frontend, F12 file): after a failed accept, keyboard focus fell to <body> because the
+    button was disabled while the request ran. Fix: aria-disabled (click ignored while busy) instead of disabled;
+    test extended. Re-run: frontend lint 0, typecheck 0, build 0, tests 220/220. Re-verified in the browser (focus
+    stays on the button after the 409).
+  - Backend log: no 5xx; only the expected 401/403/409 warnings.
+  - Dev data after Gate 3: users 3 (new Kitchen Test, active), order #331 PREPARING, movements 12 (6 earlier + 3
+    STOCK_IN + 3 STOCK_OUT), stock as above. Servers stopped; temporary .claude/launch.json removed.
+SECURITY REVIEW (offline evidence): Broken access control - RolesGuard KITCHEN_STAFF only, 401/403 e2e; CSRF - Origin
+  guard e2e; injection - Prisma tagged templates / parameterised queries only; mass assignment - body fields 400;
+  information disclosure - D7 allowlist asserted in unit and e2e, no notes in logs; repudiation - acceptedBy,
+  movement actor_id and log lines; DoS - global throttle, list cap 100, lock_timeout 3s -> 503; integrity - order
+  lock + conditional update + unique movement index + stock CHECK (live proof pending Gate 2).
+KNOWN LIMITATIONS / BLOCKERS:
+  - Gate 2 leaves residue in restaurant_test by design (append-only movements, F08 precedent): accepted test orders,
+    their movements and the run's archived ingredients; one shared fixture table (8999) and dish/category are reused.
+  - Gate 3 needs a KITCHEN_STAFF account the human signs in with; dev order #331 needs Flour 2,401 g (stock 500 g)
+    and egg 4 (stock 0), so it demonstrates the insufficient-stock path; a successful accept needs a restock (F08)
+    or a smaller new order.
+HUMAN APPROVAL: Proposal approved 2026-12-21 (D1-D8); Gate 2 approved 2026-12-21; restaurant_test table renumber
+  approved 2026-12-21; Gate 3 run by Claude at the user's request; dev restock approved 2026-12-21; completion
+  approved 2026-12-21 ("Approve completion").
+COMMIT RECOMMENDATION: feat(kitchen): add order queue with atomic accept-to-prepare
 
 PHASE 13 | FEATURE F13: Kitchen preparation and ready handoff
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-22)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Kitchen sees PREPARING and READY orders; Mark Ready transitions PREPARING->READY with preparedAt; no further stock deduction.
 ACCEPTANCE CRITERIA: Only authorized legal transition; kitchen list updates and history tracked.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (2026-12-22, "Approve F13", decisions D1-D8 as recommended, including the listed edits to completed F12
+  files; no database migration):
+  D1 POST /api/v1/orders/:id/mark-ready (catalog path; the requirements' PATCH .../ready is a recorded discrepancy).
+  D2 KITCHEN_STAFF only (OWNER/WAITER 403). D3 any cook may mark an order ready, not only the one who accepted it;
+     readyBy records the actual cook. D4 same-cook retry -> 200 replayed; another cook -> 409. D5 status history =
+     accepted/ready actor + timestamp columns plus log lines, no new table ("preparedAt" in SCOPE = orders.ready_at).
+  D6 no confirmation dialog and no undo. D7 lists capped at 100, 10 s polling. D8 the F12 order card becomes a shared
+     component.
+  GET /api/v1/kitchen/orders gains ?status=PENDING|PREPARING|READY (default PENDING = F12 behaviour) and readyAt.
+IMPLEMENTATION SUMMARY (2026-12-22, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-22):
+  - Backend: KitchenService.markReady (order row lock, PREPARING -> READY, readyBy/readyAt, version + 1, conditional
+    update; no ingredient or movement access); queue(status) with per-list ordering; KitchenOrdersQuery DTO.
+  - Frontend: /kitchen/preparing (Mark ready, "cooking N min") and /kitchen/ready (read-only, "waiting N min"); the F12
+    card, page frame and action handling moved into shared kitchen components used by all three lists.
+  - F12 accept and stock logic unchanged. In the moved F12 page code, the busy state is now set in the click itself, so a
+    double click cannot send twice, and the 403 text reads "can no longer use the kitchen".
+FILES CHANGED:
+  NEW backend: src/kitchen/dto/kitchen-query.dto.ts, test/db-isolated/f13-ready.db-spec.ts.
+  NEW frontend: features/kitchen/kitchen-order-card.tsx, kitchen-order-list.tsx, kitchen-shared.ts;
+    routes/kitchen-preparing-page.tsx, kitchen-ready-page.tsx, kitchen-preparing-ready-pages.test.tsx.
+  MODIFIED (F12, approved): src/kitchen/kitchen.service.ts, kitchen.controller.ts, kitchen.types.ts,
+    kitchen.service.spec.ts; test/kitchen.e2e-spec.ts, test/support/fake-kitchen-db.ts; frontend kitchen-api.ts,
+    use-kitchen.ts, kitchen-new-orders-page.tsx.
+  MODIFIED (not named in the proposal): kitchen-new-orders-page.test.tsx - fixture gains readyAt: null (one line), needed
+    by the strict response parser; no assertion changed.
+  MODIFIED (integration, approved): frontend app/navigation.ts, app/router.tsx.
+API ENDPOINTS: POST /api/v1/orders/:id/mark-ready (new); GET /api/v1/kitchen/orders (optional status, readyAt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-22): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 558/558 (8 new); test:e2e 222/222 (9 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 228/228 (8 new). All F12 tests pass.
+  - Security cases covered: 401, OWNER/WAITER 403, Origin 403, bad UUID / body field / query 400, 404, illegal
+    transitions 409, no price/payment/hash/staff id in responses, note text not in logs, note HTML shown as text.
+  Gate 2 live (2026-12-22, human-approved "Approve Gate 2"): PASS.
+  - npm run test:db:isolated (restaurant_test): exit 0, 63/63, F13 6/6: READY with actor/time and unchanged stock and
+    movements, 8 concurrent calls -> one change, illegal transitions, list order, lock wait and 503 after lock_timeout,
+    CHECK constraints orders_ready_state_chk / orders_ready_pair_chk.
+  - npm run test:db 52/52; npm run db:verify-roles 24/24.
+  - Read-only before/after: restaurant_dev counts and stock total unchanged (users 3, orders 1 PREPARING, movements 12,
+    stock 1,460.500). restaurant_test: no zz-f13 orders or ingredients left; the F05-F12 suites added their usual rows
+    (users +22, ingredients +21, movements +19, orders +5); no negative stock. No migration or reset.
+  Gate 3 browser (2026-12-22, run by Claude at the user's request "You run it"; localhost, restaurant_dev; the human
+  signed in as Kitchen Test and as Owner): PASS.
+  - Kitchen: /kitchen/preparing showed #331 (note HTML as plain text); Mark ready with the keyboard -> "Order #331 is
+    ready to serve.", card removed, focus on the list heading; #331 then on /kitchen/ready with no action button;
+    /kitchen/new loads (empty list).
+  - Kitchen API: retry 200 replayed with the same readyAt; start-preparing on the READY order -> 200 replay, no
+    deduction; ?status=SERVED, ?limit=5 and a body field -> 400; /inventory/movements and /staff -> 403.
+  - Owner: GET kitchen/orders?status=READY 403, POST mark-ready 403, /kitchen/preparing redirects to /owner.
+  - Read-only DB check: #331 READY, version 2, ready by Kitchen Test, ready_at after accepted_at; stock and movement
+    count (12) unchanged. Log kitchen_order_ready has ids only; no 5xx.
+  - Dark 1280x800 and light mobile 375x812 layouts, no horizontal overflow.
+  - FIXED during Gate 3 (F13 card): "waiting Just now" now reads "just now" on all three lists; test added. Re-run:
+    frontend lint 0, typecheck 0, build 0, npm test 229/229. The new wording is verified by test, not seen in the browser.
+  - Dev data after Gate 3: order #331 READY. Servers stopped; temporary .claude/launch.json removed.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Access control / elevation: KITCHEN_STAFF only on the server (401/403 tested offline and from a real Owner session).
+  - Tampering: client sends only the order id; row lock plus conditional update; illegal transitions 409.
+  - Repudiation: ready_by_id, ready_at and kitchen_order_ready / kitchen_ready_rejected logs.
+  - Information disclosure: no prices, payment, hash or staff ids; no note text in logs.
+  - Denial of service: global throttle, 100-order cap, 3 s lock timeout -> 503. Injection: parameterized queries.
+KNOWN LIMITATIONS / BLOCKERS: No undo for Mark ready (D6). Lists are capped at 100 orders (D7). READY orders stay listed
+  until F14 adds serving.
+HUMAN APPROVAL: Proposal approved 2026-12-22 (D1-D8 and F12 file edits); Gate 2 approved 2026-12-22; Gate 3 run by
+  Claude at the user's request; completion approved 2026-12-22 ("Approve completion").
+COMMIT RECOMMENDATION: feat(kitchen): add preparing and ready lists with mark-ready handoff
 
 PHASE 14 | FEATURE F14: Waiter ready-to-serve workflow
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-22)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Waiter sees READY orders with table, dishes and instructions; Mark Served transitions READY->SERVED, records servedBy/servedAt; concurrent requests safe.
 ACCEPTANCE CRITERIA: Ready orders disappear from active pickup after serving; wrong transitions rejected.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+APPROVED SCOPE (2026-12-22, "Approve F14", decisions D1-D8 with mandatory human corrections; no migration):
+  D1 catalog paths GET /api/v1/waiter/ready-orders and POST /api/v1/orders/:id/mark-served (the requirements' GET
+     /waiter/orders?status= and PATCH /orders/:id/served are a recorded discrepancy; no duplicate endpoints).
+  D2 WAITER only. D3 any waiter may serve any READY order. D4 same-waiter retry of a SERVED order -> 200 replayed, another
+     waiter -> 409; the replay guarantee covers the SERVED state only, not later lifecycle states.
+  D5 REVISED by the human: an accessible confirmation dialog is required (order, table, delivered statement, "cannot be
+     undone", Cancel / Confirm Served); no undo; unknown network outcomes are distinguished from failures.
+  D6 10 s polling, at most 100 orders, truncation shown explicitly. D7 SCOPE CORRECTION: the planned "Served Orders" page
+     belongs to F15 (order history), not F14; the navigation label now says F15. Not implemented here.
+  D8 the F13 list frame and card are shared with the waiter page; the kitchen backend is not modified.
+  Stock, movements, requirements, items, prices and payment state must not change. Gate 2 and Gate 3 need separate approval.
+IMPLEMENTATION SUMMARY (2026-12-22, COMPLETED - Gate 1 offline PASS; Gate 2 live PASS; Gate 3 browser PASS;
+  human completion approval 2026-12-22):
+  - Backend: new WaiterModule. readyOrders (READY only, readyAt then orderNumber, 100 + hasMore); markServed (order row
+    lock, READY -> SERVED, servedBy/servedAt/version once, replay for the serving waiter, audit event after commit).
+  - Frontend: /waiter/ready with large table names, 48 px touch targets, waiting time from readyAt, truncation notice,
+    confirmation dialog. Unknown outcomes (no or unreadable answer, 5xx except 503) keep the dialog open with a safe
+    retry; definite failures show the server message; 409 closes the dialog and refreshes the list.
+  - Polling: 10 s, no overlapping polls, paused while hidden, refreshed when visible. After serving, running list requests
+    are cancelled so a stale answer cannot restore the order. Other devices update on their next poll, not instantly.
+  - Shared: the kitchen list frame is now features/orders/order-list-frame.tsx; kitchen pages keep their behaviour.
+FILES CHANGED:
+  NEW backend: src/waiter/ (waiter.module.ts, waiter.controller.ts, waiter.service.ts, waiter.types.ts,
+    waiter.service.spec.ts), test/waiter.e2e-spec.ts, test/db-isolated/f14-serve.db-spec.ts.
+  NEW frontend: features/orders/order-list-frame.tsx; features/waiter/waiter-api.ts, use-waiter.ts,
+    confirm-served-dialog.tsx; routes/waiter-ready-page.tsx, waiter-ready-page.test.tsx.
+  MODIFIED (approved): backend src/app.module.ts, test/support/fake-kitchen-db.ts; frontend app/navigation.ts,
+    app/router.tsx, features/kitchen/kitchen-order-list.tsx, kitchen-order-card.tsx, kitchen-shared.ts; docs (4 files).
+  The kitchen backend and every F12/F13 test file are unchanged.
+API ENDPOINTS: GET /api/v1/waiter/ready-orders, POST /api/v1/orders/:id/mark-served (see api-endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-22): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 572/572 (14 new); test:e2e 234/234 (12 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 242/242 (13 new). All F12 and F13 tests pass unchanged.
+  - Concurrency and rollback here use an in-memory fake that serialises transactions; real row locks are covered by Gate 2.
+  Gate 2 live (2026-12-22, human-approved "Approve Gate 2"; restaurant_app @ restaurant_test): PASS.
+  - npm run test:db:isolated -- f14-serve: exit 0, 7/7. Only the F14 file was run; other live suites were not re-run.
+  - 8 concurrent requests by one waiter: 1 transition, 7 replays, version + 1, one audit event. 8 by two waiters: 1
+    transition, the winner's others replay, every request of the other waiter 409.
+  - Held order lock: waits, then succeeds; past lock_timeout (3 s) -> 503 and the order unchanged.
+  - Stock, stock_version, movements, items, requirements, subtotal and payment state unchanged by serving; invalid
+    transitions rejected; stable ready-list order; CHECKs orders_served_state_chk / orders_served_pair_chk enforced.
+  - Read-only before/after counts and sums: restaurant_dev and restaurant_test both identical; no zz-f14 row left.
+    No migration, reset or permission change.
+  Gate 3 browser (2026-12-22, human-approved "Approve Gate 3"; restaurant_dev): PASS.
+  - Dev account "Waiter Test" (WAITER) created through the Staff page; the human set its password and signed in.
+  - Owner: both F14 APIs 403. Waiter: list 200; kitchen list, mark-ready, staff, inventory 403; bad id and body field 400;
+    unknown order 404. Notes shown as plain text; 48 px button; no horizontal scroll at 375 px; dark mode checked.
+  - Dialog by keyboard: Enter opens, Escape cancels and returns focus. Order #331 served with the first response
+    deliberately dropped in the page: the dialog reported an unknown outcome, Try again was a replay, then the order left
+    the list and focus moved to the list heading.
+  - Database: SERVED, version 2 -> 3, served by Waiter Test, still UNPAID; replays changed nothing; one
+    waiter_order_served event; stock, stock_version, movements (12) and payments unchanged.
+  - Kitchen Test: order #331 gone from the kitchen Ready list; both F14 APIs 403; /waiter/ready redirects to /kitchen.
+    Without a session both APIs 401.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Spoofing / elevation: session and WAITER role checked on the server; owner and cook 403; waiter still 403 on kitchen
+    routes. Tampering: only the order id is accepted; row lock plus conditional update; no body fields.
+  - Repudiation: served_by_id, served_at and one waiter_order_served event per transition (ids only).
+  - Information disclosure: allowlisted view; instructions rendered as text and never logged; safe 503/404 messages.
+  - Denial of service: global throttle, 100-order cap, 3 s lock timeout, no overlapping polls. No open F14 findings.
+KNOWN LIMITATIONS / BLOCKERS: No undo. Orders beyond 100 are announced but not listed. Lists on other devices update by
+  polling (up to about 10 s later). The audit event is an application log line; the durable record is served_by_id and
+  served_at. Served Orders history is F15.
+HUMAN APPROVAL: Proposal approved 2026-12-22 with corrections (see APPROVED SCOPE). Gate 2 and Gate 3
+  approved 2026-12-22; completion approved 2026-12-22 ("Approve completion").
+COMMIT RECOMMENDATION: feat(waiter): add ready-to-serve list with confirmed serving
 
 PHASE 15 | FEATURE F15: Order visibility and status tracking
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-24)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner all-orders, customer own-order status, kitchen/waiter filtered lists and history; 5–10s polling or manual refresh; prevent cross-customer data leakage.
 ACCEPTANCE CRITERIA: One source of truth; status consistent across roles; permissions and refresh verified.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
+APPROVED SCOPE (2026-12-24, "Approve F15", decisions D1-D8 as recommended; no migration, no new dependency):
+  D1 guest tracking is POST /api/v1/orders/track with the tracking tokens in the body, never in a URL (the requirements'
+     GET /customer/orders/:token is a recorded discrepancy). D2 tracking tokens are kept in localStorage for 12 hours, at
+     most 10, with a "Remove from this phone" action. D3 GET /api/v1/orders/:id is OWNER only.
+  D4 kitchen history (SERVED, CANCELLED) and waiter served orders cover the last 7 days, without prices, payment or staff
+     names. D5 25 orders per page with "Load more". D6 active lists and guest tracking poll every 10 s; histories refresh
+     manually; the owner list polls only while a single page is loaded. D7 tracking limit 300 requests/minute per IP
+     (phones on the restaurant Wi-Fi share one address). D8 cancellation is NOT part of F15 and is not assigned to any
+     feature yet: open human decision.
+  Approved edits to completed files: backend orders.controller.ts, orders.service.ts, orders.module.ts, order.dto.ts,
+     fake-order-db.ts; frontend order-api.ts, cart-page.tsx, order-confirmation.tsx, navigation.ts, router.tsx; docs.
+  Gate 2 (live restaurant_test) and Gate 3 (browser) need separate approval.
+IMPLEMENTATION SUMMARY (2026-12-24; Gate 1 offline, Gate 2 live and Gate 3 browser PASS):
+  - Backend: OrderViewsController / OrderViewsService (read only). One orders table for every role; separate selects per role,
+    so prices, payment and names are never read for kitchen or waiters. Guest tracking by token hash in OrdersService.
+  - Frontend: Owner All Orders (status filter, order number search, detail dialog with timeline), Kitchen Order History,
+    Waiter Active Orders and Served Orders, guest My Orders with progress steps. The cart saves the tracking token after a
+    successful order and the confirmation links to My Orders.
+FILES CHANGED:
+  NEW backend: src/orders/order-views.controller.ts, order-views.service.ts, order-views.types.ts, dto/order-views.dto.ts,
+    order-views.service.spec.ts; test/order-views.e2e-spec.ts, test/support/fake-order-views-db.ts,
+    test/db-isolated/f15-order-views.db-spec.ts.
+  NEW frontend: features/orders/order-views-api.ts, use-order-views.ts, order-status.ts, tracked-orders.ts (+ test),
+    load-more.tsx, order-history.tsx, order-detail-dialog.tsx; routes/owner-orders-page.tsx, kitchen-history-page.tsx,
+    waiter-active-page.tsx, waiter-served-page.tsx, my-orders-page.tsx, order-views-pages.test.tsx.
+  MODIFIED (approved): the backend and frontend files listed in APPROVED SCOPE; test/orders.e2e-spec.ts and
+    layouts/shells.test.tsx (one assertion block each); docs (4 files).
+API ENDPOINTS: GET /api/v1/orders, GET /api/v1/orders/:id, POST /api/v1/orders/track (see api-endpoints.txt).
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-24): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 586/586; test:e2e 245/245 (11 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 261/261 (19 new).
+  - Two assertions written before F15 were updated with human approval ("Approve both", 2026-12-24):
+    test/orders.e2e-spec.ts (guest GET /orders and /:id: 404 -> 401) and layouts/shells.test.tsx (/my-orders placeholder ->
+    guest order page).
+  Gate 2 live (2026-12-24, human-approved "Approve both"; restaurant_app @ restaurant_test): PASS.
+  - npm run test:db:isolated -- f15-order-views: exit 0, 4/4. Only the F15 file was run.
+  - Role views from one table, 7-day limit, paging without gaps; a status change seen by owner and guest from the same
+    row; tracking returns only the presented token's order; views change no order, stock or movement.
+  - Read-only before/after counts and sums: restaurant_dev and restaurant_test identical; no zz-f15 row left.
+  Gate 3 browser (2026-12-24, human-approved "Approve Gate 3"; localhost, restaurant_dev): PASS. Run by Claude.
+  - Guest placed order #376 (Table 2, 1 Chicken Pizza, Rs 1,450.50) and followed it on My Orders: Received, Preparing,
+    Ready, Served appeared without a manual refresh. The note with HTML was shown as text.
+  - Kitchen Test accepted it and marked it ready; Waiter Test served it. Active, Served ("You"), Kitchen History and the
+    owner list and detail (timeline with names) showed the same status. Status filter, number search and invalid input OK.
+  - Refused: guest GET /orders 401; kitchen and waiter order detail and foreign views 403 (logged); unknown token and order
+    number as token -> empty list; extra body field and limit=9999 -> 400. Token not in any URL; no 5xx.
+  - Mobile 375 px (My Orders, All Orders) and dark mode without page overflow; dialog opened by keyboard, Escape restores
+    focus; "Remove from this phone" cleared the stored token and moved focus to the list heading.
+  - Data kept in restaurant_dev: order #376 SERVED and UNPAID; Flour Stock In 200 g; 3 STOCK_OUT movements (Flour 98.500,
+    Mozzarella 56.500, egg 4.000 left; none negative). Table 2 got a new ordering link (the older QR no longer works).
+    Table 2 and Chicken Pizza were switched off again as before. restaurant_test unchanged.
+  - Not checked in the browser: cancelled orders and "Load more" (no such dev data; covered by automated tests).
+SECURITY REVIEW (OWASP / STRIDE):
+  - Access control: staff routes are outside the @Public controller (401 without a session); per-role views are deny by
+    default (403, logged); guests are matched by token hash only. Disclosure: per-role allowlists, no-store, notes as text,
+    tokens never in URLs or logs. Injection: strict query DTO, Prisma only. DoS: page limits, 7-day window, throttles.
+  - Residual risk: someone using the same phone within 12 hours can see its orders (accepted in D2; removable).
+KNOWN LIMITATIONS / BLOCKERS: Orders placed before F15, in a private window or from another phone cannot be tracked by the
+  guest. Statuses update by polling (up to about 10 s later). Cancellation is an open human decision (D8).
+HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8 and the listed file edits). Two test updates, Gate 2 and Gate 3
+  approved 2026-12-24. Completion approved 2026-12-24 ("Approve completion").
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 16 | FEATURE F16: Billing and cash payment
-STATUS: PENDING
+STATUS: COMPLETED (2026-12-24)
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Owner views order bill and records cash payment, payment status separately from serving status; prevent double payment and calculate totals server-side.
 ACCEPTANCE CRITERIA: SERVED does not imply PAID; paid/unpaid views accurate; duplicate payment blocked.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
+APPROVED SCOPE (2026-12-24, "Approve F16", decisions D1-D8 as recommended; no migration, no new dependency):
+  D1 only the owner records payments. D2 only SERVED orders can be paid. D3 optional discount in rupees, 0 to the full
+     subtotal, reason required when above 0. D4 one payment per order; the same owner's identical retry returns the first
+     payment (replayed), anything else is "already paid" (409). D5 browser-print receipt, not a tax invoice. D6 REVOKE UPDATE
+     on payments from the runtime role: SQL prepared by Claude, run by the human; F16 works without it. D7 a payment cannot
+     be reversed in the app (refunds out of scope). D8 cancellation is a later separate feature (PENDING orders only, per
+     the requirements).
+  Path: POST /orders/:id/payments (plan) instead of /orders/:id/pay (requirements) - recorded discrepancy.
+  Approved edits to completed files: backend src/app.module.ts; frontend app/navigation.ts, app/router.tsx; docs.
+  Gate 2 and Gate 3 need separate approval. Paid test orders stay in restaurant_test (payments cannot be deleted).
+IMPLEMENTATION SUMMARY (2026-12-24; Gate 1 offline, Gate 2 live and Gate 3 browser PASS):
+  - Backend: new billing module. Payment and PAID status are written in one transaction under the order row lock; totals are
+    exact BigInt cents from the frozen item prices.
+  - Frontend: Owner Billing with "To pay" and "Paid" lists, bill dialog with optional discount, a confirm step that names the
+    cash amount, and a printable receipt. All Orders and Tables refresh after a payment.
+FILES CHANGED:
+  NEW backend: src/billing/billing.controller.ts, billing.service.ts, billing.types.ts, billing.module.ts, dto/billing.dto.ts,
+    billing.service.spec.ts; test/billing.e2e-spec.ts, test/support/fake-billing-db.ts,
+    test/db-isolated/f16-billing.db-spec.ts.
+  NEW frontend: features/billing/billing-api.ts, use-billing.ts, bill-dialog.tsx, receipt.tsx, receipt.css, format.ts;
+    routes/billing-page.tsx (+ test).
+  MODIFIED (approved): src/app.module.ts; app/navigation.ts, app/router.tsx; docs (4 files).
+API ENDPOINTS: GET /api/v1/billing/orders, GET /api/v1/orders/:id/bill, POST /api/v1/orders/:id/payments.
+TESTS / VERIFICATION:
+  Gate 1 offline (2026-12-24): PASS.
+  - backend: lint 0, typecheck 0, build 0, prisma validate 0; npm test 605/605 (19 new); test:e2e 279/279 (34 new).
+  - frontend: lint 0, typecheck 0, build 0; npm test 280/280 (19 new).
+  Gate 2 live (2026-12-24, human-approved "Approve Gate 2"; restaurant_app @ restaurant_test): PASS.
+  - npm run test:db:isolated -- f16-billing: exit 0, 4/4. Only the F16 file was run.
+  - 6 concurrent payments by two users recorded one; exact discount; second payment P2002; DELETE on payments denied; a wrong
+    total violates the CHECK and rolls back; READY refused; locked order -> safe 503, still UNPAID.
+  - Read-only before/after: restaurant_dev identical. restaurant_test: +2 SERVED + PAID orders with 4 items and 2 payments
+    (permanent, as approved); stock, movements and all other counts unchanged.
+  Gate 3 browser (2026-12-24, human-approved "Approve Gate 3"; localhost, restaurant_dev): PASS. Run by Claude.
+  - #376 paid Rs 1,450.50: opened by keyboard, Back, then a double click on confirm sent one request and recorded one payment;
+    identical retry replayed, a different payment 409, a client-sent total 400.
+  - #331 paid Rs 2,801 (Rs 2,901 less Rs 100 discount, reason "F16 test") at 375 px in dark mode; discount above the bill and
+    a missing reason were refused in the form.
+  - Receipt layout checked by applying the print rules on screen, and the button called the browser print once; no paper print.
+  - To pay / Paid lists, All Orders (Paid) and Table 2 (OCCUPIED with 1 unpaid order -> AVAILABLE with none) correct.
+  - Guest 401 and Kitchen / Waiter 403 on all three routes; no 5xx; reason not in the log.
+  - The Paid list caption was corrected after the check to "Newest orders first" (it is ordered by order number).
+  - Data kept in restaurant_dev: orders #331 and #376 SERVED + PAID and 2 payments; stock and movements unchanged.
+    restaurant_test unchanged since Gate 2.
+SECURITY REVIEW (OWASP / STRIDE):
+  - Elevation: owner only on the server (401 / 403 tested). Tampering: the client sends only discount and reason; totals and
+    actor come from the server. Repudiation: recorded_by, paid_at and an audit log; no API changes or deletes a payment.
+    Disclosure: allowlisted fields, no-store, reason shown as text and not logged. DoS: page limit, 30 payments per minute,
+    3 s lock timeout.
+  - S-F16-1 (D6, human, pending): restaurant_app still has UPDATE on payments (no DELETE). The application never uses it.
+    Proposed on restaurant_dev and restaurant_test, on both laptops: REVOKE UPDATE ON public.payments FROM restaurant_app;
+KNOWN LIMITATIONS / BLOCKERS: A wrong payment cannot be reversed in the app (D7). Cancellation is a later feature (D8).
+  The All Orders "Total" (F15) is the bill before discount; the amount paid is shown in Billing.
+HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8); Gates 2 and 3 approved 2026-12-24. Completion approved 2026-12-24
+  ("Approve completion"). S-F16-1 remains a pending human task.
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 17 | FEATURE F17: Automatic low-stock alerts
@@ -1190,6 +2036,123 @@ PUBLIC REPOSITORY DECISION AND DOCUMENTATION SANITIZATION (2026-12-11)
   - This sanitization does NOT remove information from earlier commits. Final push clearance is NOT granted: owner
     review of the outgoing Git history and an owner-run local secret scan remain pending.
 
+
+F08-F16 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-24; owner merge of origin/main F08-F16 into the local main
+that carries SM-01/SM-02/SM-03 and the 2026-12-11 public-repository sanitization; merge NOT yet committed)
+SCOPE (human-approved 2026-12-24): resolve the docs/progress-tracker.txt conflict; read-only integration review; limited
+  corrections for review findings 1-5 in exactly five files (this plan, docs/progress-tracker.txt,
+  backend/prisma.test-db.config.ts comments, backend/test/contracts/check-constraints.ts comment,
+  backend/scripts/db/migration-sql.spec.ts). Finding 6 (informational) left unchanged.
+STATUS SUMMARY (historical per-feature evidence; NOT a verification of the merged tree):
+  - F01-F16 COMPLETED (16/21; tracker 269/322 historical per-phase evidence); F17-F21 PENDING; no feature in progress;
+    F17 requires its own proposal and explicit human approval.
+  - SM-01, SM-02 and SM-03 historical completion records unchanged. The 2026-12-11 F07 merge reconciliation and the
+    2026-12-11 public-repository decision and sanitization records above are preserved as historical evidence.
+  - S-DEP-1/S-DEP-2 remediated by SM-01/SM-02/SM-03 within the reviewed advisory scope only (no authorized online
+    audit; zero vulnerabilities not claimed).
+  - OPEN findings: S-F06-1 (DELETE on restaurant_tables), S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on
+    menu_categories and menu_items; DELETE on recipe_ingredients is REQUIRED by the atomic recipe replacement and must
+    be preserved), S-F16-1 (UPDATE on payments; F16 human task D6). S-F06-1/S-F07-1/S-F09-1 are candidates for a future
+    separately approved SM-04 least-privilege hardening task. No database permission was changed.
+READ-ONLY INTEGRATION REVIEW (2026-12-24; historical - state at review time; file reading, SHA-256 and the offline
+verify-lock only):
+  - schema-check-prisma.ts and schema-check-prisma.spec.ts SHA-256 equal the SM-01 record (unchanged);
+    check-contract.spec.ts was changed by F08 and still uses verifySchemaEngine()/childEnvironment(); verify-lock PASS;
+    patched Prisma aliases and the 5 backend overrides unchanged; no frontend override.
+  - F08 migration 20261210120000_f08_stock_version_idempotency is additive only (stock_version, idempotency_key with a
+    unique index, request_hash, 3 CHECK constraints; no GRANT/REVOKE/DROP) and consistent with schema.prisma. The CHECK
+    contract count 45 -> 48 equals 38 + 3 + 4 + 3 across the four migrations. The new negative CHECK test cannot pass
+    vacuously (it fails if the simulated removal does not happen).
+  - prisma.test-db.config.ts keeps restaurant_test isolation (only the database name replaced; dbname/database overrides
+    refused; migration and shadow destinations refused; no shadow URL; DATABASE_URL never read). The tsconfig.json
+    include change is the approved F09 Gate 2 fix.
+  - The generated Prisma client is stale for the merged schema (no stockVersion): regeneration with the verified engine
+    and the local CLI is required before typecheck and tests (not performed).
+  - No credentials, tokens or private machine paths found in the incoming documentation.
+CORRECTIONS (human-approved 2026-12-24, findings 1-5):
+  - Findings 1/2 (Medium): npx Prisma guidance replaced by the local patched CLI and the SM-01 sequence (verify-lock;
+    PRISMA_SCHEMA_ENGINE_BINARY set to the approved verified engine; engine-verify; verify-install; migrate only after
+    separate human approval and an isolation check) in the PHASE 08 HUMAN APPROVAL note (original wording quoted there),
+    the backend/prisma.test-db.config.ts header comment and the tracker blockers. No package script or manifest changed.
+  - Finding 3 (Low, pre-existing): backend/scripts/db/migration-sql.spec.ts offline drift test previously ran
+    node_modules/prisma/build/index.js with the full parent environment (no CLI identity check, no engine verification,
+    inherited database URLs, proxy and PRISMA_* variables; a missing engine could lead to a download attempt). It now
+    uses the existing approved helpers verifySchemaEngine(), prismaEntryPoint() and childEnvironment() (all unchanged)
+    and fails closed before Prisma starts. Drift assertions, semantics and the 60_000 ms timeout are unchanged; focused
+    regression tests added (offline arguments only; fail closed for an unset, empty, relative or missing engine; forged
+    engine object refused; allowlisted child environment with only the verified engine path and no shell).
+  - Finding 4 (Low): backend/test/contracts/check-constraints.ts outdated "Gate 2 (not yet run)" comment corrected to the
+    recorded Gate 2 evidence (2026-12-16, PostgreSQL 17.12, test:db:schema-check 10/10); definitions and logic unchanged.
+  - Finding 5 (Low): this record and the matching tracker section.
+VERIFICATION AT THE CORRECTIONS STAGE (historical): NOT RUN for these corrections or for the merged tree (test
+execution was not approved at that stage). Superseded by CURRENT INTEGRATION VERIFICATION below.
+PENDING AT THE CORRECTIONS STAGE (historical; current state in CURRENT INTEGRATION VERIFICATION and REMAINING PENDING):
+  - Security integration on the merged tree: verify-lock, engine-verify, local-CLI Prisma generate, verify-install,
+    npm ls --all (backend and frontend).
+  - Combined offline verification: backend lint/typecheck/build/unit/e2e (including the updated migration-sql.spec.ts
+    with the verified engine); frontend lint/typecheck/build/tests.
+  - Live database verification (migrate deploy where pending, verify-roles, test:db, test:db:isolated, schema-check)
+    and browser verification of the merged application.
+  - Fresh owner-run secret scan of the merged tree and outgoing Git history review.
+  - Merge commit and push by the human (Git is human-only; final push clearance NOT granted).
+CURRENT INTEGRATION VERIFICATION (owner-executed 2026-12-24 on the merged tree; owner-reported results; this is the
+current integration evidence, separate from the historical per-feature records):
+  SECURITY INTEGRATION:
+  - Approved patched Prisma lock verification (verify-lock) PASS; verified schema engine verification (engine-verify)
+    PASS; Prisma Client regeneration with the local CLI PASS; installed package verification (verify-install) PASS;
+    focused security regression tests PASS (including the hardened migration-sql.spec.ts drift test).
+  - Approved patched Prisma release retained: 7.10.1-security.1. No Prisma upgrade and no dependency installation
+    during this verification. npm ls --all PASS for backend and frontend (exit code 0 each; owner-verified 2026-12-24).
+  COMBINED AUTOMATED VERIFICATION:
+  - Backend lint, typecheck, build PASS; unit 645/645 (33 files); e2e 279/279 (13 files).
+  - Frontend lint, typecheck, build PASS (bundle-size warning, non-blocking); tests 280/280 (30 files).
+  - Live database contract tests (test:db) 52/52 (4 files); isolated database integration tests (test:db:isolated)
+    78/78 (12 files).
+  - Total distinct automated tests: 1,334/1,334 across 92 files (645 + 279 + 280 + 52 + 78), counted from the successful
+    complete suite executions only.
+  - Isolated suite, transparent record: the newly created restaurant_test initially lacked the prerequisite users and
+    shared fixtures; the first execution had 6 passed, 72 skipped and 11 failed suites. After the existing F05 fixture
+    creation and a successful standalone F12 execution (7/7; NOT added to the distinct total), the complete isolated
+    suite passed 78/78. Fresh isolated-database fixture initialization and cross-suite fixture dependencies remain a
+    reproducibility improvement opportunity.
+  DATABASE VERIFICATION:
+  - db:verify-roles 24/24 PASS; db:assert-isolation PASS; prisma validate PASS; shadow migration drift check: "No
+    difference detected".
+  - Pre-migration database backup created outside the repository; archive listing verified. Actual restore testing NOT
+    performed.
+  - Both pending migrations deployed to restaurant_dev; all four migrations applied to restaurant_test; both databases
+    report the schema up to date. No development database reset performed.
+  - D5 applied on this laptop: runtime DELETE on staff_sessions revoked in restaurant_dev. restaurant_test table
+    permissions hardened and matched against restaurant_dev: 70/70 checked table permissions across 14 tables.
+  - S6 permission verification PASS (owner-executed 2026-12-24, read-only, restaurant_dev, connected as postgres):
+    restaurant_app DELETE privilege on public.users = false and on public.staff_setup_tokens = false; no permission
+    change required.
+  - The fresh schema-check suite (test:db:schema-check) was NOT executed during this integration (deferred). The
+    F08 Gate 2 schema-check 10/10 (2026-12-16) remains HISTORICAL evidence only, not current integration evidence.
+  MANUAL BROWSER VERIFICATION (owner-reported PASS): backend and frontend startup; owner authentication and session
+    handling; F08 inventory restock and adjustments; F09 menu management; F10 recipe ingredient mapping; F11 QR customer
+    ordering; F12 kitchen preparation and stock deduction; F13 ready status; F14 waiter serving; F15 order visibility and
+    tracking; F16 billing, discounts, payments and duplicate-payment prevention; role-based navigation and
+    unauthenticated access handling. PUBLIC_WEB_ORIGIN configured in the Git-ignored local backend/.env.
+  SECRET SCANNING (Gitleaks 8.30.1, owner-executed; zero findings means no finding by the configured rules, not proof
+  that no secret exists; the entire repository history was NOT scanned):
+  - Staged changes (about 1.02 MB): 0 findings, exit 0. Unstaged changes (about 37.05 KB): 0 findings, exit 0.
+  - Divergent history HEAD...MERGE_HEAD: 16 commits (about 1.19 MB), 0 findings, exit 0.
+  - Real environment files confirmed Git-ignored; no untracked non-ignored files; tracked backend/.npmrc and the four
+    environment example templates individually scanned: 0 findings.
+  - Final staged snapshot scan PENDING until the owner completes targeted staging.
+  RESIDUAL LIMITATIONS: fresh schema-check suite deferred; restore test not performed; online npm audit NOT executed and
+    zero vulnerabilities NOT claimed; frontend bundle-size warning (non-blocking); PostgreSQL client concurrent-query
+    deprecation warning (future maintenance); S-F06-1, S-F07-1, S-F09-1 and S-F16-1 remain OPEN; no production
+    deployment approval.
+  STATUS: current integration verification substantially complete. Feature progress unchanged (16/21 phases; 269/322
+    historical verified feature tasks); F17-F21 PENDING; F17 requires a separate proposal and explicit approval.
+REMAINING PENDING (owner actions; Git is human-only):
+  - Targeted staging, which also resolves the docs/progress-tracker.txt conflict in the Git index (resolved at the
+    content level only so far).
+  - Final staged snapshot secret scan and final Git review.
+  - Merge commit and GitHub push (neither performed; final push clearance NOT granted).
+  - Deferred: fresh schema-check suite; restore test of the backup; isolated fixture reproducibility improvement.
 
 # Additional Mandatory Implementation Requirements
 

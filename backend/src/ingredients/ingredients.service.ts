@@ -213,6 +213,11 @@ export class IngredientsService {
           data.isArchived = dto.isArchived;
           archivedChange = dto.isArchived;
         }
+        // F08 stock-version protocol: unit, minimum stock and archive status affect stock-operation previews, so an
+        // actual change of any of them invalidates outstanding F08 forms. Name-only changes do not.
+        if (unitChange || data.minimumStock !== undefined || archivedChange !== null) {
+          data.stockVersion = { increment: 1 };
+        }
         if (changed.length > 0 || archivedChange !== null) {
           await tx.ingredient.update({ where: { id }, data, select: { id: true } });
         }

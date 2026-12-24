@@ -38,7 +38,10 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
         }
       }
 
-      expect(within(nav).getByRole('link', { name: navItems(role)[0]?.label ?? '' })).toHaveAttribute('aria-current', 'page');
+      expect(within(nav).getByRole('link', { name: navItems(role)[0]?.label ?? '' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Welcome, /);
       expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
     },
@@ -54,14 +57,14 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
 
   it('shows an honest "coming soon" state (no fake data) for sections not built yet', async () => {
     mockApi(signedInAs(OWNER));
-    renderRoute('/owner/inventory/adjustments');
+    renderRoute('/owner/inventory/alerts');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Stock In & Adjustments' })).toBeInTheDocument();
-    expect(screen.getByText('Coming in F08')).toBeInTheDocument();
-    expect(screen.getByText(/Inventory restock and adjustments/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Low Stock Alerts' })).toBeInTheDocument();
+    expect(screen.getByText('Coming in F17')).toBeInTheDocument();
+    expect(screen.getByText(/Automatic low-stock alerts/)).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Owner navigation' });
-    expect(within(nav).getByRole('link', { name: 'Stock In & Adjustments' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Low Stock Alerts' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
   });
 
@@ -134,10 +137,13 @@ describe('customer guest shell (decision A2)', () => {
     renderRoute('/menu');
 
     const nav = await screen.findByRole('navigation', { name: 'Customer navigation' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Menu', 'Cart', 'My Orders']);
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Menu', 'Cart', 'My Orders']);
     expect(within(nav).getByRole('link', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: 'Menu' })).toBeInTheDocument();
-    expect(screen.getByText('Coming in F11')).toBeInTheDocument();
 
     expect(screen.queryByRole('link', { name: 'Staff sign in' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
@@ -147,14 +153,11 @@ describe('customer guest shell (decision A2)', () => {
     expect(fetchMock.mock.calls.some(([input]) => (input as string).includes('/auth/'))).toBe(false);
   });
 
-  it.each([
-    ['/cart', 'Cart', 'Coming in F11'],
-    ['/my-orders', 'My Orders', 'Coming in F15'],
-  ])('%s renders its placeholder', async (path, title, coming) => {
+  it('/my-orders renders the guest order page (F15)', async () => {
     mockApi({});
-    renderRoute(path);
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getByText(coming)).toBeInTheDocument();
+    renderRoute('/my-orders');
+    expect(await screen.findByRole('heading', { level: 1, name: 'My Orders' })).toBeInTheDocument();
+    expect(screen.getByText('No orders on this phone')).toBeInTheDocument();
   });
 });
 

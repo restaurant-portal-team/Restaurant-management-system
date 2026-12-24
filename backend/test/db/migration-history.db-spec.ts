@@ -16,6 +16,7 @@ const MIGRATIONS = [
   '20261116145432_init_schema',
   '20261116153418_name_key_builtin_lower',
   '20261120100000_staff_sessions',
+  '20261210120000_f08_stock_version_idempotency',
 ] as const;
 
 /**

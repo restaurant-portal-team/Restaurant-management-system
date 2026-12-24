@@ -388,6 +388,501 @@ TEST EVIDENCE: backend unit (ingredients.service.spec.ts, quantity.spec.ts); bac
 NOTES / CHANGE HISTORY: 2026-12-07 created in F07 (approved with corrections). Audit log: ingredient_created /
         ingredient_updated fields=... / ingredient_archived / ingredient_unarchived with actor, id and request id only.
 
+FEATURE ID: F08
+METHOD + PATH: POST /api/v1/inventory/adjustments
+STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-13; migration 20261210120000_f08_stock_version_idempotency applied
+        to restaurant_dev and restaurant_test and live PostgreSQL verification PASS 2026-12-16. Human browser
+        verification: PASS 2026-12-16.
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard; session cookie), also for idempotent replays.
+        KITCHEN_STAFF/WAITER -> 403, no session -> 401. Origin required (CSRF guard). CORS allows the Idempotency-Key
+        request header for the configured web origin only.
+REQUEST: Header Idempotency-Key: UUID (required; one per logical submission; retries reuse it with the identical body).
+        Body CreateAdjustmentDto {ingredientId: UUID; type: "STOCK_IN"|"WASTE"|"ADJUSTMENT" (STOCK_OUT never accepted);
+        quantity?: decimal string (STOCK_IN, WASTE; > 0); countedStock?: decimal string (ADJUSTMENT); expectedStock:
+        decimal string; expectedStockVersion: decimal string; reason?: string (NFC, trimmed, no control characters,
+        1-300; required for WASTE and ADJUSTMENT, optional note for STOCK_IN)}. Conflicting fields for the type, JSON
+        numbers and unknown fields (unitCost, balanceAfter, orderId, ...) -> 400. Exact F07 quantity rules (<= 3
+        decimals, PCS whole numbers checked against the locked unit), resulting stock 0..10,000,000.
+PROCESSING: one READ COMMITTED transaction: SELECT ... FOR UPDATE on the ingredient (lock_timeout 3s); idempotency
+        lookup first (same key + same request_hash = SHA-256 of the canonical validated request incl. actor -> replay;
+        same key + different hash -> 409); archived -> 409; expectedStock or expectedStockVersion mismatch -> 409 (stale,
+        incl. ABA); exact bigint arithmetic; UPDATE stock_quantity and stock_version = stock_version + 1; INSERT the
+        movement with idempotency_key and request_hash. A unique violation on inventory_movements_idempotency_key_key is
+        resolved by a fresh lookup after rollback (replay or 409); no other unique violation is treated as idempotency.
+SUCCESS RESPONSE: 201 {"replayed": false, "movement": {...}, "ingredient": {current StockSummary incl. stockVersion}} for a
+        new movement; 200 {"replayed": true, ...} for a replay (rebuilt from the stored movement - movement.balanceAfter
+        is historical, ingredient.stockQuantity is current; not a stored copy of the original response; no new movement,
+        no version increment). Cache-Control: no-store.
+ERROR RESPONSES: 400 (missing/invalid key, validation, PCS fraction, zero-delta correction); 401; 403 (role or Origin);
+        404 "Ingredient not found."; 409 key reused / stale stock or version / archived / insufficient stock / above
+        10,000,000 (conflict bodies never disclose another request's details); 503 busy (lock/transaction timeout).
+BACKEND CONTROLLER / SERVICE: backend/src/inventory/ (InventoryController.adjust -> InventoryService.adjust)
+FRONTEND CONSUMER: frontend/src/features/inventory/inventory-api.ts submitAdjustment (key lifecycle in idempotency.ts)
+        -> routes/stock-adjustments-page.tsx
+TEST EVIDENCE: backend unit (inventory.service.spec.ts: replay, same-key concurrency, key reuse incl. other actor and
+        other ingredient, unique-index race with fresh lookup, ABA, stale version, rollback, archived, PCS, limits);
+        backend e2e (inventory.e2e-spec.ts); frontend (stock-adjustments-page.test.tsx, idempotency.test.ts).
+        Live: test/db-isolated/f08-inventory.db-spec.ts 8/8 PASS 2026-12-16.
+NOTES / CHANGE HISTORY: 2026-12-13 created in F08 (A2 Option 1, human-approved 2026-12-10).
+
+FEATURE ID: F08
+METHOD + PATH: GET /api/v1/inventory/movements
+STATUS: IMPLEMENTED - offline Gate 1 verified 2026-12-13; migration 20261210120000_f08_stock_version_idempotency applied
+        to restaurant_dev and restaurant_test and live PostgreSQL verification PASS 2026-12-16. Human browser
+        verification: PASS 2026-12-16.
+AUTH / ROLES: OWNER only. KITCHEN_STAFF/WAITER -> 403, no session -> 401.
+REQUEST QUERY: ListMovementsQuery {ingredientId?: UUID; type?: INITIAL_STOCK|STOCK_IN|STOCK_OUT|ADJUSTMENT|WASTE; limit?:
+        1-100 (default 50); cursor?: opaque base64url}. Unknown parameters, malformed cursors (strict round-trip and
+        format check) or limits -> 400.
+SUCCESS RESPONSE: 200 {"movements":[{id, ingredientId, ingredientName (current), unit, type, quantityDelta (signed),
+        balanceAfter (historical), reason, orderId, actor {id, fullName (current)}, createdAt}], "nextCursor": string|null,
+        "ingredient": StockSummary|null (with ingredientId)}. Keyset order (created_at DESC, id DESC); no duplicates or
+        skips under stable data; rows inserted later appear only when reloading from the top. Archived ingredients
+        included. No update or delete routes exist. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 (unknown ingredientId).
+BACKEND CONTROLLER / SERVICE: backend/src/inventory/ (InventoryController.history -> InventoryService.history)
+FRONTEND CONSUMER: use-inventory.ts useIngredientStock (adjustment form) and useMovementHistory -> routes/stock-history-page.tsx
+TEST EVIDENCE: backend unit (pagination without duplicates, insertion between pages, filters, strict validation); e2e;
+        frontend (stock-history-page.test.tsx). Live: f08-inventory.db-spec.ts PASS 2026-12-16 (keyset order, no duplicates).
+NOTES / CHANGE HISTORY: 2026-12-13 created in F08.
+
+FEATURE ID: F09
+METHOD + PATH: GET /api/v1/menu/categories
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and human browser verification PASS
+        2026-12-17 (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. Mutations require an allowed Origin (CSRF guard).
+REQUEST: no query parameters (any -> 400).
+SUCCESS RESPONSE: 200 {"categories":[{id, name, sortOrder, isActive, itemCount (non-archived), availableCount, createdAt,
+        updatedAt}]} ordered by sortOrder, name. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/menu/ (MenuCategoriesController.list -> MenuService.listCategories)
+FRONTEND CONSUMER: frontend/src/features/menu/menu-api.ts fetchCategories -> routes/menu-page.tsx
+TEST EVIDENCE: backend unit (menu.service.spec.ts) and e2e (menu.e2e-spec.ts); frontend menu-page.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-17 created in F09.
+
+FEATURE ID: F09
+METHOD + PATH: POST /api/v1/menu/categories
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and human browser verification PASS
+        2026-12-17 (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. Mutations require an allowed Origin (CSRF guard).
+REQUEST: CreateCategoryDto {name: string (NFC + F02 normalisation, 1-80); sortOrder?: integer 0-999 (default: number of
+        existing categories)}. Unknown fields -> 400.
+SUCCESS RESPONSE: 201 {"category": CategoryView}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 409 duplicate name (case/spacing-insensitive, real unique index) or 50-category limit
+        (inactive included; advisory lock); 503 busy.
+BACKEND CONTROLLER / SERVICE: MenuCategoriesController.create -> MenuService.createCategory
+FRONTEND CONSUMER: menu-api.ts createCategory -> menu-page.tsx (CategoryDialog)
+TEST EVIDENCE: unit (normalisation, duplicate, limit) and e2e (201, 409, CSRF).
+NOTES / CHANGE HISTORY: 2026-12-17 created in F09.
+
+FEATURE ID: F09
+METHOD + PATH: PATCH /api/v1/menu/categories/:id
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and human browser verification PASS
+        2026-12-17 (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. Mutations require an allowed Origin (CSRF guard).
+REQUEST: :id UUID (else 400). UpdateCategoryDto {name?; sortOrder?: integer 0-999; isActive?: boolean}; at least one
+        field (else 400). Deactivating a category with dishes is allowed (D5): its dishes disappear from GET /menu.
+SUCCESS RESPONSE: 200 {"category": CategoryView}; identical values are a no-op. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Category not found."; 409 duplicate name; 503.
+BACKEND CONTROLLER / SERVICE: MenuCategoriesController.update -> MenuService.updateCategory
+FRONTEND CONSUMER: menu-api.ts updateCategory -> menu-page.tsx (CategoryDialog, Activate/Deactivate)
+TEST EVIDENCE: unit and e2e (sortOrder/isActive validation, 404, 409).
+NOTES / CHANGE HISTORY: 2026-12-17 created in F09 (new; not in the original planned list).
+
+FEATURE ID: F09
+METHOD + PATH: GET /api/v1/menu-items
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and human browser verification PASS
+        2026-12-17 (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. Mutations require an allowed Origin (CSRF guard).
+REQUEST QUERY: ListMenuItemsQuery {categoryId?: UUID; status?: draft|available|archived; q?: string <= 120 (name search,
+        case-insensitive, no control characters)}. Unknown parameters -> 400.
+SUCCESS RESPONSE: 200 {"items":[{id, categoryId, categoryName, name, description, price ("N.dd" Rs), isAvailable,
+        isArchived, hasRecipe, status, createdAt, updatedAt}]} ordered by name; archived dishes included. Recipe
+        contents, stock and costs are never included. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: MenuItemsController.list -> MenuService.listItems
+FRONTEND CONSUMER: menu-api.ts fetchMenuItems -> menu-page.tsx
+TEST EVIDENCE: unit (filters, search) and e2e (status filter, invalid query).
+NOTES / CHANGE HISTORY: 2026-12-17 created in F09.
+
+FEATURE ID: F09
+METHOD + PATH: POST /api/v1/menu-items
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and human browser verification PASS
+        2026-12-17 (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. Mutations require an allowed Origin (CSRF guard).
+REQUEST: CreateMenuItemDto {name: 1-120 (normalised); categoryId: UUID of an existing category (else 400);
+        description?: <= 500 code points, newlines allowed, other control characters rejected, empty -> null; price:
+        decimal string 0.01..1000000.00 with <= 2 decimals (JSON numbers, exponents, signs, leading zeros -> 400)}.
+        isAvailable, isArchived, imageUrl (D2), nameKey and any unknown field -> 400. New dishes are always drafts
+        (isAvailable false, D1).
+SUCCESS RESPONSE: 201 {"item": MenuItemView}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 409 duplicate name within the category or 500-dish limit (archived included); 503.
+BACKEND CONTROLLER / SERVICE: MenuItemsController.create -> MenuService.createItem
+FRONTEND CONSUMER: menu-api.ts createMenuItem -> menu-page.tsx (ItemDialog)
+TEST EVIDENCE: unit (price, description, category, uniqueness, limit + rollback) and e2e (validation table, 201, 409).
+NOTES / CHANGE HISTORY: 2026-12-17 created in F09.
+
+FEATURE ID: F09
+METHOD + PATH: PATCH /api/v1/menu-items/:id
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and human browser verification PASS
+        2026-12-17 (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. Mutations require an allowed Origin (CSRF guard).
+REQUEST: :id UUID. UpdateMenuItemDto {name?; categoryId?; description?: string | null (null/"" clears); price?;
+        isAvailable?: boolean; isArchived?: boolean}; at least one field. Processed in one transaction with the dish
+        row locked (SELECT ... FOR UPDATE).
+RULES: isAvailable=true requires >= 1 recipe ingredient (409 "Add a recipe to this dish before putting it on the
+        menu.") and a non-archived dish (409); isArchived=true also sets isAvailable=false; isArchived=true together
+        with isAvailable=true -> 400; unarchiving leaves the dish off the menu. Price changes affect new orders only
+        (F11 snapshots name and price).
+SUCCESS RESPONSE: 200 {"item": MenuItemView}; identical values are a no-op. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Dish not found."; 409 (rules above, duplicate name in target category); 503.
+BACKEND CONTROLLER / SERVICE: MenuItemsController.update -> MenuService.updateItem
+FRONTEND CONSUMER: menu-api.ts updateMenuItem -> menu-page.tsx (ItemDialog, on-menu switch, ArchiveDialog)
+TEST EVIDENCE: unit (D1, archive rules, moves, no-op, 404/400) and e2e (409 without recipe, archive).
+NOTES / CHANGE HISTORY: 2026-12-17 created in F09.
+
+FEATURE ID: F09
+METHOD + PATH: GET /api/v1/menu
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and human browser verification PASS
+        2026-12-17 (no migration).
+AUTH / ROLES: PUBLIC (@Public, no session, no table token - ordering with the F06 table token is F11). Read-only.
+        Throttle 60 requests per minute per client (429 beyond). No cookies are set.
+REQUEST: no query parameters (any -> 400).
+SUCCESS RESPONSE: 200 {"categories":[{id, name, items:[{id, name, description, price}]}]} - ONLY active categories with
+        available, non-archived dishes; empty categories omitted; ordered by sortOrder/name. Explicit allowlist: no stock,
+        recipes, costs, availability flags, archive state, timestamps or internal keys. Cache-Control: no-store.
+ERROR RESPONSES: 400; 429; 503 (database unavailable, safe message).
+BACKEND CONTROLLER / SERVICE: PublicMenuController.get -> MenuService.publicMenu
+FRONTEND CONSUMER: F11 (2026-12-21): features/orders/order-api.ts fetchPublicMenu via use-orders.ts useCustomerMenu ->
+        routes/customer-menu-page.tsx and routes/cart-page.tsx (availability check).
+TEST EVIDENCE: unit (allowlist) and e2e (exact body, no leaks, no Set-Cookie, query rejection, throttle).
+NOTES / CHANGE HISTORY: 2026-12-17 created in F09 (decision D3; requirements section 13 path).
+
+FEATURE ID: F10
+METHOD + PATH: GET /api/v1/menu-items/:id/recipe
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and browser verification PASS 2026-12-20
+        (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. PUT requires an allowed Origin (CSRF guard).
+REQUEST: :id dish UUID (else 400); no query parameters (any -> 400).
+SUCCESS RESPONSE: 200 {"recipe":{menuItemId, lines:[{ingredientId, name, unit (G|ML|PCS), quantityPerDish "N.ddd" for ONE
+        dish}]}} sorted by ingredient name. Empty lines for a dish without a recipe. No stock, minimums or costs.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Dish not found.".
+BACKEND CONTROLLER / SERVICE: backend/src/recipes/ (RecipesController.get -> RecipesService.getRecipe)
+FRONTEND CONSUMER: frontend/src/features/recipes/recipe-api.ts fetchRecipe -> routes/recipe-dialog.tsx
+TEST EVIDENCE: unit (recipes.service.spec.ts), e2e (recipes.e2e-spec.ts), frontend recipe-dialog.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-20 created in F10.
+
+FEATURE ID: F10
+METHOD + PATH: PUT /api/v1/menu-items/:id/recipe
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and browser verification PASS 2026-12-20
+        (no migration).
+AUTH / ROLES: OWNER only (@Roles('OWNER'), server-side RolesGuard, session cookie). KITCHEN_STAFF/WAITER -> 403,
+        no session -> 401. PUT requires an allowed Origin (CSRF guard).
+REQUEST: :id dish UUID. ReplaceRecipeDto {lines: array (max 30, D1) of {ingredientId: UUID, quantityPerDish: decimal
+        string}}. Unknown fields at any level -> 400; JSON numbers -> 400. Quantity 0.001..100000 with <= 3 decimals
+        in the ingredient's own unit (D2); PCS whole numbers. Each ingredient at most once (case-insensitive) -> else
+        400. An empty array clears the recipe.
+RULES: full atomic replace in one transaction (dish row FOR UPDATE, ingredient rows FOR SHARE); ingredients must
+        exist (400) and not be archived (409); identical recipe = no-op; D3 empty recipe on a dish that is on the menu
+        takes it off the menu in the same transaction; D4 archived dishes may be edited; D5 concurrent saves -> last
+        write wins, never mixed. Affects future orders only.
+SUCCESS RESPONSE: 200 {"recipe": RecipeView, "item": MenuItemView (F09 owner view), "takenOffMenu": boolean}.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403 (role or Origin); 404 "Dish not found."; 409 "Archived ingredients cannot be used in a
+        recipe. Unarchive them first."; 503 busy (safe message).
+BACKEND CONTROLLER / SERVICE: RecipesController.replace -> RecipesService.replaceRecipe
+FRONTEND CONSUMER: recipe-api.ts saveRecipe (via lib/api-client.ts apiPut) -> routes/recipe-dialog.tsx
+TEST EVIDENCE: unit (25), e2e (23 incl. 15 validation cases), frontend tests; live suite f10-recipes.db-spec.ts pending.
+NOTES / CHANGE HISTORY: 2026-12-20 created in F10 (requirements section 7 path).
+
+FEATURE ID: F11
+METHOD + PATH: POST /api/v1/orders
+STATUS: IMPLEMENTED - offline Gate 1, live PostgreSQL (restaurant_test) and browser (Gate 3) PASS 2026-12-21.
+        No migration (uses the existing orders, order_items, order_ingredient_requirements tables).
+AUTH / ROLES: PUBLIC (@Public, decision A2 guests; no session, no CUSTOMER role). Authorisation = the table's F06
+        ordering token in the body, resolved server-side (never a client tableId). Allowed Origin required (CSRF
+        guard). Throttle 10 requests/min per client (429).
+REQUEST DTO / VALIDATION: PlaceOrderDto {tableToken: string <= 64, trackingToken: string <= 64 (must be a canonical
+        43-char base64url 256-bit token, else 400), items: array 1..20 of {menuItemId: UUID, quantity: integer 1..20,
+        instructions?: string|null <= 300}}. Unknown fields at any level -> 400 (price, unitPrice, subtotal, total,
+        status, paymentStatus, tableId, orderNumber, discount ...). Total items <= 50 (400). Duplicate dishes
+        (case-insensitive) -> 400. Instructions: NFC, trimmed, no control characters (400), blank -> null.
+RULES: one READ COMMITTED transaction; lock order table FOR SHARE -> per-table advisory lock -> dishes+categories FOR
+        SHARE (id order). Dishes must be available, not archived, in an active category, with a recipe (409). Prices
+        from the database (exact cents); name/unit-price snapshots; ingredient requirements snapshotted (aggregated,
+        exact thousandths). No stock read or change (deduction happens once in F12). D5 idempotency by tracking-token
+        hash (only the SHA-256 hash is stored). D6: max 10 PENDING orders per table (429).
+SUCCESS RESPONSE: 201 {"order":{"orderNumber","status":"PENDING","table":{"number","label"},"items":[{"name",
+        "unitPrice","quantity","instructions","lineTotal"}],"subtotal","createdAt"},"replayed":false}; an identical
+        retry returns 200 with the same order and "replayed":true. Allowlisted: no internal ids, hashes, tokens,
+        stock, recipes, requirements or staff data. Cache-Control: no-store.
+ERROR RESPONSES: 400 validation; 403 Origin; 404 "This table link is not valid any more. Please scan the QR code on
+        your table again." (unknown, malformed, rotated or inactive table - one message); 409 "One or more dishes are
+        no longer available. Please review your cart." / "This order reference was already used for a different
+        order. Please try again."; 429 throttle or per-table PENDING cap; 503 busy (lock timeout).
+BACKEND CONTROLLER / SERVICE: backend/src/orders/ (OrdersController.place -> OrdersService.placeOrder; uses
+        tables/orderable-table.ts resolveOrderableTable)
+FRONTEND CONSUMER: features/orders/order-api.ts placeOrder via use-orders.ts usePlaceOrder -> routes/cart-page.tsx
+TEST EVIDENCE: unit orders.service.spec.ts (29), e2e orders.e2e-spec.ts (29), frontend customer-ordering.test.tsx,
+        cart-store.test.ts, order-api.test.ts; live test/db-isolated/f11-orders.db-spec.ts 7/7 PASS 2026-12-21.
+NOTES / CHANGE HISTORY: 2026-12-21 created in F11 (catalog path kept, decision D2).
+
+FEATURE ID: F11
+METHOD + PATH: POST /api/v1/orders/verify-table
+STATUS: IMPLEMENTED - offline Gate 1 PASS and browser PASS 2026-12-21 (live table resolution covered by the order
+        suite).
+AUTH / ROLES: PUBLIC; allowed Origin required; throttle 30 requests/min per client.
+REQUEST DTO / VALIDATION: VerifyTableDto {tableToken: string <= 64}; unknown fields -> 400. The token travels in the
+        body (never in a URL or log).
+SUCCESS RESPONSE: 200 {"table":{"number","label"}} only. Cache-Control: no-store.
+ERROR RESPONSES: 400; 403 Origin; 404 (same message as above for unknown/malformed/rotated/inactive); 429; 503.
+BACKEND CONTROLLER / SERVICE: OrdersController.verifyTable -> OrdersService.verifyTable (resolveOrderableTable in a
+        short transaction)
+FRONTEND CONSUMER: order-api.ts verifyTable via use-orders.ts useVerifiedTable -> use-guest-table.ts (menu and cart)
+TEST EVIDENCE: unit (2), e2e (3 incl. throttle).
+NOTES / CHANGE HISTORY: 2026-12-21 created in F11 (decision D2, new endpoint approved in the F11 proposal).
+
+FEATURE ID: F12
+METHOD + PATH: GET /api/v1/kitchen/orders
+STATUS: IMPLEMENTED - offline Gate 1 and browser Gate 3 PASS 2026-12-21 (the live Gate 2 suite exercises accept,
+        not this read route).
+        No migration.
+AUTH / ROLES: session required (401); KITCHEN_STAFF only (decision D2) - OWNER and WAITER 403. No resource ownership:
+        every kitchen staff member sees every PENDING, PREPARING and READY order (requirements role table).
+REQUEST DTO / VALIDATION: KitchenOrdersQuery (F13): optional status = PENDING | PREPARING | READY; any other value, an
+        empty or repeated status, or any other query parameter -> 400.
+RULES: default (no status) = PENDING, as in F12. Oldest first by entry into the list (PENDING createdAt, PREPARING
+        acceptedAt, READY readyAt; then orderNumber), at most 100. SERVED and CANCELLED are never listed.
+SUCCESS RESPONSE: 200 {"orders":[{"id","orderNumber","status","table":{"number","label"},"items":[{"name",
+        "quantity","instructions"}],"createdAt","acceptedAt","readyAt"}]} (status = the requested one; readyAt added in F13). Decision D7: no prices, totals, payment state,
+        tracking hash, staff ids, stock or recipe data. Notes are returned as plain text. Cache-Control: no-store.
+ERROR RESPONSES: 400 (query); 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/kitchen/ (KitchenController.queue -> KitchenService.queue)
+FRONTEND CONSUMER: features/kitchen/kitchen-api.ts fetchKitchenQueue via use-kitchen.ts useKitchenQueue (10 s polling,
+        paused while the tab is hidden, D8) -> routes/kitchen-new-orders-page.tsx (/kitchen/new),
+        kitchen-preparing-page.tsx (/kitchen/preparing), kitchen-ready-page.tsx (/kitchen/ready)
+TEST EVIDENCE: unit kitchen.service.spec.ts, e2e kitchen.e2e-spec.ts (401/403/D7 shape), frontend
+        kitchen-new-orders-page.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-21 created in F12 (catalog path). 2026-12-22 F13: optional status filter and readyAt
+        field added (additive); F13 part verified offline, live
+        (restaurant_test) and in browser 2026-12-22.
+
+FEATURE ID: F12
+METHOD + PATH: POST /api/v1/orders/:id/start-preparing
+STATUS: IMPLEMENTED - offline Gate 1, live Gate 2 (restaurant_test) and browser Gate 3 PASS 2026-12-21.
+        No migration.
+AUTH / ROLES: session required (401); KITCHEN_STAFF only (D2) - OWNER and WAITER 403; allowed Origin required (CSRF,
+        403). Separate from the public F11 OrdersController.
+REQUEST DTO / VALIDATION: :id must be a UUID (ParseUUIDPipe, 400). No body fields accepted: any property -> 400 "This
+        action does not accept any request body fields." (quantities, actor, status and times come from the server).
+RULES: one READ COMMITTED transaction, lock_timeout 3s. Lock order: the order row FOR UPDATE, then the order's
+        ingredient rows FOR UPDATE in id order. Order must be PENDING. Each requirement snapshotted at placement (F11)
+        is checked against current stock; any shortage (D3) or archived ingredient (D6) -> 409 and NO write. Otherwise
+        stock_quantity decremented and stock_version + 1 per ingredient, one STOCK_OUT movement per ingredient
+        (order_id, actor_id; unique per order + ingredient + type), and the order set to PREPARING with
+        accepted_by_id, accepted_at, inventory_deducted_at and version + 1 by a conditional update (status still
+        PENDING). Any failure rolls everything back. D5: the same cook retrying an order they already accepted gets 200
+        with "replayed": true and nothing is deducted again; anyone else gets 409.
+SUCCESS RESPONSE: 200 {"order":{ same kitchen view as above, "status":"PREPARING", "acceptedAt" }, "replayed": false |
+        true}. Cache-Control: no-store.
+ERROR RESPONSES: 400 (bad UUID, body fields); 401; 403 (role, Origin); 404 "Order not found."; 409 "Not enough stock
+        to start order #N: <ingredient> (need X <unit>, have Y <unit>), .... Ask the owner to restock." / "Order #N
+        was already accepted by another cook." / "Order #N was cancelled and cannot be prepared." / "Order #N uses an
+        ingredient that is no longer in the stock list. Ask the owner to review the order." / "This order was already
+        accepted." (unique backstop); 503 busy (lock timeout).
+BACKEND CONTROLLER / SERVICE: KitchenController.startPreparing -> KitchenService.startPreparing
+FRONTEND CONSUMER: kitchen-api.ts startPreparing via use-kitchen.ts useStartPreparing -> kitchen-new-orders-page.tsx
+TEST EVIDENCE: unit (12, incl. rollback, concurrency on the fake), e2e (8: 401/403, CSRF, validation, 404, 409,
+        concurrent accepts, replay); live test/db-isolated/f12-kitchen.db-spec.ts 7/7 PASS 2026-12-21.
+NOTES / CHANGE HISTORY: 2026-12-21 created in F12. Method POST kept from this catalog (decision D1); the requirements
+        document lists PATCH - recorded discrepancy.
+
+FEATURE ID: F13
+METHOD + PATH: POST /api/v1/orders/:id/mark-ready
+STATUS: IMPLEMENTED - offline Gate 1, live Gate 2 (restaurant_test) and browser Gate 3 PASS 2026-12-22.
+        No migration.
+AUTH / ROLES: session required (401); KITCHEN_STAFF only (D2) - OWNER and WAITER 403; allowed Origin required (CSRF,
+        403). Any cook may mark any PREPARING order (D3), not only the cook who accepted it.
+REQUEST DTO / VALIDATION: :id must be a UUID (400). No body fields accepted: any property -> 400.
+RULES: one READ COMMITTED transaction, lock_timeout 3s: the order row FOR UPDATE, status must be PREPARING, then a
+        conditional update to READY with ready_by_id, ready_at and version + 1. Ingredients and inventory_movements are
+        never read or written. D4: the cook who marked it ready retrying -> 200 "replayed": true; anyone else -> 409.
+        No undo (D6).
+SUCCESS RESPONSE: 200 {"order":{ same kitchen view, "status":"READY", "readyAt" }, "replayed": false | true}.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403 (role, Origin); 404 "Order not found."; 409 "Order #N has not been started yet. Accept it
+        before marking it ready." / "Order #N was already marked ready." / "Order #N was cancelled and cannot be
+        prepared."; 503 busy (lock timeout).
+BACKEND CONTROLLER / SERVICE: KitchenController.markReady -> KitchenService.markReady
+FRONTEND CONSUMER: kitchen-api.ts markReady via use-kitchen.ts useMarkReady -> routes/kitchen-preparing-page.tsx
+TEST EVIDENCE: unit kitchen.service.spec.ts (8 F13 tests), e2e kitchen.e2e-spec.ts (9 F13 tests); live
+        test/db-isolated/f13-ready.db-spec.ts 6/6 PASS 2026-12-22.
+NOTES / CHANGE HISTORY: 2026-12-22 created in F13. Catalog path kept (D1); the requirements document lists
+        PATCH /orders/:id/ready - recorded discrepancy.
+
+FEATURE ID: F14
+METHOD + PATH: GET /api/v1/waiter/ready-orders
+STATUS: IMPLEMENTED - offline Gate 1, live Gate 2 (restaurant_test) and browser Gate 3 PASS 2026-12-22.
+        No migration.
+AUTH / ROLES: session required (401); WAITER only (D2) - OWNER and KITCHEN_STAFF 403. No resource ownership: every waiter
+        sees every READY order (requirements: no waiter-to-table assignment in the MVP).
+REQUEST DTO / VALIDATION: none; no query parameters are read.
+RULES: READY orders only, readyAt ascending then orderNumber ascending. At most 100; one extra row is read so that
+        "hasMore": true reports truncation. The page then says that more orders exist.
+SUCCESS RESPONSE: 200 {"orders":[{"id","orderNumber","status":"READY","table":{"number","label"},"items":[{"name",
+        "quantity","instructions"}],"readyAt"}],"hasMore":false}. No prices, payment, stock, requirements, tokens,
+        hashes or staff ids. Notes are plain text. Cache-Control: no-store.
+ERROR RESPONSES: 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/waiter/ (WaiterController.readyOrders -> WaiterService.readyOrders)
+FRONTEND CONSUMER: features/waiter/waiter-api.ts fetchReadyOrders via use-waiter.ts useReadyOrders (10 s polling, paused
+        while hidden, refreshed when visible) -> routes/waiter-ready-page.tsx (/waiter/ready)
+TEST EVIDENCE: unit waiter.service.spec.ts, e2e waiter.e2e-spec.ts, frontend waiter-ready-page.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-22 created in F14 (catalog path, D1). The requirements document proposes
+        GET /waiter/orders?status=... - recorded discrepancy, no duplicate endpoint.
+
+FEATURE ID: F14
+METHOD + PATH: POST /api/v1/orders/:id/mark-served
+STATUS: IMPLEMENTED - offline Gate 1, live Gate 2 (restaurant_test) and browser Gate 3 PASS 2026-12-22.
+        No migration.
+AUTH / ROLES: session required (401); WAITER only (D2) - OWNER and KITCHEN_STAFF 403; allowed Origin required (CSRF,
+        403). Any waiter may serve any READY order (D3).
+REQUEST DTO / VALIDATION: :id must be a UUID (400). No body fields accepted: any property -> 400. Actor, time, target
+        status and payment state are never taken from the client.
+RULES: one READ COMMITTED transaction, lock_timeout 3s: the order row FOR UPDATE, status must be READY, then a conditional
+        update (READY and served_by_id IS NULL) to SERVED with served_by_id, served_at (server time) and version + 1.
+        Stock, stock_version, movements, requirements, items, prices and payment state are never written.
+        REPLAY (D4): while the order is SERVED, a retry by the waiter in served_by_id -> 200 "replayed": true with no
+        write and no audit event. The guarantee covers the SERVED state only; it is not unrestricted idempotency across
+        later lifecycle states. No undo (D5).
+SUCCESS RESPONSE: 200 {"order":{ same waiter view, "status":"SERVED" }, "replayed": false | true}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403 (role, Origin); 404 "Order not found."; 409 "Order #N is not ready to serve yet." /
+        "Order #N was already served by another waiter." / "Order #N was cancelled and cannot be served."; 503 "The system
+        is busy right now. The order was not changed. Please try again." (lock timeout, deadlock, write conflict).
+BACKEND CONTROLLER / SERVICE: WaiterController.markServed -> WaiterService.markServed
+FRONTEND CONSUMER: waiter-api.ts markServed via use-waiter.ts useMarkServed -> confirm-served-dialog.tsx in
+        waiter-ready-page.tsx
+AUDIT: "waiter_order_served order=<id> actor=<id> [<request id>]", logged once after commit; rejections are logged as
+        waiter_serve_rejected with a reason.
+TEST EVIDENCE: unit (12 of 14 F14 tests), e2e waiter.e2e-spec.ts (12 F14 tests for both routes); live
+        test/db-isolated/f14-serve.db-spec.ts 7/7 PASS 2026-12-22.
+NOTES / CHANGE HISTORY: 2026-12-22 created in F14 (catalog path, D1). The requirements document proposes
+        PATCH /orders/:id/served - recorded discrepancy, no duplicate endpoint.
+
+FEATURE ID: F15
+METHOD + PATH: GET /api/v1/orders
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER, KITCHEN_STAFF, WAITER. The role comes from the session and decides statuses,
+        period and fields. A view, status or orderNumber the role may not use -> 403.
+REQUEST QUERY / VALIDATION: view (all | active | history), status (order status), orderNumber (owner only, 1-9 digits),
+        limit (1-100, default 25), cursor (nextCursor of the previous page). Unknown or repeated parameters -> 400.
+RULES: OWNER view=all (default): every order. KITCHEN_STAFF view=history (default): SERVED and CANCELLED of the last 7
+        days. WAITER view=active (default): PENDING, PREPARING, READY; view=history: SERVED of the last 7 days.
+PAGINATION CONVENTION: 25 per page by order number (unique, so no duplicates or gaps); newest first, except active lists,
+        which are oldest first. nextCursor is null on the last page.
+SUCCESS RESPONSE: 200 {"orders":[...],"nextCursor":"300"|null}. Cache-Control: no-store.
+        Owner row: id, orderNumber, status, paymentStatus, table, itemCount, subtotal, createdAt.
+        Kitchen / waiter row: id, orderNumber, status, table, items (name, quantity, instructions), createdAt, acceptedAt,
+        readyAt, servedAt, cancelledAt; waiters also get servedByMe. No prices, payment, names, stock or tokens.
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/orders/order-views.controller.ts (separate from the @Public guest controller)
+        -> order-views.service.ts list
+FRONTEND CONSUMER: features/orders/order-views-api.ts, use-order-views.ts -> routes/owner-orders-page.tsx (/owner/orders),
+        kitchen-history-page.tsx (/kitchen/history), waiter-active-page.tsx (/waiter/orders), waiter-served-page.tsx
+        (/waiter/served). Active lists and a single-page owner list poll every 10 s; histories refresh manually.
+TEST EVIDENCE: unit order-views.service.spec.ts, e2e order-views.e2e-spec.ts, frontend order-views-pages.test.tsx; live
+        test/db-isolated/f15-order-views.db-spec.ts 4/4 PASS 2026-12-24.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F15.
+
+FEATURE ID: F15
+METHOD + PATH: GET /api/v1/orders/:id
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER only (D3) - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: :id must be a UUID (400).
+SUCCESS RESPONSE: 200 the owner row plus items (name, quantity, unitPrice, lineTotal, instructions), timeline (status, at,
+        by = staff full name or null for the guest) and cancelReason. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Order not found."
+BACKEND CONTROLLER / SERVICE: order-views.controller.ts -> order-views.service.ts detail
+FRONTEND CONSUMER: features/orders/order-detail-dialog.tsx on /owner/orders
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F15. Paying an order is F16.
+
+FEATURE ID: F15
+METHOD + PATH: POST /api/v1/orders/track
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: public (guests, decision A2); allowed Origin required (403). OWNERSHIP: only orders whose 256-bit tracking
+        token is presented are returned; the server matches the token hash. Order numbers never grant access.
+REQUEST DTO / VALIDATION: {"trackingTokens": string[1..10]}, each at most 64 characters; other fields -> 400. The tokens are in
+        the body so they never reach a URL, history or access log, and are never logged.
+RULES: unknown, malformed and duplicate tokens are left out without a hint. Newest first. Reads only.
+SUCCESS RESPONSE: 200 {"orders":[customer-safe order view of POST /api/v1/orders]}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 403 (Origin); 429 (300 requests per minute per address: phones share the restaurant Wi-Fi).
+BACKEND CONTROLLER / SERVICE: OrdersController.track -> OrdersService.trackOrders
+FRONTEND CONSUMER: features/orders/order-api.ts trackOrders via use-order-views.ts useMyOrders -> routes/my-orders-page.tsx
+        (/my-orders). Tokens: features/orders/tracked-orders.ts (localStorage, 12 hours, at most 10, removable).
+TEST EVIDENCE: e2e order-views.e2e-spec.ts, frontend tracked-orders.test.ts and order-views-pages.test.tsx.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F15. The requirements document proposes GET /customer/orders/:token - recorded
+        discrepancy (D1).
+
+FEATURE ID: F16
+METHOD + PATH: GET /api/v1/billing/orders
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER only (D1) - KITCHEN_STAFF and WAITER 403.
+REQUEST QUERY / VALIDATION: payment (UNPAID default | PAID), limit (1-100, default 25), cursor (nextCursor of the previous
+        page). Unknown or repeated parameters -> 400.
+RULES: SERVED orders only. UNPAID oldest first, PAID newest first, by order number.
+SUCCESS RESPONSE: 200 {"orders":[{id, orderNumber, paymentStatus, table, itemCount, subtotal, servedAt, payment: {discount,
+        total, paidAt} | null}],"nextCursor":"300"|null}. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403.
+BACKEND CONTROLLER / SERVICE: backend/src/billing/billing.controller.ts -> billing.service.ts list
+FRONTEND CONSUMER: features/billing/use-billing.ts -> routes/billing-page.tsx (/owner/billing), polled every 10 s while one
+        page is loaded.
+TEST EVIDENCE: billing.service.spec.ts, e2e billing.e2e-spec.ts, frontend billing-page.test.tsx; live
+        test/db-isolated/f16-billing.db-spec.ts 4/4 PASS 2026-12-24.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F16.
+
+FEATURE ID: F16
+METHOD + PATH: GET /api/v1/orders/:id/bill
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session required (401); OWNER only - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: :id must be a UUID (400).
+SUCCESS RESPONSE: 200 {id, orderNumber, status, paymentStatus, payable, table, items (name, quantity, unitPrice, lineTotal from
+        the frozen order-time prices), subtotal, createdAt, servedAt, payment: {method, discount, discountReason, total,
+        paidAt, recordedBy (full name)} | null}. payable = SERVED and UNPAID. Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403; 404 "Order not found."
+BACKEND CONTROLLER / SERVICE: billing.controller.ts -> billing.service.ts bill
+FRONTEND CONSUMER: features/billing/bill-dialog.tsx and receipt.tsx (browser print)
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F16.
+
+FEATURE ID: F16
+METHOD + PATH: POST /api/v1/orders/:id/payments
+STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
+AUTH / ROLES: session and allowed Origin required (401 / 403); OWNER only - KITCHEN_STAFF and WAITER 403.
+REQUEST DTO / VALIDATION: {"discount"?: decimal string >= 0 with at most 2 decimals, "discountReason"?: 1-300 characters}. The
+        reason is required with a discount above 0 and refused without one. Other fields (total, method, actor, time,
+        status) -> 400.
+RULES: only SERVED and UNPAID orders. One transaction: order row lock (3 s), total computed from the frozen item prices and
+        compared with the stored subtotal, payment inserted, order set PAID (version + 1). Order status, items and stock are
+        never changed. One payment per order (row lock + unique order_id). The same owner repeating the same discount and
+        reason gets the first payment (replayed: true).
+SUCCESS RESPONSE: 200 {"bill": as GET /orders/:id/bill, "replayed": boolean}. Cache-Control: no-store.
+ERROR RESPONSES: 400 (validation, discount above the bill); 401; 403; 404; 409 (already paid, not served, cancelled, bill does
+        not add up); 429 (30 requests per minute); 503 (busy, nothing recorded).
+BACKEND CONTROLLER / SERVICE: billing.controller.ts -> billing.service.ts recordPayment. Audit log:
+        billing_payment_recorded / billing_payment_rejected (no reason text).
+FRONTEND CONSUMER: features/billing/bill-dialog.tsx (bill -> confirm -> receipt)
+TEST EVIDENCE: as above.
+NOTES / CHANGE HISTORY: 2026-12-24 created in F16. The requirements document names it POST /orders/:id/pay - recorded
+        discrepancy. No endpoint changes or deletes a payment (D7).
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -418,25 +913,30 @@ F06  POST   /api/v1/tables/:id/ordering-link    IMPLEMENTED (new in F06; see abo
 F07  GET    /api/v1/ingredients                 IMPLEMENTED (see above)
 F07  POST   /api/v1/ingredients                 IMPLEMENTED (see above)
 F07  PATCH  /api/v1/ingredients/:id             IMPLEMENTED (see above)
-F08  POST   /api/v1/inventory/adjustments       PLANNED
-F08  GET    /api/v1/inventory/movements         PLANNED
-F09  GET    /api/v1/menu/categories             PLANNED
-F09  POST   /api/v1/menu/categories             PLANNED
-F09  GET    /api/v1/menu-items                  PLANNED
-F09  POST   /api/v1/menu-items                  PLANNED
-F09  PATCH  /api/v1/menu-items/:id              PLANNED
-F10  GET    /api/v1/menu-items/:id/recipe       PLANNED
-F10  PUT    /api/v1/menu-items/:id/recipe       PLANNED
-F11  POST   /api/v1/orders                      PLANNED
-F12  GET    /api/v1/kitchen/orders              PLANNED
-F12  POST   /api/v1/orders/:id/start-preparing  PLANNED
-F13  POST   /api/v1/orders/:id/mark-ready       PLANNED
-F14  GET    /api/v1/waiter/ready-orders         PLANNED
-F14  POST   /api/v1/orders/:id/mark-served      PLANNED
-F15  GET    /api/v1/orders                      PLANNED
-F15  GET    /api/v1/orders/:id                  PLANNED
-F16  GET    /api/v1/orders/:id/bill             PLANNED
-F16  POST   /api/v1/orders/:id/payments         PLANNED
+F08  POST   /api/v1/inventory/adjustments       IMPLEMENTED (verified offline, live and in browser 2026-12-16)
+F08  GET    /api/v1/inventory/movements         IMPLEMENTED (verified offline, live and in browser 2026-12-16)
+F09  GET    /api/v1/menu/categories             IMPLEMENTED (verified offline, live and in browser 2026-12-17)
+F09  POST   /api/v1/menu/categories             IMPLEMENTED (verified offline, live and in browser 2026-12-17)
+F09  PATCH  /api/v1/menu/categories/:id         IMPLEMENTED (new in F09; see above)
+F09  GET    /api/v1/menu-items                  IMPLEMENTED (verified offline, live and in browser 2026-12-17)
+F09  POST   /api/v1/menu-items                  IMPLEMENTED (verified offline, live and in browser 2026-12-17)
+F09  PATCH  /api/v1/menu-items/:id              IMPLEMENTED (verified offline, live and in browser 2026-12-17)
+F09  GET    /api/v1/menu                        IMPLEMENTED (public, D3; see above)
+F10  GET    /api/v1/menu-items/:id/recipe       IMPLEMENTED (verified offline, live and in browser 2026-12-20)
+F10  PUT    /api/v1/menu-items/:id/recipe       IMPLEMENTED (verified offline, live and in browser 2026-12-20)
+F11  POST   /api/v1/orders                      IMPLEMENTED (verified offline, live and in browser 2026-12-21)
+F11  POST   /api/v1/orders/verify-table         IMPLEMENTED (verified offline, live and in browser 2026-12-21)
+F12  GET    /api/v1/kitchen/orders              IMPLEMENTED (verified offline, live and in browser 2026-12-21)
+F12  POST   /api/v1/orders/:id/start-preparing  IMPLEMENTED (verified offline, live and in browser 2026-12-21)
+F13  POST   /api/v1/orders/:id/mark-ready       IMPLEMENTED (verified offline, live and in browser 2026-12-22)
+F14  GET    /api/v1/waiter/ready-orders         IMPLEMENTED (offline + live + browser PASS 2026-12-22)
+F14  POST   /api/v1/orders/:id/mark-served      IMPLEMENTED (offline + live + browser PASS 2026-12-22)
+F15  GET    /api/v1/orders                      IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F15  GET    /api/v1/orders/:id                  IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F15  POST   /api/v1/orders/track                IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F16  GET    /api/v1/billing/orders              IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F16  GET    /api/v1/orders/:id/bill             IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F16  POST   /api/v1/orders/:id/payments         IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F17  GET    /api/v1/inventory/low-stock         PLANNED
 F18  GET    /api/v1/dashboard/owner             PLANNED
 F19  GET    /api/v1/dashboard/kitchen           PLANNED
@@ -449,6 +949,7 @@ OPEN CONTRACT DECISIONS
 - [RESOLVED A2] Customers order as unauthenticated guests (no customer accounts, login or CUSTOMER role).
   [RESOLVED F06 2026-12-02] Table verification: per-table opaque ordering token in /menu#table=<token> (QR), hash-only
   storage, validated server-side by resolveOrderableTable inside the F11 order transaction. Guest permissions: F11.
+  [IMPLEMENTED F11 2026-12-21] Guest permissions: place an order for the scanned table only; no order reads in F11.
 - Decide order cancellation and refund policies before adding endpoints.
 - [RESOLVED F05 S1/S2] Staff setup invitation: one-time link shown to the Owner, shared manually; 24 h, single-use.
 - Determine how kitchen orders are filtered by status and how paginated lists work.

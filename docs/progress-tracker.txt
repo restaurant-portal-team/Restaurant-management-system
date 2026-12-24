@@ -4,9 +4,13 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-11 (public-repository documentation sanitization; F07 + SM-01/SM-02/SM-03 integration combined
-  offline verification PASS; combined live database/browser verification not executed; push NOT yet performed)
-Current Phase: F08 - Inventory restock and adjustments (PENDING; proposal and approval required)
+Last Updated: 2026-12-24 (F08-F16 integration into local main with SM-01/SM-02/SM-03 and the 2026-12-11 public-repository
+  sanitization; review findings 1-5 corrected; owner-executed integration verification substantially complete;
+  final staged secret scan, final Git review, merge commit and push PENDING)
+Current Phase: none in progress (F16 COMPLETED 2026-12-24; next: F17 - Automatic low-stock alerts, PENDING; a separate
+  proposal and explicit human approval are required before any F17 work)
+Status basis: phase statuses and [x] items below are historical per-phase verification evidence recorded when each
+  feature or maintenance task closed. They do NOT verify the current merged tree (see CURRENT INTEGRATION VERIFICATION).
 
 LEGEND
 [x] = Implemented and verified as completed
@@ -15,16 +19,29 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 7 / 21 (F01, F02, F03, F04, F05, F06, F07)
+- Completed Phases: 16 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16)
 - In Progress: 0
-- Pending Phases: 14 (F08-F21)
-- Verified Tasks: 138 / 322 (F01-F07 137, F11 1 decision item)
+- Pending Phases: 5 (F17-F21)
+- Verified Tasks: 269 / 322 (F01-F16 269; historical per-phase feature verification evidence)
+- CURRENT INTEGRATION VERIFICATION (merged F01-F16 + SM-01/SM-02/SM-03 tree, owner-executed 2026-12-24): SUBSTANTIALLY
+  COMPLETE - 1,334/1,334 distinct automated tests across 92 files, security integration, database and manual browser
+  verification PASS; fresh schema-check deferred; final staged secret scan, final Git review, merge commit and push
+  PENDING (see the 2026-12-24 merge section). Historical state before verification: "PENDING - not yet run".
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
-  S-F07-1 (DELETE on ingredients) - both open, candidates for a future separately approved SM-04 database
-  least-privilege hardening task. S-DEP-1/S-DEP-2 remediated by SM-01/SM-02/SM-03 within the reviewed advisory
-  scope (no authorized online audit; zero vulnerabilities not claimed). The second developer must run db:migrate:deploy and D5 after
+  S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu_categories and menu_items; DELETE on recipe_ingredients
+  is REQUIRED by the atomic recipe replacement and must be preserved), S-F16-1 (UPDATE on payments; F16 human task D6)
+  - all OPEN; S-F06-1/S-F07-1/S-F09-1 are candidates for a future separately approved SM-04 database least-privilege
+  hardening task. S-DEP-1/S-DEP-2 remediated by SM-01/SM-02/SM-03 within the reviewed advisory scope (no authorized
+  online audit; zero vulnerabilities not claimed). After pulling F08 the second developer must run db:migrate:deploy
+  (and the restaurant_test config if used) - only with the local patched Prisma CLI (never npx), after verify-lock,
+  the verified PRISMA_SCHEMA_ENGINE_BINARY + engine-verify and verify-install all PASS, and only after separate human
+  approval and an isolation check (PHASE 08 note in docs/implementation-plan.txt). The second developer must run db:migrate:deploy and D5 after
   pulling F03 (decision D6), and S6 + restaurant_test after pulling F05.
+  Owner laptop status 2026-12-24 (owner-reported): both pending migrations deployed to restaurant_dev, all four applied
+  to restaurant_test, both up to date; D5 applied (DELETE on staff_sessions revoked in restaurant_dev); restaurant_test
+  table permissions matched to restaurant_dev (70/70, 14 tables); S6 PASS (read-only check on restaurant_dev:
+  restaurant_app DELETE on users and staff_setup_tokens = false; no change required). Fresh restaurant_test fixture initialization needed manual F05 fixture creation (see merge section).
   F11 ordering mode resolved in F06 (per-table QR token, /menu#table=<token>); guest permissions are decided in F11.
 
 ===================================================================================================
@@ -326,297 +343,297 @@ F07 notes: approved shells.test.tsx example swap done 2026-12-07; pending securi
 ---------------------------------------------------------------------------------------------------
 
 PHASE F08 - Inventory restock and adjustments
-Status: PENDING
+Status: COMPLETED (2026-12-16)
 Dependencies: Prior approved foundation and relevant completed modules (F07)
-Progress: 0 / 15
+Progress: 15 / 15
 
 Backend:
-[ ] POST /api/v1/inventory/adjustments for stock-in, waste and correction, with a mandatory reason
-[ ] GET /api/v1/inventory/movements
-[ ] Stock update and movement record in one atomic transaction
-[ ] Negative stock rejected
+[x] POST /api/v1/inventory/adjustments for stock-in, waste and correction, with a mandatory reason (unit, e2e, live 2026-12-16)
+[x] GET /api/v1/inventory/movements (unit, e2e, live 2026-12-16 keyset order)
+[x] Stock update and movement record in one atomic transaction (live 2026-12-16: real FK failure rolls back stock + version)
+[x] Negative stock rejected (live 2026-12-16: parallel waste never below zero)
 
 Frontend:
-[ ] Restock/adjustment form
-[ ] Movement history view
+[x] Restock/adjustment form (frontend tests; human browser test 2026-12-16)
+[x] Movement history view (frontend tests; human browser test 2026-12-16)
 
 Security:
-[ ] Owner-only access
-[ ] inventory_movements stays append-only (consistent with E1)
+[x] Owner-only access (e2e 2026-12-13: 401/403 incl. replays, CSRF)
+[x] inventory_movements stays append-only (consistent with E1) (live 2026-12-16: UPDATE/DELETE 42501; Gate C; verify-roles 24/24)
 
 Testing / Verification:
-[ ] Concurrent adjustment tests
-[ ] Negative-stock prevention tests
-[ ] Audit trail completeness tests
+[x] Concurrent adjustment tests (live 2026-12-16: same key parallel, cross-ingredient key, ABA, parallel waste)
+[x] Negative-stock prevention tests (live 2026-12-16 + unit/e2e)
+[x] Audit trail completeness tests (unit/e2e movement fields incl. actor; live 2026-12-16 key + hash + append-only)
 
 Documentation:
-[ ] Inventory endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
-[ ] Plan closeout with OWASP review and test results
+[x] Inventory endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-13)
+[x] Plan closeout with OWASP review and test results (2026-12-16)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-10, A2 Option 1 + additive migration files)
+[x] Completion approved after verification (2026-12-16, "Browser test done")
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F09 - Menu categories and dishes
-Status: PENDING
+Status: COMPLETED (2026-12-17)
 Dependencies: Prior approved foundation and relevant completed modules (F03)
-Progress: 0 / 18
+Progress: 18 / 18
 
 Backend:
-[ ] Menu category endpoints (GET/POST /api/v1/menu/categories and update)
-[ ] Menu item endpoints (GET/POST/PATCH /api/v1/menu-items)
-[ ] Price validation (positive, money precision)
-[ ] Availability toggle
-[ ] Optional image handling (only if approved)
-[ ] Public customer menu returns only public fields and excludes inactive items
+[x] Menu category endpoints (GET/POST /api/v1/menu/categories and update) (unit + e2e 2026-12-17; PATCH /menu/categories/:id)
+[x] Menu item endpoints (GET/POST/PATCH /api/v1/menu-items) (unit + e2e 2026-12-17)
+[x] Price validation (positive, money precision) (unit + e2e 2026-12-17: 0.01..1000000.00, 2 dp, strings only)
+[x] Availability toggle (unit + e2e 2026-12-17; D1 recipe rule, archive rules)
+[x] Optional image handling (only if approved) - N/A by D2: not approved for F09; imageUrl rejected (e2e 2026-12-17)
+[x] Public customer menu returns only public fields and excludes inactive items (unit + e2e 2026-12-17: exact allowlist)
 
 Frontend:
-[ ] Owner category and dish management pages
-[ ] Availability toggle UI
+[x] Owner category and dish management pages (frontend tests; human browser test 2026-12-17)
+[x] Availability toggle UI (disabled without recipe per D1; frontend tests; browser 2026-12-17)
 
 Security:
-[ ] Owner-only writes
-[ ] No recipe, cost or stock leakage in public responses
-[ ] Image upload type/size validation (if images are approved)
+[x] Owner-only writes (unit + e2e 2026-12-17: 401/403 matrix, CSRF, state unchanged)
+[x] No recipe, cost or stock leakage in public responses (unit + e2e 2026-12-17)
+[x] Image upload type/size validation (if images are approved) - N/A by D2 (no upload route exists)
 
 Testing / Verification:
-[ ] CRUD and pricing validation tests
-[ ] Inactive-item filtering tests
-[ ] Role permission tests
+[x] CRUD and pricing validation tests (unit + e2e 2026-12-17)
+[x] Inactive-item filtering tests (unit + e2e 2026-12-17; live 2026-12-17)
+[x] Role permission tests (unit + e2e 2026-12-17)
 
 Documentation:
-[ ] Menu endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
-[ ] Plan closeout with OWASP review and test results
+[x] Menu endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-17)
+[x] Plan closeout with OWASP review and test results (2026-12-17)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-17, D1-D5)
+[x] Completion approved after verification (2026-12-17, "Browser test done")
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F10 - Recipe ingredient mapping
-Status: PENDING
+Status: COMPLETED (2026-12-20)
 Dependencies: Prior approved foundation and relevant completed modules (F07, F09)
-Progress: 0 / 14
+Progress: 14 / 14
 
 Backend:
-[ ] GET /api/v1/menu-items/:id/recipe
-[ ] PUT /api/v1/menu-items/:id/recipe replaces the recipe atomically
-[ ] Only existing, non-archived ingredients allowed
-[ ] Positive quantities with unit consistency
-[ ] Unique dish/ingredient mappings
+[x] GET /api/v1/menu-items/:id/recipe (unit + e2e 2026-12-20)
+[x] PUT /api/v1/menu-items/:id/recipe replaces the recipe atomically (unit + e2e 2026-12-20; live 2026-12-20)
+[x] Only existing, non-archived ingredients allowed (unit + e2e 2026-12-20)
+[x] Positive quantities with unit consistency (unit + e2e 2026-12-20: D2, PCS whole)
+[x] Unique dish/ingredient mappings (unit + e2e 2026-12-20: duplicates 400; DB PK)
 
 Frontend:
-[ ] Recipe editor on the dish page
+[x] Recipe editor on the dish page (frontend tests; browser test 2026-12-20 by Claude, human signed in)
 
 Security:
-[ ] Owner-only access
-[ ] Recipes never exposed to customers
+[x] Owner-only access (unit + e2e 2026-12-20: 401/403, CSRF)
+[x] Recipes never exposed to customers (unit + e2e 2026-12-20: public menu checked)
 
 Testing / Verification:
-[ ] Atomic replace tests
-[ ] Validation tests
-[ ] Referential integrity tests
+[x] Atomic replace tests (unit + e2e 2026-12-20; live 2026-12-20)
+[x] Validation tests (unit + e2e 2026-12-20; frontend tests 2026-12-20)
+[x] Referential integrity tests (live 2026-12-20: PK, FK, CHECK, F07 archive/unit lock)
 
 Documentation:
-[ ] Recipe endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
+[x] Recipe endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-20)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-20, D1-D5)
+[x] Completion approved after verification (2026-12-20)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F11 - Customer menu and order placement
-Status: PENDING (BLOCKED until the customer ordering mode is approved)
+Status: COMPLETED (2026-12-21)
 Dependencies: Prior approved foundation and relevant completed modules (F06, F09)
-Progress: 0 / 18
+Progress: 18 / 18
 
 Backend:
-[ ] POST /api/v1/orders creates an order with status PENDING
-[ ] Dine-in requires a verified active table; takeaway supported
-[ ] Server recalculates totals
-[ ] Item prices snapshotted on the order
-[ ] No stock deduction on placement
+[x] POST /api/v1/orders creates an order with status PENDING (offline verified 2026-12-21: unit + e2e)
+[x] Dine-in requires a verified active table; takeaway supported (D1 2026-12-21: takeaway excluded) (offline verified 2026-12-21: unit + e2e)
+[x] Server recalculates totals (offline verified 2026-12-21: unit + e2e)
+[x] Item prices snapshotted on the order (offline verified 2026-12-21: unit + e2e)
+[x] No stock deduction on placement (live restaurant_test 2026-12-21: f11-orders.db-spec.ts PASS)
 
 Frontend:
-[ ] Customer menu page
-[ ] Cart
-[ ] Order placement and confirmation
+[x] Customer menu page (frontend tests + browser Gate 3 PASS 2026-12-21)
+[x] Cart (frontend tests + browser Gate 3 PASS 2026-12-21)
+[x] Order placement and confirmation (browser Gate 3 PASS 2026-12-21: order #331 in restaurant_dev)
 
 Security:
-[ ] Client-sent price/total tampering rejected
-[ ] Rate limiting on order creation
-[ ] Unavailable or inactive items rejected
+[x] Client-sent price/total tampering rejected (e2e 2026-12-21: 9 tampered fields -> 400)
+[x] Rate limiting on order creation (e2e 2026-12-21: 10/min -> 429; per-table PENDING cap unit-tested)
+[x] Unavailable or inactive items rejected (offline verified 2026-12-21: unit + e2e)
 
 Testing / Verification:
-[ ] Valid orders persist with items and amounts
-[ ] Tampering tests
-[ ] Stock unchanged after placement
+[x] Valid orders persist with items and amounts (live restaurant_test 2026-12-21: f11-orders.db-spec.ts PASS)
+[x] Tampering tests (e2e 2026-12-21)
+[x] Stock unchanged after placement (live restaurant_test 2026-12-21: f11-orders.db-spec.ts PASS)
 
 Documentation:
-[ ] Order endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt
+[x] Order endpoints recorded in docs/api-endpoints.txt and docs/endpoints.txt (2026-12-21)
 
 Human Approval:
-[ ] Guest ordering mode decision (QR/table token vs verified table)
-[x] Proposal with SECURITY IMPACT & OWASP REVIEW approved (2026-11-20)
-[ ] Completion approved after verification
+[x] Guest ordering mode decision (QR/table token vs verified table) (resolved in F06 2026-12-02; confirmed in the F11 approval 2026-12-21)
+[x] Proposal with SECURITY IMPACT & OWASP REVIEW approved (2026-11-20 planning record; F11 implementation proposal approved 2026-12-21, D1-D8)
+[x] Completion approved after verification (2026-12-21)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F12 - Kitchen incoming orders and accept-to-prepare
-Status: PENDING
+Status: COMPLETED (2026-12-21)
 Dependencies: Prior approved foundation and relevant completed modules (F08, F10, F11)
-Progress: 0 / 15
+Progress: 15 / 15
 
 Backend:
-[ ] GET /api/v1/kitchen/orders lists PENDING orders
-[ ] POST /api/v1/orders/:id/start-preparing (PENDING -> PREPARING)
-[ ] Recipe stock check before transition
-[ ] Stock deducted exactly once in an atomic transaction, with inventory movements
-[ ] acceptedBy recorded
-[ ] Insufficient stock leaves the order PENDING
+[x] GET /api/v1/kitchen/orders lists PENDING orders (unit + e2e PASS 2026-12-21)
+[x] POST /api/v1/orders/:id/start-preparing (PENDING -> PREPARING) (unit + e2e PASS 2026-12-21)
+[x] Recipe stock check before transition (unit + e2e PASS 2026-12-21)
+[x] Stock deducted exactly once in an atomic transaction, with inventory movements (live PASS 2026-12-21)
+[x] acceptedBy recorded (unit + e2e PASS 2026-12-21)
+[x] Insufficient stock leaves the order PENDING (unit + e2e PASS 2026-12-21)
 
 Frontend:
-[ ] Kitchen incoming orders list
-[ ] Accept & Start Preparing action with error feedback
+[x] Kitchen incoming orders list (frontend tests + browser Gate 3 PASS 2026-12-21)
+[x] Accept & Start Preparing action with error feedback (browser Gate 3 PASS 2026-12-21: 409 message, then order #331 accepted)
 
 Security:
-[ ] Only authorized kitchen roles may transition
-[ ] Inventory can never go negative
+[x] Only authorized kitchen roles may transition (e2e 401/403 PASS 2026-12-21)
+[x] Inventory can never go negative (live race + CHECK PASS 2026-12-21)
 
 Testing / Verification:
-[ ] Concurrent accepts cannot double-deduct
-[ ] Insufficient-stock tests
-[ ] Transaction rollback tests
+[x] Concurrent accepts cannot double-deduct (live 8-concurrent PASS 2026-12-21)
+[x] Insufficient-stock tests (live PASS 2026-12-21)
+[x] Transaction rollback tests (live PASS 2026-12-21)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-21, D1-D8)
+[x] Completion approved after verification (2026-12-21)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F13 - Kitchen preparation and ready handoff
-Status: PENDING
+Status: COMPLETED (2026-12-22)
 Dependencies: Prior approved foundation and relevant completed modules (F12)
-Progress: 0 / 11
+Progress: 11 / 11
 
 Backend:
-[ ] Kitchen PREPARING and READY order lists
-[ ] POST /api/v1/orders/:id/mark-ready (PREPARING -> READY) with preparedAt
-[ ] No further stock deduction
-[ ] Status history recorded
+[x] Kitchen PREPARING and READY order lists (unit + e2e PASS 2026-12-22)
+[x] POST /api/v1/orders/:id/mark-ready (PREPARING -> READY) with preparedAt (unit + e2e PASS 2026-12-22)
+[x] No further stock deduction (unit + e2e PASS 2026-12-22)
+[x] Status history recorded (unit + e2e PASS 2026-12-22)
 
 Frontend:
-[ ] Preparing/Ready views with Mark Ready action
+[x] Preparing/Ready views with Mark Ready action (frontend tests + browser Gate 3 PASS 2026-12-22)
 
 Security:
-[ ] Only authorized role and legal transition accepted
+[x] Only authorized role and legal transition accepted (unit + e2e PASS 2026-12-22)
 
 Testing / Verification:
-[ ] Illegal transitions rejected
-[ ] Stock unchanged on Mark Ready
-[ ] Kitchen list updates after transition
+[x] Illegal transitions rejected (unit + e2e PASS 2026-12-22)
+[x] Stock unchanged on Mark Ready (offline + live Gate 2 PASS 2026-12-22)
+[x] Kitchen list updates after transition (offline, live and browser PASS 2026-12-22)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-22, D1-D8)
+[x] Completion approved after verification (2026-12-22)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F14 - Waiter ready-to-serve workflow
-Status: PENDING
+Status: COMPLETED (2026-12-22)
 Dependencies: Prior approved foundation and relevant completed modules (F13)
-Progress: 0 / 11
+Progress: 11 / 11
 
 Backend:
-[ ] GET /api/v1/waiter/ready-orders with table, dishes and instructions
-[ ] POST /api/v1/orders/:id/mark-served (READY -> SERVED) with servedBy and servedAt
-[ ] Concurrent mark-served requests are safe
+[x] GET /api/v1/waiter/ready-orders with table, dishes and instructions (unit + e2e PASS 2026-12-22)
+[x] POST /api/v1/orders/:id/mark-served (READY -> SERVED) with servedBy and servedAt (unit + e2e PASS 2026-12-22)
+[x] Concurrent mark-served requests are safe (offline + live Gate 2 PASS 2026-12-22)
 
 Frontend:
-[ ] Waiter ready-orders list with Mark Served action
-[ ] Served orders disappear from active pickup
+[x] Waiter ready-orders list with Mark Served action (frontend tests + browser PASS 2026-12-22)
+[x] Served orders disappear from active pickup (frontend tests + browser PASS 2026-12-22)
 
 Security:
-[ ] WAITER-only access
+[x] WAITER-only access (unit + e2e PASS 2026-12-22)
 
 Testing / Verification:
-[ ] Wrong transitions rejected
-[ ] Concurrent mark-served tests
-[ ] Served orders removed from the ready list
+[x] Wrong transitions rejected (unit + e2e PASS 2026-12-22)
+[x] Concurrent mark-served tests (offline + live Gate 2 PASS 2026-12-22)
+[x] Served orders removed from the ready list (offline + live + browser PASS 2026-12-22, waiter and kitchen lists)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (2026-12-22, D1-D8 with corrections)
+[x] Completion approved after verification (2026-12-22)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F15 - Order visibility and status tracking
-Status: PENDING
+Status: COMPLETED (2026-12-24)
 Dependencies: Prior approved foundation and relevant completed modules (F11-F14)
-Progress: 0 / 15
+Progress: 15 / 15
 
 Backend:
-[ ] GET /api/v1/orders with role-based filtering
-[ ] GET /api/v1/orders/:id with ownership checks
-[ ] Customer own-order status (secure guest lookup; decision A2)
+[x] GET /api/v1/orders with role-based filtering (unit/e2e PASS 2026-12-24)
+[x] GET /api/v1/orders/:id with ownership checks (unit/e2e PASS 2026-12-24)
+[x] Customer own-order status (secure guest lookup; decision A2) (unit/e2e PASS 2026-12-24)
 
 Frontend:
-[ ] Owner all-orders view
-[ ] Customer order status view
-[ ] Kitchen/waiter filtered lists and history
-[ ] 5-10s polling plus manual refresh
+[x] Owner all-orders view (frontend tests PASS; browser PASS 2026-12-24)
+[x] Customer order status view (frontend tests PASS; browser PASS 2026-12-24)
+[x] Kitchen/waiter filtered lists and history (frontend tests PASS; browser PASS 2026-12-24)
+[x] 5-10s polling plus manual refresh (frontend tests PASS; browser PASS 2026-12-24)
 
 Security:
-[ ] No cross-customer data leakage (object-level authorization)
+[x] No cross-customer data leakage (object-level authorization) (offline + live PASS 2026-12-24; browser PASS 2026-12-24)
 
 Testing / Verification:
-[ ] Status consistent across roles (single source of truth)
-[ ] Permission tests
-[ ] Refresh behaviour tests
+[x] Status consistent across roles (single source of truth) (offline + live PASS 2026-12-24; browser PASS 2026-12-24)
+[x] Permission tests (unit/e2e PASS 2026-12-24)
+[x] Refresh behaviour tests (frontend tests PASS 2026-12-24)
 
 Documentation:
-[ ] Pagination and filter conventions recorded in docs/api-endpoints.txt
+[x] Pagination and filter conventions recorded in docs/api-endpoints.txt (2026-12-24)
 
 Human Approval:
-[ ] Pagination/filtering decision approved
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Pagination/filtering decision approved (2026-12-24, D4-D6)
+[x] Proposal approved (2026-12-24, D1-D8)
+[x] Completion approved after verification (2026-12-24)
 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F16 - Billing and cash payment
-Status: PENDING
+Status: COMPLETED (2026-12-24)
 Dependencies: Prior approved foundation and relevant completed modules (F14)
-Progress: 0 / 15
+Progress: 15 / 15
 
 Backend:
-[ ] GET /api/v1/orders/:id/bill with server-side totals
-[ ] POST /api/v1/orders/:id/payments records a cash payment
-[ ] Payment status kept separate from order status
-[ ] Duplicate payment blocked
+[x] GET /api/v1/orders/:id/bill with server-side totals (unit/e2e PASS 2026-12-24)
+[x] POST /api/v1/orders/:id/payments records a cash payment (unit/e2e PASS 2026-12-24)
+[x] Payment status kept separate from order status (unit/e2e PASS 2026-12-24)
+[x] Duplicate payment blocked (offline + live PASS 2026-12-24)
 
 Frontend:
-[ ] Bill view
-[ ] Record cash payment action
-[ ] Paid/unpaid order views
+[x] Bill view (frontend tests + browser PASS 2026-12-24)
+[x] Record cash payment action (frontend tests + browser PASS 2026-12-24)
+[x] Paid/unpaid order views (frontend tests + browser PASS 2026-12-24)
 
 Security:
-[ ] Owner-only payment recording
-[ ] Payments cannot be deleted (consistent with E2)
+[x] Owner-only payment recording (unit/e2e PASS 2026-12-24)
+[x] Payments cannot be deleted (consistent with E2) (offline + live PASS 2026-12-24)
 
 Testing / Verification:
-[ ] SERVED does not imply PAID
-[ ] Duplicate payment tests
-[ ] Total calculation accuracy tests
+[x] SERVED does not imply PAID (unit/e2e PASS 2026-12-24)
+[x] Duplicate payment tests (offline + live PASS 2026-12-24)
+[x] Total calculation accuracy tests (unit/e2e PASS 2026-12-24)
 
 Human Approval:
-[ ] Cancellation/refund policy decision (if it affects billing)
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Cancellation/refund policy decision (2026-12-24: D7 no refunds, D8 cancellation is a later feature)
+[x] Proposal approved (2026-12-24, D1-D8)
+[x] Completion approved after verification (2026-12-24)
 
 ---------------------------------------------------------------------------------------------------
 
@@ -861,7 +878,7 @@ F07 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-11; details: docs/imple
     5.0.13, typescript-eslint 8.75.0 in both apps; @nestjs/cli 12.0.15 (re-verified 2026-12-11)
 [x] Combined offline verification: backend lint/typecheck/build PASS, unit 410/410, e2e 107/107; frontend
     lint/typecheck/build PASS, QR suite 7/7, full suite 125/125 x3 (quiet-zone test 26/35/22 ms) (re-verified 2026-12-11)
-[ ] Merge commit by the human (Git is human-only)
+[x] Merge commit by the human (Git is human-only) (owner-performed: ea1db97 "merge: integrate F07 with security maintenance")
 Not executed for the merged tree: live database tests, migrations, browser verification (F07 live/browser evidence is
 historical, PHASE F07); online npm audit (zero vulnerabilities not claimed).
 
@@ -871,9 +888,61 @@ PUBLIC REPOSITORY DECISION (2026-12-11; details: docs/implementation-plan.txt, s
     historical evidence, hashes and limitations preserved; earlier publication-restriction statements kept as history
 [x] Root README backend install corrected to the prisma-lock workflow; approved-prisma.json trustReferences labels
     genericized (metadata only); verify-lock, engine-verify, verify-install PASS (re-verified 2026-12-11)
-[ ] Owner review of outgoing Git history and owner-run local secret scan (pending)
+[ ] Owner review of outgoing Git history and owner-run local secret scan (pending). Owner-reported progress: Gitleaks
+    v8.30.1 outgoing-history scan 0 findings (six commits); snapshot scan 2 generic-api-key findings in
+    backend/src/auth/auth.service.spec.ts classified FALSE POSITIVE (synthetic request-id fixture) and the fixture moved
+    to a named REQUEST_ID constant (value unchanged; auth spec 5/5, lint, typecheck, unit 410/410 PASS on 2026-12-11);
+    Gitleaks re-scan of that file not recorded; the merged tree needs a fresh scan (historical). 2026-12-24: staged,
+    unstaged and HEAD...MERGE_HEAD history scans 0 findings; final staged snapshot scan pending (see merge section)
 [ ] Push by the human (not performed; final push clearance NOT granted)
 Note: sanitizing the current tree does not remove information from earlier commits.
+
+F08-F16 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-24; origin/main F08-F16 merged into local main by the owner)
+[x] Tracker conflict resolved semantically (header and blockers): F01-F16 records, 16/21 phases, 269/322 tasks, F17-F21
+    PENDING, SM-01/SM-02/SM-03 records, sanitization records and all open findings (S-F06-1, S-F07-1, S-F09-1,
+    S-F16-1) preserved; S-DEP-1/S-DEP-2 status kept within the reviewed advisory scope
+[x] Read-only integration review of auto-merged files reported to the owner; corrections for findings 1-5 approved
+    2026-12-24 (finding 6 informational, unchanged)
+[x] Corrections applied 2026-12-24 in the 5 approved files (npx guidance replaced by the SM-01 local-CLI sequence;
+    migration-sql.spec.ts drift test hardened with verifySchemaEngine/prismaEntryPoint/childEnvironment and focused
+    regression tests; check-constraints.ts Gate 2 comment; plan record) (owner-verified 2026-12-24: focused security
+    regression tests PASS; historical state at the corrections stage: NOT yet verified)
+[x] Security integration on the merged tree (owner-verified 2026-12-24): verify-lock PASS, engine-verify PASS, local-CLI
+    Prisma Client regeneration PASS, verify-install PASS; approved release 7.10.1-security.1 retained; no Prisma upgrade
+    or dependency installation; npm ls --all PASS for backend and frontend (exit code 0 each)
+[x] Combined automated verification (owner-verified 2026-12-24): backend lint/typecheck/build PASS, unit 645/645
+    (33 files), e2e 279/279 (13 files); frontend lint/typecheck/build PASS, tests 280/280 (30 files); test:db 52/52
+    (4 files); test:db:isolated 78/78 (12 files); total distinct 1,334/1,334 across 92 files
+    Isolated suite record: fresh restaurant_test lacked prerequisite users and shared fixtures; first run 6 passed,
+    72 skipped, 11 failed suites; after the existing F05 fixture creation and a standalone F12 run (7/7, not counted in
+    the distinct total) the complete isolated suite passed 78/78. Fixture initialization/cross-suite dependencies:
+    reproducibility improvement opportunity.
+[x] Database verification (owner-executed 2026-12-24): verify-roles 24/24; assert-isolation PASS; prisma validate PASS;
+    shadow drift "No difference detected"; pre-migration backup outside the repository with verified archive listing
+    (restore NOT tested); both pending migrations deployed to restaurant_dev; all four applied to restaurant_test; both
+    up to date; D5 DELETE on staff_sessions revoked in restaurant_dev; restaurant_test permissions matched to
+    restaurant_dev 70/70 (14 tables); no development database reset; S6 PASS (read-only, restaurant_dev, connected as
+    postgres): restaurant_app DELETE privilege on public.users false and on public.staff_setup_tokens false; no
+    permission change required
+[ ] Fresh schema-check suite (test:db:schema-check) on the merged tree - NOT executed (deferred); F08 Gate 2 schema-check
+    10/10 (2026-12-16) is historical evidence only
+[x] Manual browser verification (owner-reported 2026-12-24): startup; owner authentication and sessions; F08-F16
+    workflows (restock/adjustments, menu, recipes, QR ordering, kitchen preparation with stock deduction, ready,
+    serving, order visibility, billing/discounts/payments/duplicate-payment prevention); role-based navigation and
+    unauthenticated access handling; PUBLIC_WEB_ORIGIN set in the ignored local backend/.env
+[x] Gitleaks 8.30.1 scans (owner-executed 2026-12-24): staged (~1.02 MB) 0 findings; unstaged (~37.05 KB) 0 findings;
+    HEAD...MERGE_HEAD 16 commits (~1.19 MB) 0 findings; real env files ignored; no untracked non-ignored files; tracked
+    backend/.npmrc and four env example templates 0 findings (not proof that no secret exists; full history not scanned)
+[ ] Final staged snapshot secret scan (after the owner's targeted staging)
+[ ] Git index conflict resolution for docs/progress-tracker.txt by owner staging (content-level resolution done)
+[ ] Final Git review by the owner
+[ ] Merge commit by the human (Git is human-only)
+[ ] GitHub push by the human (not performed; final push clearance NOT granted)
+Historical (corrections stage): no test, build, verifier, live database test or migration had been run on the merged
+tree at that point.
+Current residual limitations: fresh schema-check deferred; backup restore not tested; online npm audit NOT executed
+(zero vulnerabilities not claimed); frontend bundle-size warning (non-blocking); PostgreSQL client concurrent-query
+deprecation warning (future maintenance); S-F06-1, S-F07-1, S-F09-1, S-F16-1 OPEN; no production deployment approval.
 
 ===================================================================================================
 

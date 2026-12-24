@@ -23,6 +23,13 @@ import {
  *  3. Because archive/unit change take FOR UPDATE and F10 takes FOR SHARE, a recipe can never be attached to an
  *     ingredient whose unit is being changed or which is being archived at the same time, and vice versa.
  * Historical inventory movements and order records are never modified (inventory_movements is append-only, E1).
+ *
+ * STOCK-VERSION PROTOCOL (F08, human-approved 2026-12-10; mandatory for F12 and every future stock mutation path):
+ *  - ingredients.stock_version starts at 0 for a new ingredient (the INITIAL_STOCK movement is part of creation).
+ *  - Every stock mutation updates stock_quantity AND sets stock_version = stock_version + 1 in the same transaction as
+ *    its movement insert, while holding the row lock above (F08 adjustments, F12 deductions, any later path).
+ *  - F07 edits increment it only when unit, minimum stock or archive status actually change (not for name-only edits
+ *    or identical values). Idempotent replays and failed/rolled-back operations never change it.
  */
 export const MAX_INGREDIENTS = 1000;
 export const INGREDIENT_NAME_MAX = 100;

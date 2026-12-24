@@ -229,6 +229,9 @@ model Ingredient {
   isArchived    Boolean        @default(false) @map("is_archived")
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// F08: optimistic stock version; incremented with every stock mutation and every change that affects a stock
+  /// operation preview (unit, minimum stock, archive status). Exposed as an opaque decimal string.
+  stockVersion  BigInt         @default(0) @map("stock_version")
 
   recipeIngredients  RecipeIngredient[]
   orderRequirements  OrderIngredientRequirement[]
@@ -340,17 +343,21 @@ model OrderIngredientRequirement {
 
 /// Append-only stock ledger. Corrections are new ADJUSTMENT/WASTE rows, never edits (requirements §8).
 model InventoryMovement {
-  id            String                @id @default(uuid(7)) @db.Uuid
-  ingredientId  String                @map("ingredient_id") @db.Uuid
+  id             String                @id @default(uuid(7)) @db.Uuid
+  ingredientId   String                @map("ingredient_id") @db.Uuid
   /// Required for STOCK_OUT and only allowed for STOCK_OUT (DB CHECK).
-  orderId       String?               @map("order_id") @db.Uuid
-  type          InventoryMovementType
-  quantityDelta Decimal               @map("quantity_delta") @db.Decimal(12, 3)
-  balanceAfter  Decimal               @map("balance_after") @db.Decimal(12, 3)
-  reason        String?               @db.VarChar(300)
-  unitCost      Decimal?              @map("unit_cost") @db.Decimal(10, 2)
-  actorId       String                @map("actor_id") @db.Uuid
-  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  orderId        String?               @map("order_id") @db.Uuid
+  type           InventoryMovementType
+  quantityDelta  Decimal               @map("quantity_delta") @db.Decimal(12, 3)
+  balanceAfter   Decimal               @map("balance_after") @db.Decimal(12, 3)
+  reason         String?               @db.VarChar(300)
+  unitCost       Decimal?              @map("unit_cost") @db.Decimal(10, 2)
+  actorId        String                @map("actor_id") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// F08: client Idempotency-Key (UUID) of the request that created this movement; NULL for other movement types.
+  idempotencyKey String?               @unique @map("idempotency_key") @db.Uuid
+  /// F08: lowercase hex SHA-256 of the canonical validated request (incl. actor); present iff idempotencyKey is.
+  requestHash    String?               @map("request_hash") @db.Char(64)
 
   ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   order      Order?     @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)

@@ -10,12 +10,23 @@
  * - the applied initial migration is byte-for-byte unchanged (checksum recorded at Gate B);
  * - DROP is forbidden everywhere, with ONE narrowly scoped, human-approved exception (Q1b): the
  *   remediation migration may DROP + re-ADD exactly three named CHECK constraints.
+ *
+ * The offline drift diff runs Prisma ONLY through the approved SM-01 execution pattern (same as
+ * check-contract.spec.ts): the contained, approved patched local CLI (prismaEntryPoint), a schema engine verified
+ * by verifySchemaEngine() (no download or cache fallback) and the allowlisted childEnvironment() (no database
+ * URLs, PG*, proxy or inherited PRISMA_* variables). Any verification failure fails the test before Prisma starts.
  */
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BACKEND_ROOT } from './migration-env.ts';
+import {
+  childEnvironment,
+  prismaEntryPoint,
+  verifySchemaEngine,
+  type VerifiedSchemaEngine,
+} from './schema-check-prisma.ts';
 
 const MIGRATIONS_DIR = join(BACKEND_ROOT, 'prisma', 'migrations');
 const INIT_MIGRATION = '20261116145432_init_schema';
@@ -32,6 +43,9 @@ const REMEDIATION_ALLOWED_DROPS = [
 
 /** F03 (decision D1): additive staff_sessions table. */
 const SESSIONS_MIGRATION = '20261120100000_staff_sessions';
+
+/** F08 (human-approved 2026-12-10): additive stock_version and idempotency columns. */
+const F08_MIGRATION = '20261210120000_f08_stock_version_idempotency';
 
 /** Removes the approved DROP CONSTRAINT clauses (remediation migration only) before forbidden-statement scans. */
 function withoutApprovedDrops(folder: string, code: string): string {
@@ -73,12 +87,74 @@ function sqlStatements(sql: string): string[] {
     .filter(Boolean);
 }
 
+const ADD_COLUMNS = /^ALTER TABLE "([a-z_]+)" (ADD COLUMN .+)$/;
+const COLUMN_DEFINITION = /^"[a-z_]+" [A-Za-z0-9_"(),. ]+$/;
+
+/**
+ * Folds approved additive `ALTER TABLE "t" ADD COLUMN ...` statements (Prisma-generated, in a LATER migration) into the
+ * earlier `CREATE TABLE "t"` statement, at the position `prisma migrate diff --from-empty` uses (after the last column,
+ * before the primary-key constraint). Strict: an ALTER TABLE that is not purely ADD COLUMN is left unchanged (so it must
+ * match the fresh diff verbatim), and an ADD COLUMN whose definition or target CREATE TABLE cannot be recognised throws
+ * instead of being discarded. Column types, defaults and nullability are compared verbatim afterwards.
+ */
+function foldAdditiveColumns(statements: string[]): string[] {
+  const result = [...statements];
+  for (let i = 0; i < result.length; i += 1) {
+    const match = ADD_COLUMNS.exec(result[i] ?? '');
+    if (!match) continue;
+    const table = match[1] ?? '';
+    const definitions = (match[2] ?? '').split(/, ?ADD COLUMN /).map((d) => d.replace(/^ADD COLUMN /, '').trim());
+    for (const definition of definitions) {
+      if (!COLUMN_DEFINITION.test(definition)) throw new Error(`Unrecognised ADD COLUMN definition on ${table}`);
+    }
+    const createIndex = result.findIndex((st) => st.startsWith(`CREATE TABLE "${table}" (`));
+    if (createIndex === -1 || createIndex > i) throw new Error(`ADD COLUMN on ${table} without an earlier CREATE TABLE`);
+    const pkey = `CONSTRAINT "${table}_pkey"`;
+    const create = result[createIndex] ?? '';
+    if (create.split(pkey).length !== 2) throw new Error(`CREATE TABLE ${table} has no single primary-key constraint`);
+    result[createIndex] = create.replace(pkey, `${definitions.join(', ')}, ${pkey}`);
+    result.splice(i, 1);
+    i -= 1;
+  }
+  return result;
+}
+
 function generatedBlock(sql: string): string {
   const start = sql.indexOf(GENERATED_START);
   const end = sql.indexOf(GENERATED_END);
   if (start === -1 || end === -1 || end < start) throw new Error('generated block markers missing');
   const afterMarkerLine = sql.indexOf('\n', start) + 1;
   return sql.slice(afterMarkerLine, end).trim();
+}
+
+/** Offline diff arguments: the schema file only (no database URL, no migrations directory, no shadow database). */
+function offlineDiffArgs(cliEntry: string): string[] {
+  return [cliEntry, 'migrate', 'diff', '--from-empty', '--to-schema', join(BACKEND_ROOT, 'prisma', 'schema.prisma'), '--script'];
+}
+
+/** Child options: allowlisted environment carrying ONLY a verifySchemaEngine()-issued engine path; no shell. */
+function offlineDiffOptions(parent: NodeJS.ProcessEnv, engine: VerifiedSchemaEngine): ExecFileSyncOptionsWithStringEncoding {
+  return {
+    cwd: BACKEND_ROOT,
+    encoding: 'utf8',
+    env: childEnvironment(parent, engine),
+    stdio: ['ignore', 'pipe', 'ignore'],
+    shell: false,
+    windowsHide: true,
+  };
+}
+
+/**
+ * Runs the offline drift diff (fail closed, in this order):
+ * 1. verifySchemaEngine(parent): the pinned engine, verified by the approved engine-verify.mjs, or a thrown error;
+ * 2. prismaEntryPoint(): the contained local CLI with exactly the approved patched name and version, or a thrown error;
+ * 3. offlineDiffOptions(): allowlisted child environment with only the verified engine path.
+ * Prisma is started only after all three succeed; there is no download, cache or fallback path.
+ */
+async function runOfflineDiff(parent: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const engine = await verifySchemaEngine(parent);
+  const cliEntry = prismaEntryPoint();
+  return execFileSync(process.execPath, offlineDiffArgs(cliEntry), offlineDiffOptions(parent, engine));
 }
 
 describe('Prisma migrations (offline)', () => {
@@ -309,30 +385,157 @@ describe('Prisma migrations (offline)', () => {
     });
   });
 
+  describe('F08 stock version and idempotency migration (approved 2026-12-10)', () => {
+    const code = stripComments(readMigration(F08_MIGRATION));
+    const statements = code
+      .split(';')
+      .map((st) => st.trim().replace(/\s+/g, ' '))
+      .filter(Boolean);
+
+    it('exists and sorts after the F03 migration', () => {
+      const folders = migrationFolders();
+      expect(folders).toContain(F08_MIGRATION);
+      expect(folders.indexOf(F08_MIGRATION)).toBeGreaterThan(folders.indexOf(SESSIONS_MIGRATION));
+    });
+
+    it('is additive only: exactly the approved columns, one unique index and three CHECK constraints', () => {
+      expect(statements).toEqual([
+        'BEGIN',
+        "SET LOCAL lock_timeout = '5s'",
+        "SET LOCAL statement_timeout = '60s'",
+        'ALTER TABLE "ingredients" ADD COLUMN "stock_version" BIGINT NOT NULL DEFAULT 0',
+        'ALTER TABLE "inventory_movements" ADD COLUMN "idempotency_key" UUID, ADD COLUMN "request_hash" CHAR(64)',
+        'CREATE UNIQUE INDEX "inventory_movements_idempotency_key_key" ON "inventory_movements"("idempotency_key")',
+        'ALTER TABLE "ingredients" ADD CONSTRAINT "ingredients_stock_version_non_negative_chk" CHECK ("stock_version" >= 0)',
+        'ALTER TABLE "inventory_movements" ADD CONSTRAINT "inventory_movements_idempotency_pair_chk" CHECK (("idempotency_key" IS NULL) = ("request_hash" IS NULL)), ADD CONSTRAINT "inventory_movements_request_hash_format_chk" CHECK ("request_hash" IS NULL OR "request_hash" ~ \'^[0-9a-f]{64}$\')',
+        'COMMIT',
+      ]);
+    });
+  });
+
+  describe('additive-column drift normalisation (negative tests)', () => {
+    const base = [
+      'CREATE TABLE "t" ( "id" UUID NOT NULL, "a" INTEGER NOT NULL, CONSTRAINT "t_pkey" PRIMARY KEY ("id") )',
+    ];
+    const fresh = (columns: string, extra: string[] = []) => [
+      `CREATE TABLE "t" ( "id" UUID NOT NULL, "a" INTEGER NOT NULL, ${columns}, CONSTRAINT "t_pkey" PRIMARY KEY ("id") )`,
+      ...extra,
+    ];
+    const folded = (alter: string, extra: string[] = []) => foldAdditiveColumns([...base, alter, ...extra]).sort();
+    const target = fresh('"v" BIGINT NOT NULL DEFAULT 0', ['CREATE UNIQUE INDEX "t_v_key" ON "t"("v")']).sort();
+    const alterV = 'ALTER TABLE "t" ADD COLUMN "v" BIGINT NOT NULL DEFAULT 0';
+    const index = ['CREATE UNIQUE INDEX "t_v_key" ON "t"("v")'];
+
+    it('matches when the additive column and index are exactly right', () => {
+      expect(folded(alterV, index)).toEqual(target);
+    });
+
+    it.each([
+      ['wrong column type', 'ALTER TABLE "t" ADD COLUMN "v" INTEGER NOT NULL DEFAULT 0', index],
+      ['missing column', 'ALTER TABLE "t" ADD COLUMN "w" BIGINT NOT NULL DEFAULT 0', index],
+      ['wrong default', 'ALTER TABLE "t" ADD COLUMN "v" BIGINT NOT NULL DEFAULT 1', index],
+      ['nullability difference', 'ALTER TABLE "t" ADD COLUMN "v" BIGINT DEFAULT 0', index],
+      ['missing index', alterV, []],
+    ] as const)('still detects drift: %s', (_label, alter, extra) => {
+      expect(folded(alter, [...extra])).not.toEqual(target);
+    });
+
+    it('never discards unrecognised or misplaced statements', () => {
+      expect(() => foldAdditiveColumns([...base, 'ALTER TABLE "t" ADD COLUMN "v" BIGINT; DROP TABLE x'])).toThrow(/Unrecognised/);
+      expect(() => foldAdditiveColumns(['ALTER TABLE "t" ADD COLUMN "v" BIGINT', ...base])).toThrow(/earlier CREATE TABLE/);
+      const other = 'ALTER TABLE "t" ALTER COLUMN "a" TYPE BIGINT';
+      expect(foldAdditiveColumns([...base, other])).toContain(other);
+    });
+  });
+
+  // Requires PRISMA_SCHEMA_ENGINE_BINARY pointing to the verified engine: a missing, invalid or unsupported engine, or
+  // a CLI that is not the approved patched package, fails this test before Prisma starts (no skip, no download).
   it(
     'Prisma-generated blocks of all migrations together match an offline diff of the current schema (no DB connection)',
-    () => {
-      const fresh = execFileSync(
-        process.execPath,
-        [
-          join(BACKEND_ROOT, 'node_modules', 'prisma', 'build', 'index.js'),
-          'migrate',
-          'diff',
-          '--from-empty',
-          '--to-schema',
-          join(BACKEND_ROOT, 'prisma', 'schema.prisma'),
-          '--script',
-        ],
-        { cwd: BACKEND_ROOT, encoding: 'utf8', env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: '1' } },
-      );
+    async () => {
+      const fresh = await runOfflineDiff();
       // Each Prisma-generated statement must appear exactly once across the migrations (order-insensitive),
       // so drift in any migration - or a schema change without a migration - fails this test.
-      const generated = migrationFolders()
-        .map(readMigration)
-        .filter((sql) => sql.includes(GENERATED_START))
-        .flatMap((sql) => sqlStatements(generatedBlock(sql)));
+      const generated = foldAdditiveColumns(
+        migrationFolders()
+          .map(readMigration)
+          .filter((sql) => sql.includes(GENERATED_START))
+          .flatMap((sql) => sqlStatements(generatedBlock(sql))),
+      );
       expect(generated.sort()).toEqual(sqlStatements(fresh).sort());
     },
     60_000,
   );
+});
+
+describe('offline drift diff execution safeguards (SM-01 pattern; no Prisma process is started)', () => {
+  const POLLUTED_PARENT: NodeJS.ProcessEnv = {
+    Path: 'C:\\Windows',
+    DATABASE_URL: 'postgresql://runtime-placeholder',
+    MIGRATION_DATABASE_URL: 'postgresql://migration-placeholder',
+    SHADOW_DATABASE_URL: 'postgresql://shadow-placeholder',
+    SCHEMA_CHECK_DATABASE_URL: 'postgresql://schema-check-placeholder',
+    PGHOST: 'placeholder-host',
+    PGPASSWORD: 'placeholder',
+    HTTP_PROXY: 'http://proxy.invalid',
+    HTTPS_PROXY: 'http://proxy.invalid',
+    https_proxy: 'http://proxy.invalid',
+    PRISMA_ENGINES_MIRROR: 'http://mirror.invalid',
+    PRISMA_QUERY_ENGINE_LIBRARY: 'C:\\evil\\query-engine.node',
+    NODE_OPTIONS: '--require C:\\evil\\hook.js',
+  };
+
+  it('uses offline arguments only: the schema file, --from-empty and --script (no database, migrations or shadow source)', () => {
+    const args = offlineDiffArgs('cli-entry');
+    expect(args).toEqual([
+      'cli-entry',
+      'migrate',
+      'diff',
+      '--from-empty',
+      '--to-schema',
+      join(BACKEND_ROOT, 'prisma', 'schema.prisma'),
+      '--script',
+    ]);
+    const flags = args.filter((arg) => arg.startsWith('--'));
+    expect(flags).toEqual(['--from-empty', '--to-schema', '--script']);
+  });
+
+  it.each<[string, string | undefined]>([
+    ['unset', undefined],
+    ['empty', ''],
+    ['relative', 'schema-engine.exe'],
+  ])('fails closed before starting Prisma when PRISMA_SCHEMA_ENGINE_BINARY is %s', async (_label, value) => {
+    await expect(runOfflineDiff({ ...POLLUTED_PARENT, PRISMA_SCHEMA_ENGINE_BINARY: value })).rejects.toThrow(
+      /Schema engine verification failed/,
+    );
+  }, 30_000);
+
+  it('fails closed before starting Prisma when the configured engine file does not exist', async () => {
+    const missing = join(BACKEND_ROOT, 'node_modules', '.missing-schema-engine-for-test');
+    expect(existsSync(missing)).toBe(false);
+    await expect(runOfflineDiff({ ...POLLUTED_PARENT, PRISMA_SCHEMA_ENGINE_BINARY: missing })).rejects.toThrow(
+      /Schema engine verification failed/,
+    );
+  }, 30_000);
+
+  it('refuses an engine object that was not issued by verifySchemaEngine()', () => {
+    const forged = Object.freeze({ path: 'C:\\evil\\schema-engine.exe' });
+    expect(() => offlineDiffOptions(POLLUTED_PARENT, forged)).toThrow(/not verified/);
+  });
+
+  // Hard requirement shared with the drift test: PRISMA_SCHEMA_ENGINE_BINARY must point to the verified engine.
+  it('passes only allowlisted variables and exactly the verified engine path to Prisma, without a shell', async () => {
+    const engine = await verifySchemaEngine();
+    const options = offlineDiffOptions(
+      { ...POLLUTED_PARENT, PRISMA_SCHEMA_ENGINE_BINARY: 'C:\\evil\\schema-engine.exe' },
+      engine,
+    );
+    expect(Object.keys(options.env ?? {}).sort()).toEqual(
+      ['CHECKPOINT_DISABLE', 'NODE_ENV', 'NO_COLOR', 'PRISMA_HIDE_UPDATE_MESSAGE', 'PRISMA_SCHEMA_ENGINE_BINARY', 'Path'].sort(),
+    );
+    expect(options.env?.PRISMA_SCHEMA_ENGINE_BINARY).toBe(engine.path);
+    expect(options.shell).toBe(false);
+    expect(options.stdio).toEqual(['ignore', 'pipe', 'ignore']);
+    expect(options.cwd).toBe(BACKEND_ROOT);
+  }, 60_000);
 });

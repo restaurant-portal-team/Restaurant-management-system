@@ -14,6 +14,8 @@ export class ApiError extends Error {
 interface RequestOptions {
   signal?: AbortSignal | undefined;
   timeoutMs?: number;
+  /** Extra request headers (F08: Idempotency-Key). Cannot override Accept or Content-Type. */
+  headers?: Readonly<Record<string, string>>;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -24,7 +26,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
  * Returns undefined for 204 No Content.
  */
 async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
   path: string,
   body: unknown,
   options: RequestOptions,
@@ -35,7 +37,7 @@ async function request<T>(
 
   const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { ...options.headers, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   let response: Response;
@@ -86,6 +88,11 @@ export function apiPost<T>(path: string, body?: unknown, options: RequestOptions
 /** JSON PATCH (partial update). */
 export function apiPatch<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
   return request<T>('PATCH', path, body, options);
+}
+
+/** JSON PUT (full replacement, e.g. a dish recipe - F10). */
+export function apiPut<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+  return request<T>('PUT', path, body, options);
 }
 
 function extractMessage(body: unknown): string | null {

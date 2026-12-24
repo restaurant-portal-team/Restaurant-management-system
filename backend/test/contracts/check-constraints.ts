@@ -355,4 +355,29 @@ export const CHECK_CONSTRAINTS: readonly CheckConstraintContract[] = [
     source: `length(btrim("full_name")) > 0`,
     canonical: `CHECK ((length(btrim((full_name)::text)) > 0))`,
   },
+  // F08 (migration 20261210120000_f08_stock_version_idempotency, approved 2026-12-10). The canonical forms are the
+  // expected PostgreSQL 17 deparse; they were re-verified against the migration sources by the schema-check deparse
+  // probe at F08 Gate 2 (executed 2026-12-16: confirmed on PostgreSQL 17.12, npm run test:db:schema-check 10/10 PASS;
+  // historical evidence, docs/implementation-plan.txt PHASE 08).
+  {
+    table: 'ingredients',
+    name: 'ingredients_stock_version_non_negative_chk',
+    migration: '20261210120000_f08_stock_version_idempotency',
+    source: `"stock_version" >= 0`,
+    canonical: `CHECK ((stock_version >= 0))`,
+  },
+  {
+    table: 'inventory_movements',
+    name: 'inventory_movements_idempotency_pair_chk',
+    migration: '20261210120000_f08_stock_version_idempotency',
+    source: `("idempotency_key" IS NULL) = ("request_hash" IS NULL)`,
+    canonical: `CHECK (((idempotency_key IS NULL) = (request_hash IS NULL)))`,
+  },
+  {
+    table: 'inventory_movements',
+    name: 'inventory_movements_request_hash_format_chk',
+    migration: '20261210120000_f08_stock_version_idempotency',
+    source: `"request_hash" IS NULL OR "request_hash" ~ '^[0-9a-f]{64}$'`,
+    canonical: `CHECK (((request_hash IS NULL) OR (request_hash ~ '^[0-9a-f]{64}$'::text)))`,
+  },
 ];

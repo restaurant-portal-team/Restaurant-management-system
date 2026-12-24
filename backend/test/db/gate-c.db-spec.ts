@@ -8,6 +8,7 @@
  * fingerprint of every readable table, that nothing it does is committed. Stop the backend while it runs
  * (a running server may update staff_sessions.last_seen_at).
  */
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -791,9 +792,13 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
           ['دال', '  دال   '],
           ['چکن کڑاہی', 'چکن   کڑاہی'],
         ];
+        // Per-run suffix (2026-12-20, human-approved): restaurant_dev may already hold real categories such as
+        // "Pizza", so the samples must not collide with existing rows. Both variants get the same suffix, so each
+        // pair still normalises to one key.
+        const suffix = ` zz-q1b-${randomBytes(4).toString('hex')}`;
         for (const [first, second] of pairs) {
-          const a = normalizeName(first, 80);
-          const b = normalizeName(second, 80);
+          const a = normalizeName(first + suffix, 80);
+          const b = normalizeName(second + suffix, 80);
           const sql = 'INSERT INTO menu_categories (id, name, name_key, updated_at) VALUES (gen_random_uuid(), $1, $2, now())';
           expect((await tryQuery(client, sql, [a.name, a.nameKey])).ok, first).toBe(true);
           expect(failureOf(await tryQuery(client, sql, [b.name, b.nameKey])), second).toEqual({

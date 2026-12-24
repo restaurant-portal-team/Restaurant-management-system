@@ -15,6 +15,7 @@ export interface FakeIngredient {
   stockQuantity: string;
   minimumStock: string;
   isArchived: boolean;
+  stockVersion: bigint;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +57,7 @@ export function fakeIngredient(overrides: Partial<FakeIngredient> = {}): FakeIng
     stockQuantity: '0.000',
     minimumStock: '0.000',
     isArchived: false,
+    stockVersion: 0n,
     createdAt: created,
     updatedAt: created,
     ...overrides,
@@ -137,7 +139,15 @@ export function createFakeIngredientsDb(
         step('update');
         const row = find(where.id);
         if (data.nameKey !== undefined) assertUniqueName(data.nameKey, row.id);
-        Object.assign(row, data, { updatedAt: new Date() });
+        const { stockVersion, ...rest } = data as Omit<Partial<FakeIngredient>, 'stockVersion'> & {
+          stockVersion?: unknown;
+        };
+        Object.assign(row, rest, { updatedAt: new Date() });
+        if (typeof stockVersion === 'object' && stockVersion !== null && 'increment' in stockVersion) {
+          row.stockVersion += BigInt((stockVersion as { increment: number }).increment);
+        } else if (typeof stockVersion === 'bigint') {
+          row.stockVersion = stockVersion;
+        }
         return view(row, select);
       }),
   };
