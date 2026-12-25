@@ -43,7 +43,8 @@ export interface NavItem {
           | 'billing'
           | 'low-stock'
           | 'owner-dashboard'
-          | 'kitchen-dashboard';
+          | 'kitchen-dashboard'
+          | 'waiter-dashboard';
       };
 }
 
@@ -54,19 +55,6 @@ export interface NavGroup {
 }
 
 export type ShellKind = StaffRole | 'CUSTOMER';
-
-const F = {
-  F06: { id: 'F06', name: 'Restaurant tables management' },
-  F07: { id: 'F07', name: 'Ingredient inventory catalog' },
-  F08: { id: 'F08', name: 'Inventory restock and adjustments' },
-  F09: { id: 'F09', name: 'Menu categories and dishes' },
-  F11: { id: 'F11', name: 'Customer menu and order placement' },
-  F12: { id: 'F12', name: 'Kitchen incoming orders and accept-to-prepare' },
-  F13: { id: 'F13', name: 'Kitchen preparation and ready handoff' },
-  F14: { id: 'F14', name: 'Waiter ready-to-serve workflow' },
-  F19: { id: 'F19', name: 'Kitchen overview dashboard' },
-  F20: { id: 'F20', name: 'Waiter overview dashboard' },
-} as const satisfies Record<string, PlannedFeature>;
 
 /**
  * Single source of truth for every shell's navigation (requirements section 5). Routes are generated
@@ -168,9 +156,8 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           to: '/waiter',
           icon: 'dashboard',
           end: true,
-          page: { kind: 'overview', feature: F.F20 },
+          page: { kind: 'section', id: 'waiter-dashboard' },
         },
-        { label: 'Tables', to: '/waiter/tables', icon: 'table', page: { kind: 'planned', feature: F.F20 } },
         { label: 'Active Orders', to: '/waiter/orders', icon: 'orders', page: { kind: 'section', id: 'waiter-active' } },
         {
           label: 'Ready to Serve',

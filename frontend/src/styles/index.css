@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* F20: dark: utilities follow the centralized theme attribute (Light, Dark or System), not only the OS setting. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /*
  * Design tokens (foundation only — the full design system is delivered in F04).
  * Colors use OKLCH for perceptually even light/dark themes.
@@ -88,19 +91,18 @@
     --danger: oklch(52% 0.19 27);
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --surface: oklch(17% 0.012 45);
-      --surface-raised: oklch(21% 0.014 45);
-      --surface-sunken: oklch(14.5% 0.01 45);
-      --ink: oklch(95% 0.008 70);
-      --ink-muted: oklch(72% 0.015 60);
-      --line: oklch(30% 0.015 45);
-      --success: oklch(76% 0.15 155);
-      --warning: oklch(82% 0.14 80);
-      --danger: oklch(72% 0.16 25);
-    }
+  /* Dark tokens follow <html data-theme='dark'> (set by public/theme-init.js and lib/theme.ts: Light, Dark or System). */
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --surface: oklch(17% 0.012 45);
+    --surface-raised: oklch(21% 0.014 45);
+    --surface-sunken: oklch(14.5% 0.01 45);
+    --ink: oklch(95% 0.008 70);
+    --ink-muted: oklch(72% 0.015 60);
+    --line: oklch(30% 0.015 45);
+    --success: oklch(76% 0.15 155);
+    --warning: oklch(82% 0.14 80);
+    --danger: oklch(72% 0.16 25);
   }
 
   html {

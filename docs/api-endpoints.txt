@@ -1009,6 +1009,45 @@ NOTES / CHANGE HISTORY: 2026-12-25 created in F19 (Gate 2); Gate 3 live PASS (co
         PASS and human final acceptance. Future performance option (not implemented): a ready_at index (separate
         migration approval).
 
+FEATURE ID: F20
+METHOD + PATH: GET /api/v1/dashboard/waiter
+STATUS: IMPLEMENTED AND VERIFIED - F20 COMPLETED 2026-12-25 (human final acceptance). Gate 2 offline (backend unit
+        866/866, e2e 339/339, frontend 377/377), Gate 3 live PostgreSQL (restaurant_test) 5/5, Gate 4 autonomous
+        browser (restaurant_test, Claude in Chrome) PASS; frontend 379/379 after Gate 4. No migration.
+AUTH / ROLES: session required (401); WAITER only - OWNER and KITCHEN_STAFF 403 (role read from the database).
+        Refused requests never open the snapshot. Resource scoping: servedByYouToday always uses the session
+        waiter id (@CurrentStaff); no waiter id is accepted from the client (no IDOR path). Shared counts cover all
+        tables (waiters are not assigned to tables).
+REQUEST DTO / VALIDATION: no parameters. Any query parameter (e.g. waiterId) -> 400 "This endpoint does not accept
+        query parameters." before any read (shared F19 assertNoQuery).
+SUCCESS RESPONSE: 200 {generatedAt: UTC ISO (snapshot instant), businessDate: YYYY-MM-DD (BUSINESS_TIMEZONE, default
+        Asia/Karachi), timeZone,
+        counts: {activeTables (distinct tables with a PENDING/PREPARING/READY order - not physical occupancy),
+          activeOrders (= pending + preparing + ready in the same snapshot), pending, preparing, ready,
+          servedByYouToday (served_by_id = session waiter, served_at in [start of business day, start of next))},
+        ready: [{id, orderNumber, table: {number, label | null}, readyAt: UTC ISO, itemCount (sum of quantities)}]
+          (max 8, oldest readyAt first, id tie-break)}. Explicit allowlist: no prices, totals, payment state,
+          tracking token or hash, customer data or other staff identities. Cache-Control: no-store.
+RULES: read-only REPEATABLE READ snapshot verified before the first query (fails closed); one instant for generatedAt
+        and the business-day window (F18 business-time utilities; UTC sessions per SM-TIME-01); two parameterized
+        queries (aggregate COUNT DISTINCT / COUNT FILTER with the waiter id bound as a parameter; READY list limited
+        to 8 before summing quantities). Response refused (500 generic) if activeOrders != pending + preparing +
+        ready. Never writes. Serving reuses POST /api/v1/orders/:id/mark-served (F14, unchanged).
+ERROR RESPONSES: 400 (any query parameter); 401; 403; 429 (30 requests per minute, shared F18 dashboard throttle);
+        503 (database busy, safe message); 500 generic.
+BACKEND CONTROLLER / SERVICE: dashboard.controller.ts waiter -> waiter-dashboard.service.ts waiter
+FRONTEND CONSUMER: routes/waiter-dashboard-page.tsx (/waiter, Waiter Overview) via
+        features/dashboard/use-waiter-dashboard.ts (every 30 s while visible, refresh on return, per-account cache
+        key, gcTime 0, newer-snapshot guard, hidden after 401/403) and features/dashboard/waiter-dashboard-api.ts
+        (strict parser: UTC ISO instants, consistency checks, at most 8 ready orders). Cards link to /waiter/ready
+        and /waiter/orders; the Serve button uses the F14 ConfirmServedDialog and useMarkServed, then re-reads.
+TEST EVIDENCE: waiter-dashboard.service.spec.ts (12), test/waiter-dashboard.e2e-spec.ts (11),
+        routes/waiter-dashboard-page.test.tsx (25); live test/db-isolated/f20-waiter-dashboard.db-spec.ts (Gate 3,
+        5/5); Gate 4 browser record in implementation-plan.txt PHASE 20.
+NOTES / CHANGE HISTORY: 2026-12-25 created in F20 (Gate 2); Gate 3 live PASS (contract unchanged); Gate 4 browser
+        PASS and human final acceptance. Outstanding: hidden-tab pause browser check inconclusive (unit-tested).
+        Future performance option (not implemented): a ready_at index (separate migration approval).
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -1068,7 +1107,7 @@ F17  GET    /api/v1/inventory/low-stock/count   IMPLEMENTED (historical PASS 202
 F17  POST   /api/v1/inventory/low-stock/read    IMPLEMENTED (historical PASS 2026-12-24; local integration PASS 2026-12-25)
 F18  GET    /api/v1/dashboard/owner             IMPLEMENTED (F18 COMPLETED 2026-12-25; Gates 1-3 PASS)
 F19  GET    /api/v1/dashboard/kitchen           IMPLEMENTED (F19 COMPLETED 2026-12-25; Gates 2-4 PASS)
-F20  GET    /api/v1/dashboard/waiter            PLANNED
+F20  GET    /api/v1/dashboard/waiter            IMPLEMENTED (F20 COMPLETED 2026-12-25; Gates 2-4 PASS)
 
 OPEN CONTRACT DECISIONS
 - [RESOLVED F01] /api/v1 prefix confirmed. Naming conventions per feature.

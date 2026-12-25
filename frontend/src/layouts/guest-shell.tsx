@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router';
 import { navItems } from '../app/navigation';
 import { Icon } from '../components/ui/icon';
+import { ThemeToggle } from '../components/ui/theme-toggle';
 import { cn } from '../lib/cn';
 import { Brand, SkipLink } from './brand';
 
@@ -17,7 +18,9 @@ export function GuestShell() {
       <header className="sticky top-0 z-30 border-b border-line bg-surface/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
           <Brand to="/menu" subtitle="Order from your table" />
-          <nav aria-label="Customer navigation" className="-mx-1 overflow-x-auto">
+          {/* Mobile: theme control beside the brand, navigation on its own row; sm+: brand, navigation, theme. */}
+          <ThemeToggle className="sm:order-last" />
+          <nav aria-label="Customer navigation" className="-mx-1 w-full overflow-x-auto sm:w-auto">
             <ul className="flex gap-1">
               {items.map((item) => (
                 <li key={item.to}>

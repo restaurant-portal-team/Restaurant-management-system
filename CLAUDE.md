@@ -878,3 +878,38 @@ Run independent tests in parallel where safe, avoid resource contention, and do 
 Preserve existing approval gates. Approval to implement a feature includes permission to perform its approved non-destructive testing scope; it does not authorize unrelated changes or destructive operations.
 
 The human should primarily make architectural decisions, grant necessary approvals and perform final acceptance—not act as a manual software tester.
+
+
+# PERMANENT RULE — WEBSITE-WIDE LIGHT AND DARK MODE
+
+Added 2026-12-25 at the human's request; applies to F20 and every subsequent implementation.
+
+The entire website must provide fully functional, consistent and accessible Light Mode and Dark Mode.
+
+This requirement applies to every existing and future page, including:
+
+- Owner Portal.
+- Kitchen Staff Portal.
+- Waiter Portal.
+- Public Customer Menu.
+- Customer Cart and Order Placement.
+- Customer Order Tracking.
+- Sign In and Sign Up.
+- Staff account activation.
+- Error, loading and empty states.
+
+Requirements:
+
+- Provide an easily accessible theme-switching control across all portals, including public and authentication pages.
+- Use a centralized theme system and reusable semantic design tokens.
+- Preserve the selected theme across page navigation, refresh and browser restarts.
+- Respect the system theme when no explicit preference exists.
+- Prevent incorrect theme flashing during initial rendering where technically feasible.
+- Ensure proper contrast, readability and accessibility in both themes.
+- Support all cards, tables, charts, forms, buttons, dialogs, dropdowns, tooltips, notifications, icons, borders, backgrounds and status indicators.
+- Avoid hardcoded colors that break either theme.
+- Maintain consistent styling across desktop, tablet and mobile layouts.
+- Never expose sensitive information through theme persistence.
+- Independently verify both themes using browser automation.
+
+Do not perform an unrelated website-wide redesign inside a feature phase. Remaining existing theme inconsistencies are audited and corrected during the dedicated UI/UX modernization phase; record any inconsistency discovered meanwhile for that phase.

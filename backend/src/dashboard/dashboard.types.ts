@@ -77,3 +77,35 @@ export interface KitchenRecentOrder {
   /** Sum of ordered item quantities. */
   itemCount: number;
 }
+
+/** F20: at most this many READY orders are listed on the waiter dashboard. */
+export const WAITER_READY_LIMIT_DASHBOARD = 8;
+
+/** F20 Waiter dashboard (WAITER only). Explicit allowlist: no prices, totals, payment state, tokens or other staff. */
+export interface WaiterDashboard {
+  /** The single instant the snapshot and the business-day window were computed for (UTC ISO). */
+  generatedAt: string;
+  businessDate: string;
+  timeZone: string;
+  counts: {
+    /** Distinct tables with a PENDING, PREPARING or READY order (not physical occupancy). */
+    activeTables: number;
+    /** pending + preparing + ready, from the same snapshot. */
+    activeOrders: number;
+    pending: number;
+    preparing: number;
+    ready: number;
+    /** Orders this waiter (session) marked served within the business day. */
+    servedByYouToday: number;
+  };
+  ready: WaiterReadyOrder[];
+}
+
+export interface WaiterReadyOrder {
+  id: string;
+  orderNumber: number;
+  table: { number: number; label: string | null };
+  readyAt: string;
+  /** Sum of ordered item quantities. */
+  itemCount: number;
+}

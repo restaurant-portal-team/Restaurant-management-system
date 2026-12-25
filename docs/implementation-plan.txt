@@ -2096,23 +2096,191 @@ HUMAN APPROVAL: Gate 1, Gate 2 and Gate 3 accepted; Gate 4 PASSED and final huma
 COMMIT RECOMMENDATION: feat(kitchen): add kitchen overview dashboard with live counters
 
 PHASE 20 | FEATURE F20: Waiter overview dashboard
-STATUS: PENDING
+STATUS: COMPLETED - 2026-12-25 (Gates 1-4 PASS; final human acceptance granted)
+APPROVED SCOPE (2026-12-25, decisions D1-D6): GET /api/v1/dashboard/waiter, WAITER only (401; 403 before any
+  snapshot), any query parameter 400, no-store, throttled, verified read-only REPEATABLE READ snapshot, one
+  generatedAt. Six counts: activeTables (COUNT DISTINCT table of PENDING/PREPARING/READY orders - tables with active
+  orders, not physical occupancy), activeOrders (= pending + preparing + ready in the same snapshot), pending,
+  preparing, ready, servedByYouToday (served_by_id = session waiter, served_at in the BUSINESS_TIMEZONE business
+  day [start, end)). Ready list: READY orders, oldest ready_at first, id tie-break, 8, itemCount = quantity sum.
+  D2: Serve button in the ready list reusing the F14 dialog, hook and POST /orders/:id/mark-served; dashboard and
+  waiter queries refreshed after success; no optimistic counters. D3: website-wide Light/Dark/System theme
+  foundation (persistent, system-following, no flash, no CSP weakening, no new dependency, controls on every
+  layout incl. public and authentication pages; no unrelated redesign; remaining inconsistencies recorded for the
+  UI/UX phase). D4: dedicated zz-f20 test accounts (owner, kitchen, 2 waiters) and fixture table in restaurant_test
+  only, deactivated after Gate 4. D5: Claude in Chrome browser verification. D6: no F19 refactoring.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Cards for ready to serve, active tables, active orders and current waiter served today, plus ready order cards.
 ACCEPTANCE CRITERIA: Counts correct; servedBy filter for personal totals; safe mark-served action.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+IMPLEMENTATION SUMMARY (Gate 2, 2026-12-25):
+  - Backend: WaiterDashboardService.waiter(waiterId) - one verified READ ONLY REPEATABLE READ snapshot (fails closed),
+    one clock instant for generatedAt and the business-day window (F18 utilities, BUSINESS_TIMEZONE), two
+    parameterized queries: one aggregate (COUNT DISTINCT table_id for activeTables, COUNT FILTER for the rest, the
+    waiter id bound as a parameter) and the READY list (LIMIT 8 before summing quantities; no N+1). activeOrders is
+    checked against pending + preparing + ready and the response is refused otherwise. Route GET dashboard/waiter:
+    @Roles(WAITER), shared 30/min dashboard throttle, no-store, assertNoQuery (F19) before any read; waiter id from
+    @CurrentStaff only. No migration, dependency or permission change.
+  - Frontend: /waiter Waiter Overview (replaces the generic overview placeholder): six cards - Ready to serve
+    (/waiter/ready), Active orders, Pending, Preparing (/waiter/orders), Active tables and Served by you today
+    (informational, not links); "Ready to serve" list (8, longest waiting first, "See all" link when more) with a
+    Serve button reusing the F14 ConfirmServedDialog, useMarkServed and POST /orders/:id/mark-served; after every
+    serve attempt the dashboard query is invalidated (re-read from the server, no optimistic counts). Polling and
+    safety as F19: 30 s while visible, refresh on return, per-user cache key, gcTime 0, newer-snapshot guard, figures
+    hidden at once after 401/403, stale flag from generatedAt, strict response parser.
+  - D3 theme foundation: public/theme-init.js (same-origin classic script in <head>, before the app: no inline script,
+    no CSP exception) sets <html data-theme> from the stored preference or the system; src/lib/theme.ts store
+    (Light/Dark/System, localStorage key restonex-theme holding only the preference word, safe when storage is
+    unavailable, follows system changes while System is selected and other tabs via the storage event);
+    ThemeToggle (native radio group "Colour theme") in RootLayout (home, sign in, account activation, 404),
+    GuestShell (customer menu, cart, order tracking) and StaffShell (owner, kitchen, waiter). index.css dark tokens
+    moved from the prefers-color-scheme media query to :root[data-theme=dark]; Tailwind dark: variant bound to the
+    same attribute (@custom-variant). New icons sun/moon/monitor. No new dependency.
+FILES CHANGED (Gate 2):
+  NEW backend: src/dashboard/waiter-dashboard.service.ts, waiter-dashboard.service.spec.ts,
+    test/waiter-dashboard.e2e-spec.ts.
+  MODIFIED backend (additive, F18/F19 dashboard module): dashboard.controller.ts, dashboard.module.ts,
+    dashboard.types.ts.
+  NEW frontend: src/features/dashboard/waiter-dashboard-api.ts, use-waiter-dashboard.ts,
+    src/routes/waiter-dashboard-page.tsx (+ .test.tsx), src/lib/theme.ts (+ theme.test.tsx),
+    src/components/ui/theme-toggle.tsx, public/theme-init.js.
+  MODIFIED frontend (approved D3 shared foundation / additive): index.html, src/main.tsx, src/styles/index.css,
+    src/styles/contrast.test.ts, src/components/ui/icon.tsx, src/layouts/root-layout.tsx, guest-shell.tsx,
+    staff-shell.tsx, src/app/navigation.ts, src/app/router.tsx, src/layouts/shells.test.tsx (Gate 3). F19 kitchen
+    dashboard code unchanged (D6). NEW live test: test/db-isolated/f20-waiter-dashboard.db-spec.ts (Gate 3).
+  MODIFIED frontend (Gate 4 responsive corrections): src/layouts/account-menu.tsx, brand.tsx (compact variant),
+    root-layout.tsx, guest-shell.tsx, staff-shell.tsx, shells.test.tsx.
+API ENDPOINTS: GET /api/v1/dashboard/waiter - IMPLEMENTED, verified offline (Gate 2), live (Gate 3) and in the
+  browser (Gate 4); full api-endpoints.txt contract at closeout. Reused unchanged: POST /api/v1/orders/:id/mark-served.
+TESTS / VERIFICATION (Gate 2, 2026-12-25, executed by Claude):
+  - Backend: eslint src test 0; tsc --noEmit 0; npm run build 0; engine-verify ENGINE-VERIFY-PASS (trusted engine);
+    unit 48 files 866/866 (new waiter-dashboard.service.spec.ts 12: snapshot guard and no writes, 503 mapping, distinct
+    tables with several orders on one table, activeOrders consistency and fail-closed check, served-by-you window
+    incl. start/last-ms/previous day/other waiter, waiter isolation, 4 time zones, Karachi midnight, READY order /
+    tie-break / limit 8 / quantity sum, allowlist, empty state, malformed rows); e2e 17 files 339/339 (new 11: 401,
+    403 owner and kitchen before any snapshot, allowlisted 200 + no-store + read-only statements, waiter id bound
+    from the session for two waiters, 400 for waiterId and other query forms before any read, 429 after 30/min).
+    The first unit run without the trusted engine variable failed 4 Prisma engine safeguard tests (environment, not
+    code); rerun with the verified engine: all pass.
+  - Frontend: eslint 0; tsc -b 0; vite build 0 (existing >500 kB chunk warning only; dist keeps /theme-init.js);
+    vitest 36 files 377/377 (new: waiter dashboard 25 - cards and links, informational cards, list, See all, empty
+    state, serve via F14 dialog with dashboard re-read and no optimistic count, duplicate-click prevention,
+    concurrent serve 409, error + retry, polling / failure / no overlap, hidden-tab pause and resume, snapshot age,
+    per-waiter cache isolation, manual refresh, 401/403 hide figures, owner and kitchen never request it, newer
+    snapshot guard, parser refusals; theme 17 - system light/dark, stored choice, invalid value, persistence of the
+    preference word only, storage unavailable, system change only under System, cross-tab sync, theme-init.js
+    parity and storage failure, index.html same-origin script before the app, accessible radio group, control on
+    home / sign in / activation / customer menu / owner / kitchen / waiter; contrast +1 guard).
+  - NOT RUN yet: Gate 3 live PostgreSQL (restaurant_test) and Gate 4 browser verification (Claude in Chrome; no
+    browser connected at Gate 1).
+KNOWN LIMITATIONS / BLOCKERS: none blocking (see OUTSTANDING VERIFICATION RECORDS). Hidden-tab pause and strict-CSP
+  runtime behaviour
+  were not reproducible in the automated browser (unit-tested / structurally verified). Owner trend card overflow
+  at 390 px recorded for the UI/UX phase.
+  Future performance options (not implemented): ready_at index (F19).
+GATE 3 - LIVE POSTGRESQL (Gate 2 accepted, Gate 3 approved 2026-12-25; executed by Claude):
+  - Waiter Tables placeholder decision (human, Gate 3): the non-functional /waiter/tables "planned (F20)" item is
+    removed from waiter navigation (no new Tables page in F20); /waiter/tables now shows the not-found page. The
+    Active Tables metric is kept. The now-unused planned-feature name map in navigation.ts was removed (the planned
+    page kind and ComingSoonPage stay). Shell tests updated: placeholder hidden, URL not found, waiter link order.
+  - Live spec test/db-isolated/f20-waiter-dashboard.db-spec.ts, restaurant_app @ restaurant_test (connectIsolated),
+    STOCK_EMAIL_ENABLED=false: 5/5 PASS. Sessions UTC; unmodified service snapshot on committed data equals
+    independent Prisma counts (activeTables 1, activeOrders 45 = pending 9 + preparing 36 + ready 0) and rejects a
+    write inside it (25006). Rollback-only (fixed Karachi day 2031-03-10): lifecycle PENDING -> PREPARING -> READY
+    -> SERVED / CANCELLED with all six counts equal to independent counts at every step; two orders on one table =
+    one active table; activeOrders = P + P + R at every step; waiterB unaffected by waiterA serving; Served by You
+    Today for two waiters (2 vs 3) with previous day / start / last ms / next day edges and the midnight switch;
+    READY list oldest first, id tie-break, limit 8, quantity sum 8, PREPARING excluded, allowlist, UTC instants,
+    cross-checked by an independent query. Concurrency (committed throw-away orders on the inactive fixture table,
+    removed by id afterwards - approved F14 pattern): 8 concurrent serves by two waiters = 1 transition (version 1),
+    winner replays, loser 409; PENDING order and re-serve by the other waiter refused (409); winner +1 / other +0.
+  - EXPLAIN (ANALYZE, BUFFERS): aggregate 0.368 ms (seq scan, 6 buffers); READY list 0.496 ms (top-8 sort, 8 subplan
+    loops, 46 buffers). Seq scans are the planner choice on the small test tables; (served_by_id, served_at) and
+    order_items(order_id) indexes exist. No new index proposed.
+  - Integrity: restaurant_test fingerprint 30518e7dcd11369f before = after (also equal to F19 Gate 3);
+    orders_order_number_seq 900 -> 922 (nextval is not transactional); no table row count changed.
+  - Regression: frontend eslint 0, tsc -b 0, build 0, vitest 36 files 378/378; backend tsc 0 and eslint 0 for the
+    new spec (backend source unchanged since Gate 2).
+  - Evidence: C:\Users\Dell\rms-maintenance\f20\gate3\ (report.txt with plans, fp-before.json, fp-after.json, fp.ts).
+GATE 4 - AUTONOMOUS BROWSER VERIFICATION (Gate 3 accepted, Gate 4 approved 2026-12-25; executed by Claude):
+  - Environment: isolated backend (dist, port 3100) on restaurant_app @ restaurant_test (identity checked before
+    start), STOCK_EMAIL_ENABLED=false; Vite dev frontend on localhost:5180; Claude in Chrome. Test credentials were
+    entered through a temporary loopback-only relay (127.0.0.1, origin-restricted, no logging), never printed.
+  - Test data (decision D4, restaurant_test only): zz-f20 owner (bootstrap-equivalent insert), kitchen and two
+    waiters created through the owner staff UI and activated through the real setup-password page; fixture table
+    8920 (zz-f20-fixture), zz-f20 category, ingredient and two dishes created through owner pages and APIs.
+  - Workflow PASS: customer placed orders #923-#925 on table 8920 from the guest menu/cart UI; kitchen accepted all
+    three and marked them ready (UI; #925 via the kitchen API from a separate client to test polling); waiter
+    dashboard counts equal an independent read-only SQL count (activeTables 2, activeOrders 48 = 9 + 37 + 2);
+    three orders on one table counted as one active table; Serve from the dashboard opened the F14 dialog with the
+    right order/table; three rapid confirm clicks sent exactly one POST mark-served (200); counters re-read after
+    serving (ready 2 -> 1, served by you 0 -> 1); customer tracking showed Served.
+  - Personal totals: waiter one served #923 and #925 (2), waiter two served #924 (1); each dashboard showed only its
+    own figure. Logout hid all figures at once; the next waiter never saw the previous waiter's figure after
+    sign-in (per-user cache key, gcTime 0).
+  - Navigation and refresh: card links (Ready -> /waiter/ready; Active/Pending/Preparing -> /waiter/orders); Active
+    tables and Served by you today are not links; manual Refresh updates "Figures as of"; 30 s polling observed
+    (06:54:06 -> 06:54:36) and a READY order made by the kitchen appeared within one poll (4.1 s after the change).
+    Hidden-tab pause could not be produced in the automated browser (visibilityState stayed visible); it remains
+    covered by the Gate 2 unit tests.
+  - RBAC: owner and kitchen sessions get 403 from GET /dashboard/waiter with no figures in the body; owner opening
+    /waiter is redirected to /owner. Backend log: only expected 401/403 warnings, no 5xx; no secrets logged.
+  - Console and network: no console errors or warnings in either tab; only expected cancelled (superseded) queries.
+  - Theme PASS: light/dark/system switching, persistence (only the restonex-theme word stored), system default, cross-tab
+    sync, keyboard arrows with a visible 2px focus ring; owner, kitchen, waiter, customer menu/cart/tracking, home,
+    sign in, activation (valid and invalid link), 404, loading/empty states checked in both themes. Responsive via
+    same-origin iframes at 360/390/768 px plus desktop (the browser window cannot shrink below about 1296 px).
+    Production dist contains only same-origin scripts (/theme-init.js and the bundle); the dev server sends no CSP,
+    so a strict-CSP runtime check was not executed. No-flash relies on theme-init.js running before first paint.
+  - Fixed during Gate 4 (accepted by the human): mobile header layout (account-menu, root-layout, brand, guest-shell);
+    added afterwards: compact logo-only staff header brand below sm (brand.tsx compact prop, staff-shell.tsx) so the
+    theme control no longer overlaps the brand at 390 px; shells.test.tsx +1 test.
+  - Recorded for the UI/UX phase (not changed, completed F18 code): owner dashboard "Seven-day sales trend" card
+    overflows horizontally at 390 px (page scroll width 680 px); not caused by the theme work.
+  - Cleanup: kitchen and both waiters deactivated through POST /staff/:id/deactivate; zz-f20 owner deactivated by a
+    guarded single-row UPDATE (id + zz-f20-owner email + OWNER role) on restaurant_test (no owner deactivation UI);
+    0 active zz-f20 accounts, 0 live zz-f20 sessions. Table 8920 inactive; dishes unavailable and archived (recipes
+    cleared first so the ingredient could be archived); category inactive; ingredient archived. Retained in
+    restaurant_test (orders cannot be deleted): orders #923-#925 SERVED, their inventory movements, the inactive
+    fixtures and the inactive accounts. Stock deducted exactly once: 100000 -> 99950 (30 + 10 + 10), no negative
+    stock. Credential file, relay and relay token deleted; browser storage keys of the test removed; only the three
+    services started for F20 stopped (ports 3100, 5180, 5199 free).
+  - Regression after Gate 4: frontend eslint 0, tsc -b 0, vite build 0 (existing >500 kB warning), vitest 36 files
+    379/379. Backend source unchanged since Gate 2 (866/866 unit, 339/339 e2e, live 5/5 remain current).
+  - Evidence: C:\Users\Dell\rms-maintenance\f20\gate4\ (backend.log, frontend.log) and Chrome screenshots in
+    C:\Users\Dell\AppData\Local\Temp\claude-chrome-screenshots-1xaHj8\ (screenshot-*-0 .. -10).
+HUMAN APPROVAL: Gate 1 accepted and Gate 2 approved 2026-12-25 (decisions D1-D6); Gate 2 accepted and Gate 3
+  approved 2026-12-25; Gate 3 accepted and Gate 4 approved 2026-12-25 (restricted test-credential approval);
+  FINAL HUMAN ACCEPTANCE GRANTED 2026-12-25 (implementation, browser and database verification, responsive
+  corrections and 1,589 automated test results accepted); documentation-only closeout, no tests rerun.
+OUTSTANDING VERIFICATION RECORDS (human-directed at final acceptance; NOT fully browser-verified, carried forward):
+  1. Hidden-tab polling pause/resume: unit-tested (Gate 2); browser check inconclusive (visibilityState stayed visible).
+  2. Strict CSP runtime enforcement: not executed (dev server sends no CSP); verify at deployment and final security
+     testing.
+  3. Initial theme flash: structurally verified (theme-init.js before first paint); visual first-paint check pending.
+  4. Owner dashboard "Seven-day sales trend" horizontal overflow at 390 px (F18 code): fix in UI/UX modernization.
+  5. Mobile/tablet checks were iframe-based (360/390/768 px); real-viewport verification in final UI/UX testing.
+  Carried into PHASE 21 acceptance criteria (and any dedicated UI/UX modernization phase, if approved).
+SECURITY AND CLEANUP RECORD (Gate 4, actual): test accounts (zz-f20 owner by bootstrap-equivalent insert; kitchen and
+  two waiters through the owner staff UI and real activation) existed only in restaurant_test; kitchen and waiters
+  deactivated through POST /staff/:id/deactivate (sessions revoked); test owner deactivated by a guarded single-row
+  UPDATE; 0 active zz-f20 accounts and 0 live sessions verified; fixtures archived/deactivated through owner APIs;
+  temporary credential relay, its token file and the credential file deleted; orders #923-#925 retained (SERVED).
+  The relay was a one-off Gate 4 test aid outside the repository: it is NOT an application component and NOT an
+  approved general-purpose credential-handling mechanism. Theme foundation (Light/Dark/System, centralized tokens)
+  is permanent: every existing and future page must support it; page-level consistency and accessibility checks are
+  completed in UI/UX modernization.
+COMMIT RECOMMENDATION: feat(waiter): add waiter overview dashboard and theme switching
 
 PHASE 21 | FEATURE F21: Final integration, quality and handover
 STATUS: PENDING
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: End-to-end journey, security regression, responsive/accessibility polish, README/setup instructions, seed demo, build and test results; optional Docker only if approved.
 ACCEPTANCE CRITERIA: Owner/customer/kitchen/waiter journey verified; outstanding limitations documented; all critical tests pass.
+CARRIED-FORWARD ACCEPTANCE CRITERIA (from F20 final acceptance 2026-12-25; UI/UX items apply to a dedicated UI/UX
+  modernization phase instead if one is approved): browser-verify hidden-tab polling pause/resume; verify strict CSP
+  at runtime during deployment/final security testing; visual first-paint check for theme flash; fix the owner
+  "Seven-day sales trend" overflow at 390 px; real mobile/tablet viewport verification; page-level Light/Dark/System
+  consistency and accessibility across all pages.
 IMPLEMENTATION SUMMARY: Not started.
 FILES CHANGED: None.
 API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.

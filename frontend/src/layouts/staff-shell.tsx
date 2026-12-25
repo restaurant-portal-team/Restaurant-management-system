@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router';
 import { NAVIGATION, shellBasePath } from '../app/navigation';
 import { Dialog } from '../components/ui/dialog';
 import { Icon } from '../components/ui/icon';
+import { ThemeToggle } from '../components/ui/theme-toggle';
 import { roleLabel, type StaffRole } from '../features/auth/auth-api';
 import { NotificationBell } from '../features/stock-alerts/notification-bell';
 import { AccountMenu } from './account-menu';
@@ -48,11 +49,12 @@ export function StaffShell({ role }: { role: StaffRole }) {
               >
                 <Icon name="menu" />
               </button>
-              <span className="lg:hidden">
-                <Brand to={shellBasePath(role)} />
+              <span className="min-w-0 lg:hidden">
+                <Brand to={shellBasePath(role)} compact />
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+              <ThemeToggle />
               {role === 'OWNER' ? <NotificationBell /> : null}
               <AccountMenu />
             </div>
