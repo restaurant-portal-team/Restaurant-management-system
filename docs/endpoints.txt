@@ -36,6 +36,7 @@ GET /api/v1/waiter/ready-orders
 POST /api/v1/orders/:id/mark-served
 GET /api/v1/orders
 GET /api/v1/orders/:id
+POST /api/v1/orders/:id/cancel
 POST /api/v1/orders/track
 GET /api/v1/billing/orders
 GET /api/v1/orders/:id/bill

@@ -1,0 +1,164 @@
+# Restaurant Management Portal — Handover Guide
+
+Status of this document: written during F21 (Final integration, quality and handover), 2026-12-25. It describes the
+application **as implemented** and separates it clearly from **planned** work. It is not a production-readiness
+statement and not a security clearance: dependency remediation, the Lambda/SQS/SES removal, S3 image management,
+UI/UX modernization, database permission hardening and the final regression and security verification are still open.
+
+Authoritative records: `docs/implementation-plan.txt` (scope, decisions, verification history), `docs/progress-tracker.txt`
+(task checklist), `docs/api-endpoints.txt` (API contracts), `docs/endpoints.txt` (one line per implemented route),
+`README.md` (setup and operating procedures), `CLAUDE.md` (development governance).
+
+## 1. Architecture
+
+| Layer | Implementation |
+| ----- | -------------- |
+| Browser app | React 19 + Vite + TypeScript + Tailwind CSS 4, React Router, TanStack Query (`frontend/`) |
+| API | NestJS 12 (ESM), global prefix `/api/v1`, port 3000 by default, bound to `127.0.0.1` (`backend/`) |
+| Data | PostgreSQL 17 via Prisma 7.10.1 (approved patched private packages) with `@prisma/adapter-pg` |
+| Roles | `restaurant_app` (runtime DML only), `restaurant_migrator` (migrations only), separate credentials files |
+| Optional AWS | F17 email outbox -> SQS -> Lambda -> SES, **off** (`STOCK_EMAIL_ENABLED=false`); removal is planned |
+
+Backend modules (`backend/src/`): `auth` (sessions, guards, CSRF), `staff`, `tables`, `ingredients`, `inventory`,
+`menu`, `recipes`, `orders` (guest ordering, order views, tracking), `kitchen`, `waiter`, `billing`, `stock-alerts`,
+`notifications` (F17 outbox relay), `dashboard` (owner, kitchen, waiter), `health`, `prisma`, `config`, `common`, `seed`
+(dev-only demo seed, F21).
+
+Frontend (`frontend/src/`): `app` (router, navigation), `layouts` (root, guest and staff shells), `routes` (pages),
+`features/*` (API clients, parsers and hooks per domain), `components/ui`, `lib` (API client, theme), `styles` (tokens).
+
+Request flow: browser -> `fetch` with the HttpOnly session cookie and an `Origin` header -> global guards (session,
+roles, throttling, CSRF origin check) -> ValidationPipe (whitelist, forbid unknown fields) -> service (Prisma
+transactions, row locks, conditional state transitions) -> allowlisted response DTO -> centralised safe error filter.
+
+## 2. Roles and workflows (implemented)
+
+| Role | Signs in? | Workspace | Main actions |
+| ---- | --------- | --------- | ------------ |
+| Owner | yes | `/owner` | Dashboard, menu and recipes, ingredients, stock adjustments and history, low-stock alerts, tables and QR links, staff management, all orders, billing |
+| Kitchen staff | yes | `/kitchen` | Dashboard, new orders (accept -> stock deducted), preparing (mark ready), ready, history |
+| Waiter | yes | `/waiter` | Dashboard with Serve, active orders, ready to serve, served orders |
+| Customer | **no** (guest, decision A2) | `/menu`, `/cart`, `/my-orders` | Order from a table link, track own orders |
+
+End-to-end order journey: Owner creates ingredients, dishes and recipes, and a table with an ordering link -> guest
+opens the link, places an order (server prices) -> kitchen accepts (PENDING -> PREPARING, recipe stock deducted exactly
+once) and marks it ready -> waiter serves (READY -> SERVED) -> Owner records the cash payment (SERVED + PAID). Low stock
+raises an in-app alert for the Owner in the same transaction as the stock change.
+
+Account workflow: the first Owner is created with `npm run auth:bootstrap-owner` (interactive). The Owner creates kitchen
+and waiter accounts; each gets a one-time setup link (24 hours, shared privately) and sets a password on
+`/setup-password`. Deactivation and role changes revoke all sessions of the account.
+
+## 3. Local setup
+
+Follow `README.md` sections 1-3 (databases and roles, environment files, patched Prisma install workflow, run). Ports:
+frontend 5173, API 3000. Environment variables are documented in `backend/.env.example`, `backend/.env.migrate.example`,
+`backend/.env.schema-check.example` and `frontend/.env.example` (placeholders only; real `.env` files are Git-ignored).
+
+| Variable | Where | Purpose |
+| -------- | ----- | ------- |
+| `DATABASE_URL` | backend/.env | runtime role connection (restaurant_app) |
+| `CORS_ORIGIN` | backend/.env | allowed browser origin(s); also the CSRF origin allowlist and setup-link origin |
+| `PUBLIC_WEB_ORIGIN` | backend/.env | origin used in table ordering links |
+| `HOST`, `PORT`, `NODE_ENV` | backend/.env | API binding and mode |
+| `THROTTLE_TTL_MS`, `THROTTLE_LIMIT` | backend/.env | global rate limit |
+| `SESSION_ABSOLUTE_TTL_MINUTES`, `SESSION_IDLE_TIMEOUT_MINUTES` | backend/.env | session lifetime |
+| `BUSINESS_TIMEZONE` | backend/.env (optional) | business-day boundaries, default `Asia/Karachi` |
+| `STOCK_EMAIL_ENABLED` | backend/.env | keep `false` (email integration to be removed) |
+| `STOCK_EMAIL_QUEUE_URL`, `AWS_REGION` | backend/.env (only if email on) | not to be used; removal planned |
+| `MIGRATION_DATABASE_URL`, `SHADOW_DATABASE_URL` | backend/.env.migrate | migrator role only; the API refuses to start if present |
+| `SCHEMA_CHECK_DATABASE_URL` | backend/.env.schema-check | disposable schema-check database only |
+| `VITE_API_BASE_URL` | frontend/.env | public API base URL (never secrets) |
+
+Database and migrations: `README.md` section 6 (role separation, migration policy, prohibited commands, approved
+deployment sequence, privilege-hardening runbook, `restaurant_test` and `restaurant_schema_check`). Migrations and every
+database-changing step need explicit human approval; never use `npx prisma`, `prisma migrate dev/reset` or `db push`.
+
+Demo data: `README.md` section 5.1 (`npm run seed:demo`, allowlisted databases, explicit confirmation, idempotent, no
+credentials).
+
+## 4. API
+
+49 implemented routes under `/api/v1` (`docs/endpoints.txt`, verified against the controllers in F21). Public routes:
+`GET /health`, `POST /auth/login`, `POST /auth/logout`, `POST /staff/setup-password`, `GET /menu`, `POST /orders`,
+`POST /orders/verify-table`, `POST /orders/track`. Every other route requires a staff session and is role-restricted on
+the server. Contracts, validation and error codes: `docs/api-endpoints.txt`.
+
+## 5. Security controls (implemented)
+
+- Authentication: staff only; Argon2id passwords; HttpOnly `SameSite=Strict` session cookie, hashed session tokens,
+  absolute and idle expiry, revocation on logout, deactivation and role change; login rate limit (5 per minute per IP).
+- Authorization: deny-by-default global guard; `@Roles` with the role read from the database; resource rules on the
+  server (guests see only orders whose tracking tokens they hold; "Served by you" uses the session waiter id).
+- CSRF: state-changing requests need an allowlisted `Origin`; CORS allowlist without `*`.
+- Input: global ValidationPipe (whitelist, forbid unknown fields), strict DTOs, query allowlists, Prisma parameterized
+  queries (tagged-template raw SQL only), NFC name handling.
+- Integrity: totals from database prices; atomic, exactly-once stock deduction; conditional state transitions under row
+  locks; idempotency keys for stock adjustments; append-only stock ledger; UTC sessions and timestamps (SM-TIME-01).
+- Data exposure: allowlisted response fields, `Cache-Control: no-store` on sensitive routes, safe error bodies with
+  request ids, no stack traces; per-user frontend caches cleared on sign-out (gcTime 0 for dashboards).
+- Headers: Helmet (CSP on the API, nosniff, frame protection), `x-powered-by` off. The frontend loads only same-origin
+  scripts (`/theme-init.js` and the bundle; no inline script).
+- Logging: security-relevant events (failed logins, forbidden requests, rejected transitions, administrative actions)
+  logged with actor and request id; no passwords, tokens or cookies in logs.
+
+## 6. Testing
+
+`README.md` section 9 lists every suite and its database. F21 results are recorded in `docs/implementation-plan.txt`,
+PHASE 21.
+
+## 7. Known limitations (current)
+
+- **Order cancellation** covers PENDING orders only (F21 D3). There is no refund: a paid order cannot be cancelled, and an
+  order the kitchen has accepted cannot be cancelled in the app.
+- **No images**: dish images, restaurant logo and staff profile images are not implemented (S3 image management phase).
+- **Business reporting/export** (former report-generator Lambda) is not implemented; the requirement remains open.
+- **Payments**: cash only, one payment per order, no reversal in the app.
+- **Real-time**: polling (10 s lists, 30 s dashboards and alerts), no push.
+- **QR links on localhost** cannot be opened from a phone; printed QR codes need the public HTTPS origin.
+- **Owner self-management**: no UI to create a second Owner or deactivate an Owner.
+- **Frontend bundle** larger than 500 kB after minification (warning only).
+- **F20 outstanding verification items**: actual hidden-tab polling pause/resume (unit-tested; F21 verified it only by
+  simulation), deployment CSP (F21 verified the local strict CSP for the tested production build only), theme
+  first-paint flash, owner "Seven-day sales trend" overflow at 390 px, real mobile/tablet devices, page-level theme
+  consistency.
+- **Staff setup-link race (F21 finding, Low)**: RESOLVED 2026-12-25 - a replaced link is now refused even when the
+  replacement commits while its use is in progress (claim after the account lock with an unchanged-expiry check).
+- **Kitchen "Mark Ready"** was verified in F21 through the service and authenticated HTTP, not in the browser.
+
+## 8. Remaining maintenance (approved sequence, each needs its own approval)
+
+| # | Task | Content |
+| - | ---- | ------- |
+| 1 | Dependency security remediation | cross-spawn and minimatch: advisory verification, dependency-chain analysis, safe remediation, regression tests (no blind `npm audit fix`, no unapproved overrides) |
+| 2 | Lambda/SQS/SES removal | permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS client, outbox relay) while preserving dashboard low-stock alerts; F17 AWS Gate 5 superseded |
+| 3 | S3 image management | restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download; RBAC; validation; replace/delete; non-Lambda optimization; staging, verification and promotion; least-privilege AWS access |
+| 4 | UI/UX modernization | website-wide design pass including the F20 outstanding items and page-level Light/Dark/System checks |
+| 5 | Database permission hardening and deferred security | S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required), S-F16-1 (UPDATE on payments); F02 S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure, fresh schema-check, backup and restore verification |
+| 6 | Final integration, regression and security verification | full suites including `test:db`, deployment CSP, real devices, actual hidden-tab and browser "Mark Ready" checks, OWASP Top 10 / API Top 10 regression, remaining acceptance checks |
+
+Order cancellation (F21 D3) is implemented: `POST /api/v1/orders/:id/cancel`, Owner only, PENDING orders only.
+
+## 9. Troubleshooting
+
+| Symptom | Likely cause and fix |
+| ------- | -------------------- |
+| API refuses to start: migration credentials present | `MIGRATION_DATABASE_URL`/`SHADOW_DATABASE_URL` leaked into the runtime environment; keep them only in `backend/.env.migrate` |
+| API refuses to start: `PUBLIC_WEB_ORIGIN` or `BUSINESS_TIMEZONE` | missing or invalid value in `backend/.env` |
+| Every POST returns 403 "Request origin is not allowed." | the browser origin is not in `CORS_ORIGIN` (check port) |
+| Page shows "We could not check your session" | API not reachable or the origin is not allowed by CORS; check `VITE_API_BASE_URL` and `CORS_ORIGIN` |
+| 429 on sign in | login rate limit (5 per minute per IP); wait a minute |
+| 4 backend unit tests fail about the Prisma engine | set `PRISMA_SCHEMA_ENGINE_BINARY` to the verified engine (README section 3) |
+| `test:db:isolated` refuses (tables 9000-9999 present) | another fixture uses the reserved range; the demo seed uses 8101-8104 for this reason |
+| Kitchen acceptance refused for stock | recipe ingredients are below the required quantity; restock through Stock Adjustments |
+| Owner dashboard figures differ from local time | business days use `BUSINESS_TIMEZONE`, not the machine time zone |
+
+## 10. Handover instructions
+
+1. Read this guide, then `README.md`, then the F21 record in `docs/implementation-plan.txt`.
+2. Set up locally (README sections 1-3); verify with the suites in README section 9.
+3. Optionally load demo data into `restaurant_test` (README section 5.1) and walk the order journey in section 2.
+4. Continue with the maintenance sequence in section 8, one approved task at a time, keeping
+   `docs/implementation-plan.txt`, `docs/progress-tracker.txt`, `docs/api-endpoints.txt` and `docs/endpoints.txt` current.
+5. Git, containerization, infrastructure (AWS, Terraform, Ansible, Vault), CI/CD, production configuration and
+   deployment remain with the human developer.

@@ -1,9 +1,16 @@
-import { type QueryFunctionContext, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryFunctionContext, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError } from '../../lib/api-client';
 import { sessionQueryKey } from '../auth/use-auth';
 import { trackOrders } from './order-api';
-import { fetchOrderDetail, fetchOwnerOrders, fetchStaffOrders, type OwnerOrderFilters } from './order-views-api';
+import {
+  cancelOrder,
+  fetchOrderDetail,
+  fetchOwnerOrders,
+  fetchStaffOrders,
+  type OwnerOrderDetail,
+  type OwnerOrderFilters,
+} from './order-views-api';
 import { trackedOrders, useTrackedOrders } from './tracked-orders';
 
 /** Decision D6. */
@@ -70,6 +77,30 @@ export function useOrderDetail(id: string | null) {
     retry: false,
     ...LIVE,
     refetchInterval: ORDERS_POLL_MS,
+  });
+}
+
+/** Every cached view a cancellation can change: order lists and details, dashboards, billing and the kitchen queue. */
+const AFFECTED_BY_CANCEL = [orderViewsKey, ['dashboard'], ['billing'], ['kitchen']] as const;
+
+/**
+ * F21 owner cancellation. Sent once (no retry, never queued offline); the button is guarded by the caller. Whatever the
+ * outcome (success, conflict, lost connection), every affected view is refreshed from the server afterwards.
+ */
+export function useCancelOrder() {
+  const queryClient = useQueryClient();
+  const recovering = useRecovering();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => recovering(cancelOrder(id, reason)),
+    networkMode: 'always',
+    retry: false,
+    onSuccess: async (result) => {
+      await queryClient.cancelQueries({ queryKey: [...orderViewsKey, 'detail', result.order.id] });
+      queryClient.setQueryData<OwnerOrderDetail>([...orderViewsKey, 'detail', result.order.id], result.order);
+    },
+    onSettled: () => {
+      for (const queryKey of AFFECTED_BY_CANCEL) void queryClient.invalidateQueries({ queryKey });
+    },
   });
 }
 

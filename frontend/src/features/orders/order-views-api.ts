@@ -1,4 +1,4 @@
-import { ApiError, apiGet } from '../../lib/api-client';
+import { ApiError, apiGet, apiPost } from '../../lib/api-client';
 import { isOrderStatus, type OrderStatus } from './order-status';
 
 /** F15 staff order views. The server decides what each role may see; these parsers keep only the expected fields. */
@@ -149,7 +149,24 @@ export function fetchOwnerOrders(
 }
 
 export async function fetchOrderDetail(id: string, signal?: AbortSignal): Promise<OwnerOrderDetail> {
-  const body = await apiGet<unknown>(`/orders/${encodeURIComponent(id)}`, { signal });
+  return parseOwnerOrderDetail(await apiGet<unknown>(`/orders/${encodeURIComponent(id)}`, { signal }));
+}
+
+export interface CancelOrderResult {
+  order: OwnerOrderDetail;
+  replayed: boolean;
+}
+
+/** F21: owner cancels a PENDING order. The server checks the role, the state and the reason again. */
+export async function cancelOrder(id: string, reason: string): Promise<CancelOrderResult> {
+  const body = await apiPost<unknown>(`/orders/${encodeURIComponent(id)}/cancel`, { reason });
+  if (!isRecord(body)) throw unexpected();
+  const { order, replayed } = body;
+  if (typeof replayed !== 'boolean') throw unexpected();
+  return { order: parseOwnerOrderDetail(order), replayed };
+}
+
+function parseOwnerOrderDetail(body: unknown): OwnerOrderDetail {
   if (!isRecord(body)) throw unexpected();
   const { items, timeline, cancelReason } = body;
   return {
