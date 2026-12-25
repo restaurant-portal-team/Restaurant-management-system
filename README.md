@@ -471,8 +471,9 @@ server (`VITE_API_BASE_URL`). Use dedicated, clearly named test accounts and dea
 ## 10. Handover, known limitations and remaining work
 
 See [`docs/handover.md`](docs/handover.md). In short: the application is **not** declared production-ready and has
-**no** final security clearance. Open items include S3 image management, dependency remediation
-(cross-spawn / minimatch), removal of the Lambda/SQS/SES integration, UI/UX modernization, database permission hardening
+**no** final security clearance. Dependency remediation (cross-spawn / minimatch) was completed on 2026-12-25
+(Maintenance Phase 1). Open items include removal of the Lambda/SQS/SES integration, S3 image management, UI/UX
+modernization, database permission hardening
 (S-F06-1, S-F07-1, S-F09-1, S-F16-1 and the deferred F02 items) and the final regression and security verification.
 
 ## 11. Git hygiene

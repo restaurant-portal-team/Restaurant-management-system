@@ -2521,6 +2521,54 @@ HUMAN APPROVAL: Gate 1 reviewed and F21 work approved 2026-12-25 (D1-D8); cancel
   readiness or security-clearance claim.
 COMMIT RECOMMENDATION: feat(orders): add pending order cancellation and final integration closeout
 
+MAINTENANCE PHASE 1 | Dependency security remediation (cross-spawn, minimatch)
+STATUS: COMPLETED - 2026-12-25 (pre-approved fast track; branch security/dependency-remediation; Git by the human)
+SCOPE: assess and remediate confirmed cross-spawn and minimatch advisories in backend, frontend and lambda.
+ASSESSMENT (Gate 1, 2026-12-25):
+  - Lockfiles: backend/package-lock.json, frontend/package-lock.json, lambda/low-stock-notifier/package-lock.json
+    (no other lockfile outside node_modules). Installed = locked, one copy each (npm ls --all --offline and on disk):
+    backend cross-spawn 7.1.2 (eslint 10.15.0 direct; prisma alias -> @prisma/dev 0.24.17 -> foreground-child 3.3.1,
+    deduped) and minimatch 11.0.12 (@nestjs/cli 12.0.15 via the SM-02 override; eslint, @eslint/config-array 0.23.6,
+    @typescript-eslint/typescript-estree 8.75.0 deduped) with brace-expansion 5.0.13; frontend cross-spawn 7.1.2 and
+    minimatch 11.0.12 (eslint, @eslint/config-array, typescript-estree) with brace-expansion 5.0.13; lambda: neither.
+  - Exposure: development and build tooling only (lint, Nest CLI, Prisma CLI); none in the production dependency
+    tree of any application; nothing shipped to browsers; nothing belongs to the Lambda scheduled for removal.
+  - Authoritative advisories (GitHub Advisory Database API, queried 2026-12-25): cross-spawn GHSA-ghv9-86vm-4v8m
+    (CVE-2026-137199, critical, >=7.0.0 <7.1.0), GHSA-m6qr-m48x-3xhh (CVE-2026-137198, high, >=7.0.4 <7.1.0),
+    GHSA-w3gc-668g-rf8f (CVE-2026-137197, high, >=7.0.0 <7.1.1), GHSA-3xgq-45jj-v275 (CVE-2024-21538, high, <7.0.5);
+    minimatch GHSA-3924-r96c-gp9w (low, 11.0.6-11.0.9 -> 11.0.10), GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75
+    (medium, <=11.0.7), GHSA-cf2h-pxjq-68xw (high, 11.0.0-11.0.6), GHSA-g3hv-75wg-m249 (medium, <11.0.1),
+    GHSA-7r86-cg39-jmmj, GHSA-23c5-xmqv-rm74, GHSA-3ppc-4f35-3m26 (high, <=10.2.x), GHSA-f8q6-p94x-37v3,
+    GHSA-hxm2-r34f-qmc5 (<3.0.5); brace-expansion latest fix 5.0.12 (GHSA-q2hr-2g5m-vwhr). Minimum patched:
+    cross-spawn 7.1.1, minimatch 11.0.10, brace-expansion 5.0.12. Installed versions are outside every range; no
+    advisory newer than the SM-02 review (2026-12-11).
+  - Root of the earlier warning: the cross-spawn 7.0.6 / minimatch findings of S-DEP-1/S-DEP-2 and the F17
+    contributor-lockfile audit (1 critical). They were remediated by SM-02 (backend) and SM-03 (frontend) on
+    2026-12-11; this phase confirms the merged tree.
+REMEDIATION (Gate 2): none required - no package.json, lockfile, override or node_modules change. Before = after:
+  cross-spawn 7.1.2, minimatch 11.0.12, brace-expansion 5.0.13 (backend and frontend). Lockfile SHA-256 prefixes
+  unchanged: backend 9e8169c9..., frontend c8e521f8... (= SM-03 record), lambda 55894b63....
+  Recommendation (not applied, optional cleanup): @nestjs/cli 12.1.0 now depends on minimatch 11.0.10 (patched), so
+  the SM-02 removal criterion for the temporary override "@nestjs/cli": { "minimatch": "11.0.12" } is met; removing it
+  needs a minor @nestjs/cli upgrade (12.0.15 -> 12.1.0) plus the approved-prisma.json entries, under its own approval.
+VERIFICATION (Gate 3, 2026-12-25): npm audit --package-lock-only, full and --omit=dev: frontend 0/0, lambda 0/0;
+  backend 0/0 on a sanitized lockfile copy (10 private @zainab-mujahid entries removed so no private package name
+  leaves the machine; empty npm config; public registry only). Advisory ranges checked per installed version.
+  Prisma integrity: PRISMA-LOCK-VERIFY-PASS, ENGINE-VERIFY-PASS, PRISMA-INSTALL-VERIFY-PASS. Backend lint 0,
+  typecheck 0, nest build 0; frontend eslint 0, tsc -b 0, vite build 0 (these exercise every consumer of the two
+  packages). No regression suite rerun: no dependency changed.
+REMAINING FINDINGS: none for cross-spawn / minimatch. The private Prisma packages are not covered by the public
+  audit (verified by the lock/engine/install gates). S-F06-1, S-F07-1, S-F09-1, S-F16-1, deferred F02 items and F20
+  outstanding items remain OPEN.
+NEXT PHASE - RECORD ONLY (Maintenance Phase 2, not started): permanently remove the application-side Lambda, SQS and
+  SES integration and everything exclusively related: source files and folders, Lambda handlers and deployment
+  packages, SQS publishers, consumers and DLQ integration, SES e-mail code, e-mail-only DynamoDB deduplication, the
+  outbox relay and retry mechanism, unused dependencies and lockfile entries, environment variables and configuration,
+  obsolete scripts, tests, build artifacts and documentation; delete files and folders only after verifying they have
+  no remaining consumer. Preserve S3 requirements, dashboard low-stock notifications, inventory integrity, shared
+  utilities, historical migrations and audit records. Any database schema removal needs separate approval.
+COMMIT RECOMMENDATION: docs(security): record cross-spawn and minimatch remediation verification
+
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules
 - Files created/modified: exact paths

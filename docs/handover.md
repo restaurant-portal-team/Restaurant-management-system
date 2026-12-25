@@ -2,7 +2,7 @@
 
 Status of this document: written during F21 (Final integration, quality and handover), 2026-12-25. It describes the
 application **as implemented** and separates it clearly from **planned** work. It is not a production-readiness
-statement and not a security clearance: dependency remediation, the Lambda/SQS/SES removal, S3 image management,
+statement and not a security clearance: the Lambda/SQS/SES removal, S3 image management,
 UI/UX modernization, database permission hardening and the final regression and security verification are still open.
 
 Authoritative records: `docs/implementation-plan.txt` (scope, decisions, verification history), `docs/progress-tracker.txt`
@@ -130,8 +130,8 @@ PHASE 21.
 
 | # | Task | Content |
 | - | ---- | ------- |
-| 1 | Dependency security remediation | cross-spawn and minimatch: advisory verification, dependency-chain analysis, safe remediation, regression tests (no blind `npm audit fix`, no unapproved overrides) |
-| 2 | Lambda/SQS/SES removal | permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS client, outbox relay) while preserving dashboard low-stock alerts; F17 AWS Gate 5 superseded |
+| 1 | Dependency security remediation | **COMPLETED 2026-12-25**: cross-spawn 7.1.2, minimatch 11.0.12 and brace-expansion 5.0.13 are outside every published advisory range; audits 0 (backend, frontend, lambda); no change needed |
+| 2 | Lambda/SQS/SES removal | permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS publishers/consumers/DLQ, SES code, e-mail-only DynamoDB deduplication, outbox relay and retries, related dependencies, env vars, scripts, tests and docs) while preserving dashboard low-stock alerts, S3 requirements, migrations and audit records; schema removal needs separate approval; F17 AWS Gate 5 superseded |
 | 3 | S3 image management | restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download; RBAC; validation; replace/delete; non-Lambda optimization; staging, verification and promotion; least-privilege AWS access |
 | 4 | UI/UX modernization | website-wide design pass including the F20 outstanding items and page-level Light/Dark/System checks |
 | 5 | Database permission hardening and deferred security | S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required), S-F16-1 (UPDATE on payments); F02 S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure, fresh schema-check, backup and restore verification |
