@@ -113,7 +113,9 @@ the server. Contracts, validation and error codes: `docs/api-endpoints.txt`.
 ## 6. Testing
 
 `README.md` section 9 lists every suite and its database. F21 results are recorded in `docs/implementation-plan.txt`,
-PHASE 21.
+PHASE 21. Final maintenance verification (MP6, 2026-12-26): frontend 417, backend unit 1026, e2e 370, test:db 54,
+isolated 167, capacity 3, OWASP Top 10:2025 / API Top 10:2023 matrix, strict-CSP and accessibility sweeps, 8 human
+browser checks - see `docs/implementation-plan.txt`, MAINTENANCE PHASE 6.
 
 ## 7. Known limitations (current)
 
@@ -127,14 +129,17 @@ PHASE 21.
 - **Real-time**: polling (10 s lists, 30 s dashboards and alerts), no push.
 - **QR links on localhost** cannot be opened from a phone; printed QR codes need the public HTTPS origin.
 - **Owner self-management**: no UI to create a second Owner or deactivate an Owner.
-- **Frontend bundle** larger than 500 kB after minification (warning only).
-- **F20 outstanding verification items**: actual hidden-tab polling pause/resume (unit-tested; F21 verified it only by
-  simulation), deployment CSP (F21 verified the local strict CSP for the tested production build only), theme
-  first-paint flash, owner "Seven-day sales trend" overflow at 390 px, real mobile/tablet devices, page-level theme
-  consistency.
+- **Frontend bundle**: RESOLVED in MP6 - portals load on demand after sign-in (sign-in JS 405 kB, gzip 128 kB).
+- **F20 outstanding verification items**: closed in MP6 (hidden tab, first paint, 390 px sales trend, theme consistency,
+  reduced motion, contrast, print preview - human-reported PASS 2026-12-26) except: deployment CSP and physical
+  phones/tablets on the public HTTPS origin (PENDING INFRASTRUCTURE; browser device emulation is not device testing).
+- **Deployment CSP requirement**: `img-src` must allow the public and private S3 bucket origins (MP6 Gate 5: a strict
+  test CSP blocked private staff-avatar signed GETs).
+- **restaurant_test capacity** is exhausted after MP6; run the guarded refresh (separate approval) before the next
+  fixture-producing suite.
 - **Staff setup-link race (F21 finding, Low)**: RESOLVED 2026-12-25 - a replaced link is now refused even when the
   replacement commits while its use is in progress (claim after the account lock with an unchanged-expiry check).
-- **Kitchen "Mark Ready"** was verified in F21 through the service and authenticated HTTP, not in the browser.
+- **Kitchen "Mark Ready"**: verified in the browser in MP6 Gate 3.
 
 ## 8. Remaining maintenance (approved sequence, each needs its own approval)
 
@@ -143,9 +148,9 @@ PHASE 21.
 | 1 | Dependency security remediation | **COMPLETED 2026-12-25**: cross-spawn 7.1.2, minimatch 11.0.12 and brace-expansion 5.0.13 are outside every published advisory range; audits 0 (backend, frontend, lambda); no change needed |
 | 2 | Lambda/SQS/SES removal | **COMPLETED 2026-12-25**: code, dependency and `notification_outbox` removed; restaurant_test and restaurant_dev migrated (human: verify-roles 24/24, test:db 52/52); F17 closed as dashboard-only. AWS infrastructure cleanup remains human-owned. Scope: permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS publishers/consumers/DLQ, SES code, e-mail-only DynamoDB deduplication, outbox relay and retries, related dependencies, env vars, scripts, tests and docs) while preserving dashboard low-stock alerts, S3 requirements, migrations and audit records; schema removal needs separate approval; F17 AWS Gate 5 superseded |
 | 3 | S3 image management | **COMPLETED 2026-12-25 (application-side scope)**: verified locally (fake S3, restaurant_test); restaurant_dev migrated by the owner (verify-roles 24/24, test:db 53/53); live AWS **PENDING INFRASTRUCTURE** (Terraform, human-owned; `docs/s3-integration-contract.md` section 11). Scope: restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download; RBAC; validation; replace/delete; non-Lambda optimization; staging, verification and promotion; least-privilege AWS access |
-| 4 | UI/UX modernization | **COMPLETED 2026-12-25 (application-side scope)**: Restonex brand and Ember & Stone design system, self-hosted Inter/Fraunces and auth photography, compact responsive layouts, collapsible navigation, all four portals modernized, shared UI components; frontend only (no backend logic, migration or infrastructure change). Open for Maintenance Phase 6: real mobile/tablet and 1440/1920 px viewports, real hidden tab, theme first-paint flash, OS reduced motion, rendered contrast, print preview. Performance (route splitting, on-demand carousel images) needs separate approval |
+| 4 | UI/UX modernization | **COMPLETED 2026-12-25 (application-side scope)**: Restonex brand and Ember & Stone design system, self-hosted Inter/Fraunces and auth photography, compact responsive layouts, collapsible navigation, all four portals modernized, shared UI components; frontend only (no backend logic, migration or infrastructure change). Its open checks were closed in Maintenance Phase 6 (human-reported PASS 2026-12-26); performance (route splitting, on-demand carousel images) completed in MP6 Gate 2 |
 | 5 | Database permission hardening and deferred security | **COMPLETED 2026-12-25**: migrated and verified on restaurant_test and restaurant_dev (contract 0 differences, verify-roles 23/23, test:db 54/54), rollback rehearsal, post-MP5 restore check, clean isolated (167/167) + capacity (3/3) run and fresh schema-check (11/11) PASS; PostgreSQL upgrade procedure documented only; restaurant_test needs the guarded refresh before each isolated run. Scope: S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required), S-F16-1 (UPDATE on payments); F02 S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure, fresh schema-check, backup and restore verification |
-| 6 | Final integration, regression and security verification | full suites including `test:db`, deployment CSP, real devices, actual hidden-tab and browser "Mark Ready" checks, OWASP Top 10 / API Top 10 regression, remaining acceptance checks |
+| 6 | Final integration, regression and security verification | **COMPLETED 2026-12-26 (application-side scope)**: performance, full suites incl. `test:db`, browser journeys, OWASP matrix, UI/accessibility, 8 human checks PASS. Remaining: live AWS, deployment CSP (S3 origins in img-src), physical devices on HTTPS (PENDING INFRASTRUCTURE), business reporting (separate approval), final roadmap acceptance (human). No production-readiness or security-clearance claim |
 
 Order cancellation (F21 D3) is implemented: `POST /api/v1/orders/:id/cancel`, Owner only, PENDING orders only.
 

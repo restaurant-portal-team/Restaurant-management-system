@@ -889,7 +889,8 @@ Human Approval:
 
 MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
 own proposal and approval; no production-readiness or security-clearance claim)
-Progress: 5 / 6 phases COMPLETED, 1 PROCESSING; 14 / 29 tasks VERIFIED (15 PENDING; MP6 Gate 2: 2 verified;
+Progress: 6 / 6 phases COMPLETED; 24 / 29 tasks VERIFIED = 82.76% (5 PENDING: 3 infrastructure, 1 business scope,
+1 final human acceptance; MP6 Gates 2-6: 12 verified;
 MP5 3 tasks verified 2026-12-25; 2 Maintenance Phase 3 closure
 tasks added 2026-12-25; Maintenance Phase 3 keeps 2 open items: live AWS and business reporting; 2 Maintenance Phase 4
 tasks added 2026-12-25 by splitting the Gate 3 items; 1 Gate 4 task added 2026-12-25;
@@ -963,25 +964,33 @@ accepted/verified; record: implementation-plan.txt MAINTENANCE PHASE 5)
     (Closeout 2026-12-25: after the human fixed the schema-check credentials and revoked PUBLIC CONNECT on 4 unrelated
     databases, test:db:schema-check 11/11 PASS (emptiness test now requires the exact MP3 settings singleton). All MP5
     verification PASS: the 3 items above are [x]; upgrade procedure documented only, no upgrade performed.)
-Maintenance Phase 6 - final integration, regression, OWASP verification and remaining acceptance checks: PROCESSING
-2026-12-25 (Gate 1 accepted; Gate 2 performance executed; record: implementation-plan.txt MAINTENANCE PHASE 6)
-[ ] Complete lint, typecheck, build and all test suites including test:db (TRANSFERRED from F21)
-[ ] OWASP Top 10 and OWASP API Security Top 10 regression (TRANSFERRED from F21)
-[ ] Deployment CSP runtime verification (F21: local strict CSP verified for the tested build only)
-[ ] Real-device testing (phones and tablets on the public HTTPS origin)
-[ ] Final browser journeys incl. kitchen "Mark Ready" in the browser and a real hidden tab
+Maintenance Phase 6 - final integration, regression, OWASP verification and remaining acceptance checks: COMPLETED
+2026-12-26 (application-side scope; Gates 1-6 accepted/completed; open items below are infrastructure or final human
+acceptance; H = human-reported PASS 2026-12-26, A = automated evidence; record: implementation-plan.txt MP6)
+[x] Complete lint, typecheck, build and all test suites including test:db (TRANSFERRED from F21) (MP6 Gate 3: unit
+    1026, e2e 370, test:db 54, isolated 167, capacity 3, frontend 417; lint/typecheck/build PASS)
+[x] OWASP Top 10 and OWASP API Security Top 10 regression (TRANSFERRED from F21) (MP6 Gate 4: Top 10:2025 + API
+    2023 matrix; anon 77/77, npm audit 0, strict CSP 0 reports; infrastructure items stay PENDING)
+[ ] Deployment CSP runtime verification (F21: local strict CSP verified for the tested build only) - PENDING
+    INFRASTRUCTURE; img-src must allow the public and private S3 bucket origins (MP6 G5 finding)
+[ ] Real-device testing (phones and tablets on the public HTTPS origin) - PENDING INFRASTRUCTURE
+[x] Final browser journeys incl. kitchen "Mark Ready" in the browser and a real hidden tab (A: MP6 Gate 3 role
+    journeys incl. Mark Ready; H: real hidden-tab pause/resume PASS)
 [ ] Final human acceptance of the maintenance roadmap
 (Moved from Maintenance Phase 4 at closeout, 2026-12-25 - unverified, unchanged:)
-[ ] Responsive and accessibility polish across all role portals (TRANSFERRED from F21; MP4 iframe scans PARTIALLY
-    VERIFIED)
-[ ] Actual hidden-tab polling pause/resume in a real browser (F21: simulation only; MP4 Gate 4: BLOCKED - tooling
-    keeps background tabs visible)
-[ ] Owner "Seven-day sales trend" at a real 390 px viewport (MP4: fixed; iframe 360/390 PARTIALLY VERIFIED)
-[ ] Theme first-paint flash visual check (MP4: theme-init.js before CSS/app, strict CSP - PARTIALLY VERIFIED)
-[ ] Real mobile and tablet viewports and real 1440/1920 px; page-level Light/Dark/System consistency
+[x] Responsive and accessibility polish across all role portals (A: MP6 G5 174 iframe width checks 0 overflow,
+    contrast defect fixed, keyboard/focus PASS; H: viewport verification PASS)
+[x] Actual hidden-tab polling pause/resume in a real browser (H: PASS 2026-12-26; automation could not hide tabs)
+[x] Owner "Seven-day sales trend" at a real 390 px viewport (A: MP6 G5 390 iframe fits; H: 390 px browser viewport
+    PASS - a browser viewport, not a physical device)
+[x] Theme first-paint flash visual check (A: blocking theme-init.js before CSS/app under strict CSP; H: no flash PASS)
+[x] Real mobile and tablet viewports and real 1440/1920 px; page-level Light/Dark/System consistency (H: 1440/1920
+    window, mobile/tablet via browser device emulation - NOT physical devices - and System with a Light OS PASS;
+    A: Light/Dark on 58 page-themes; physical devices stay under Real-device testing)
 (Added at MP4 closeout:)
-[ ] OS-level reduced-motion and rendered-contrast verification (MP4: unit tests only)
-[ ] Actual receipt print preview where feasible (MP4: window.print stubbed, print stylesheet present)
+[x] OS-level reduced-motion and rendered-contrast verification (A: rendered contrast 58 page-themes after the badge-
+    token fix; H: Windows Animation effects Off PASS and badge colours accepted)
+[x] Actual receipt print preview where feasible (H: Chrome print preview shows the receipt only - PASS)
 Performance optimization - separate approval required (recommended before the final Maintenance Phase 6 regression):
 [x] Route-level code splitting for the single 654 kB (192 kB gzip) JavaScript bundle (MP6 Gate 2: sign-in JS 405 kB /
     gzip 128 kB, portals on demand after RequireAuth; vitest 417/417, lint, typecheck, build, browser network PASS)

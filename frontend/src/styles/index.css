@@ -133,10 +133,10 @@
     --ink-muted: oklch(49.63% 0.0121 67.54); /* #67615b */
     --line: oklch(91.25% 0.0115 71.89); /* #e7e1da */
     --line-strong: oklch(85.53% 0.0152 70.86); /* #d6cec5 */
-    --success: oklch(49.70% 0.1021 154.23); /* #287347 */
-    --warning: oklch(53.33% 0.1160 64.51); /* #9a5c0c */
-    --danger: oklch(54.42% 0.1781 27.63); /* #c2362f */
-    --info: oklch(51.05% 0.1189 252.77); /* #2d68a8 */
+    --success: oklch(47.85% 0.1021 154.23); /* #226e42 - MP6 G5: >= 4.6:1 as badge text on its 12% tint */
+    --warning: oklch(49.68% 0.1160 64.51); /* #8e5100 - MP6 G5: >= 4.6:1 as badge text on its 12% tint */
+    --danger: oklch(50.62% 0.1781 27.63); /* #b52823 - MP6 G5: >= 4.6:1 as badge text on its 12% tint */
+    --info: oklch(49.05% 0.1189 252.77); /* #2762a2 - MP6 G5: >= 4.6:1 as badge text on its 12% tint */
   }
 
   /* Dark tokens follow <html data-theme='dark'> (set by public/theme-init.js and lib/theme.ts: Light, Dark or System). */
