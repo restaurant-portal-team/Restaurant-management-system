@@ -3481,6 +3481,52 @@ GATE 5 (approved 2026-12-25; IN PROGRESS):
     restaurant_mp5_rollback and restaurant_schema_check are disposable (dropping them is the human's decision);
     PostgreSQL upgrade documented only; no production-readiness claim. Next: Maintenance Phase 6 (separate approval).
 
+MAINTENANCE PHASE 6 | Final integration, performance and security (branch maintenance/final-integration-security)
+STATUS: PROCESSING - 2026-12-25 (Gate 1 accepted; Gate 2 approved and executed; Gate 3 needs separate approval).
+START STATE (human-reported): MP1-MP5 committed, merged and pushed; main HEAD ef94092; MP5 final commit 3662d2b;
+  Gitleaks PASS; working tree clean.
+GATE 1 (accepted 2026-12-25): 17 open roadmap tasks classified - application-side now 10 (code splitting, carousel,
+  full suites incl. test:db, OWASP/API regression, browser journeys incl. Mark Ready, real hidden tab, 390 px sales
+  trend, theme first paint, 1440/1920 and Light/Dark/System, responsive/a11y polish); human-assisted 2 (OS reduced
+  motion and rendered contrast; receipt print preview); infrastructure 3 (live AWS, deployment CSP, real devices on the
+  public HTTPS origin); business scope 1 (reporting); human acceptance 1 (final roadmap acceptance).
+  Decisions: D1 route-level lazy loading, no new dependency; D2 on-demand carousel images (reduced motion: first image
+  only until manual navigation); D3 restaurant_test backup preparation only, destructive refresh needs separate
+  approval; D4 Claude runs test:db on restaurant_dev after identity/rollback checks with before/after fingerprints;
+  D5 genuine human browser checks consolidated at the end of Gate 5; D6 human runs Gitleaks; D7 infrastructure tasks
+  and business reporting stay explicitly PENDING.
+GATE 2 PERFORMANCE (executed 2026-12-25; frontend only, no backend, dependency or CSP change):
+  Code splitting: React.lazy + Suspense inside the route elements (not the route "lazy" property, which would fetch a
+    portal before RequireAuth decides); chunks owner, kitchen, waiter, customer, staff-shell, guest-shell; auth pages,
+    RootLayout, NotFound and RequireAuth stay in the entry. Every top-level route has errorElement RouteErrorPage:
+    a failed chunk shows "This page could not be loaded" + Reload / Back to start; other errors a generic message; no
+    error text, file name or URL is rendered.
+  Carousel: only slides already shown render an image, plus the next slide while autoplay runs (crossfade never shows
+    an empty frame); a finished preload is kept; reduced motion (no autoplay) loads only the first image until manual
+    navigation; failure fallback to the gradient unchanged; autoplay timer re-armed per shown slide (no state update
+    inside an updater), hidden tab still skips ticks; 6 s interval verified in the browser (5.0 s / 11.0 s marks).
+  Measurements (production build, vite 8): BEFORE one JS file index 654.18 kB (gzip 192.54 kB), CSS 78.27 kB; sign-in
+    loaded all 5 slide images (~430 kB, MP4 evidence). AFTER entry index 265.95 kB (gzip 82.76 kB) + shared vendor chunk
+    139.15 kB (gzip 45.63 kB, modulepreloaded: router/query) = 405.1 kB (gzip 128.4 kB) on sign-in (-38% raw, -33%
+    gzip); owner 146.23 kB (gzip 41.25), customer 25.28, waiter 17.45, kitchen 9.88, staff-shell 8.93, guest-shell 2.01
+    kB plus small shared chunks; CSS 77.73 kB + owner 0.57 kB.
+  Browser (Chrome, production build served by vite preview on 5173, backend start:prod on restaurant_dev, read-only
+    GETs only, no sign-in): /login JS = theme-init, index, shared chunk only (406 kB decoded), 2 images (current + next,
+    247 kB) vs 5; transfer 475 kB; signed-out /owner/menu -> /login with no portal or shell chunk; /menu (guest) loads
+    guest-shell + customer + 2 small shared chunks only, 0 carousel images; all requests 200; 0 console errors; chunk
+    failure simulated (customer chunk temporarily renamed in dist, restored) -> reload prompt, no leak, Reload recovers.
+  Tests: frontend vitest 40 files 417/417 PASS twice (414 + 3 new route-error tests); lint PASS; typecheck PASS; build
+    PASS. Test adaptations (no assertion removed or weakened): setup warms the portal modules once per file and sets
+    asyncUtilTimeout 3 s (waiting time only); shells and guest my-orders use findBy for the lazily rendered page; the
+    carousel image test now asserts the on-demand set exactly (2 images, then 1 after a failure, then slides 4-5 after
+    manual navigation) and the reduced-motion test asserts exactly 1 image; order-views fixture times carry a 1 s margin.
+  Files: NEW frontend/src/app/lazy-portals.ts, src/app/portals/{owner,kitchen,waiter,customer}.ts,
+    src/routes/route-error-page.tsx, src/routes/chunk-error.ts, src/routes/route-error-page.test.tsx; MODIFIED
+    src/app/router.tsx, src/features/auth/auth-showcase.tsx, src/test/setup.ts, src/layouts/shells.test.tsx,
+    src/routes/auth-root.test.tsx, src/routes/order-views-pages.test.tsx.
+  Not verified in Gate 2: signed-in portal chunks in a real browser (no sign-in performed; covered by the 417 unit
+    tests through the real router) - part of the Gate 3 browser journeys; OS reduced-motion in a real browser (Gate 5).
+
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules
 - Files created/modified: exact paths

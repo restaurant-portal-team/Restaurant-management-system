@@ -889,7 +889,7 @@ Human Approval:
 
 MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
 own proposal and approval; no production-readiness or security-clearance claim)
-Progress: 5 / 6 phases COMPLETED, 0 PROCESSING; 12 / 29 tasks VERIFIED (17 PENDING;
+Progress: 5 / 6 phases COMPLETED, 1 PROCESSING; 14 / 29 tasks VERIFIED (15 PENDING; MP6 Gate 2: 2 verified;
 MP5 3 tasks verified 2026-12-25; 2 Maintenance Phase 3 closure
 tasks added 2026-12-25; Maintenance Phase 3 keeps 2 open items: live AWS and business reporting; 2 Maintenance Phase 4
 tasks added 2026-12-25 by splitting the Gate 3 items; 1 Gate 4 task added 2026-12-25;
@@ -963,7 +963,8 @@ accepted/verified; record: implementation-plan.txt MAINTENANCE PHASE 5)
     (Closeout 2026-12-25: after the human fixed the schema-check credentials and revoked PUBLIC CONNECT on 4 unrelated
     databases, test:db:schema-check 11/11 PASS (emptiness test now requires the exact MP3 settings singleton). All MP5
     verification PASS: the 3 items above are [x]; upgrade procedure documented only, no upgrade performed.)
-Maintenance Phase 6 - final integration, regression, OWASP verification and remaining acceptance checks:
+Maintenance Phase 6 - final integration, regression, OWASP verification and remaining acceptance checks: PROCESSING
+2026-12-25 (Gate 1 accepted; Gate 2 performance executed; record: implementation-plan.txt MAINTENANCE PHASE 6)
 [ ] Complete lint, typecheck, build and all test suites including test:db (TRANSFERRED from F21)
 [ ] OWASP Top 10 and OWASP API Security Top 10 regression (TRANSFERRED from F21)
 [ ] Deployment CSP runtime verification (F21: local strict CSP verified for the tested build only)
@@ -982,8 +983,10 @@ Maintenance Phase 6 - final integration, regression, OWASP verification and rema
 [ ] OS-level reduced-motion and rendered-contrast verification (MP4: unit tests only)
 [ ] Actual receipt print preview where feasible (MP4: window.print stubbed, print stylesheet present)
 Performance optimization - separate approval required (recommended before the final Maintenance Phase 6 regression):
-[ ] Route-level code splitting for the single 654 kB (192 kB gzip) JavaScript bundle
-[ ] On-demand carousel image loading (sign-in currently loads all five 1600 px AVIF slides, ~430 kB)
+[x] Route-level code splitting for the single 654 kB (192 kB gzip) JavaScript bundle (MP6 Gate 2: sign-in JS 405 kB /
+    gzip 128 kB, portals on demand after RequireAuth; vitest 417/417, lint, typecheck, build, browser network PASS)
+[x] On-demand carousel image loading (sign-in currently loads all five 1600 px AVIF slides, ~430 kB) (MP6 Gate 2:
+    current + next only, 247 kB on first view; reduced motion: first image only - unit-tested, real OS check in Gate 5)
 
 ===================================================================================================
 
