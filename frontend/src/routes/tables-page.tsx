@@ -3,8 +3,10 @@ import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Dialog } from '../components/ui/dialog';
 import { FormField, TextInput } from '../components/ui/form-field';
+import { FilterChips } from '../components/ui/filter-chips';
 import { Icon } from '../components/ui/icon';
 import { PageHeader } from '../components/ui/page-header';
+import { SearchField } from '../components/ui/search-field';
 import { Spinner } from '../components/ui/spinner';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
 import { StatusBadge } from '../components/ui/status-badge';
@@ -67,7 +69,6 @@ export function TablesPage() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [linkState, setLinkState] = useState<OrderingLinkState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const searchId = useId();
 
   const tables = list.data ?? [];
   const query = search.trim().toLowerCase();
@@ -87,11 +88,11 @@ export function TablesPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Restaurant"
         title="Tables"
-        description="Add your tables, print each table's QR code for customer ordering, and see which tables are occupied."
+        description="Your tables, their QR codes for customer ordering, and which tables are occupied."
         actions={
           <Button
             onClick={() => {
@@ -110,12 +111,12 @@ export function TablesPage() {
       </p>
 
       {list.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-busy="true">
           <span className="sr-only" role="status">
             Loading tables
           </span>
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-44" />
+            <Skeleton key={i} className="h-40" />
           ))}
         </div>
       ) : list.isError ? (
@@ -133,46 +134,20 @@ export function TablesPage() {
           description="Add your first table. Each table gets its own QR code that customers scan to order."
         />
       ) : (
-        <div className="space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div role="group" aria-label="Filter tables" className="flex flex-wrap gap-2">
-              {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={filter === f}
-                  onClick={() => {
-                    setFilter(f);
-                  }}
-                  className={cn(
-                    'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
-                    filter === f
-                      ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100'
-                      : 'border-line text-ink-muted hover:bg-surface-sunken hover:text-ink',
-                  )}
-                >
-                  {FILTER_LABEL[f]}
-                  <span className="rounded-full bg-surface-sunken px-2 text-xs tabular-nums">{counts[f]}</span>
-                </button>
-              ))}
-            </div>
-            <div className="relative w-full lg:w-72">
-              <label htmlFor={searchId} className="sr-only">
-                Search tables
-              </label>
-              <Icon name="search" className="pointer-events-none absolute top-3 left-3.5 size-5 text-ink-muted" />
-              <input
-                id={searchId}
-                type="search"
-                value={search}
-                placeholder="Search by number or label"
-                autoComplete="off"
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                }}
-                className="block h-11 w-full rounded-xl border border-line bg-surface pr-3.5 pl-11 text-sm transition-colors focus:border-brand-500"
-              />
-            </div>
+        <div className="space-y-3">
+          <div className="flex flex-col gap-2.5 rounded-(--radius-card) border border-line bg-surface-raised p-3 shadow-(--shadow-card) lg:flex-row lg:items-center lg:justify-between">
+            <FilterChips
+              label="Filter tables"
+              value={filter}
+              onChange={setFilter}
+              options={FILTERS.map((f) => ({ value: f, label: FILTER_LABEL[f], count: counts[f] }))}
+            />
+            <SearchField
+              label="Search tables"
+              value={search}
+              onChange={setSearch}
+              placeholder="Search by number or label"
+            />
           </div>
 
           {visible.length === 0 ? (
@@ -182,7 +157,7 @@ export function TablesPage() {
               description="Try another search or filter to see the rest of your tables."
             />
           ) : (
-            <ul aria-label="Restaurant tables" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul aria-label="Restaurant tables" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {visible.map((t) => (
                 <li key={t.id} className="animate-fade-up motion-reduce:animate-none">
                   <TableCard
@@ -266,20 +241,23 @@ function TableCard({
   return (
     <Card
       aria-labelledby={titleId}
-      className={cn('flex h-full flex-col gap-4 transition-shadow hover:shadow-lg', !table.isActive && 'opacity-80')}
+      className={cn(
+        'flex h-full flex-col gap-3 p-4 transition-[box-shadow,border-color] duration-200 hover:border-line-strong hover:shadow-(--shadow-pop)',
+        !table.isActive && 'opacity-80',
+      )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={titleId} className="font-display text-xl font-semibold tracking-tight">
+          <h2 id={titleId} className="text-base leading-snug font-semibold">
             {name}
           </h2>
-          <p className="truncate text-sm text-ink-muted">{table.label ?? 'No label'}</p>
+          <p className="truncate text-[0.8125rem] text-ink-muted">{table.label ?? 'No label'}</p>
         </div>
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">
-          <Icon name="table" />
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-900/45 dark:text-brand-200">
+          <Icon name="table" className="size-[1.125rem]" />
         </span>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         <StatusBadge tone={table.isActive ? 'success' : 'inactive'}>
           {table.isActive ? 'Active' : 'Inactive'}
         </StatusBadge>
@@ -294,21 +272,23 @@ function TableCard({
           ? `Ordering link issued ${dateTimeFormat.format(new Date(table.orderingLinkIssuedAt))}`
           : 'No ordering link yet'}
       </p>
-      <div className="mt-auto flex flex-wrap gap-1 border-t border-line pt-3">
-        <Button variant="ghost" className="h-11" aria-label={`Edit ${name}`} onClick={onEdit}>
+      <div className="-mx-1 mt-auto flex flex-wrap gap-0.5 border-t border-line pt-2.5">
+        <Button variant="ghost" size="sm" aria-label={`Edit ${name}`} onClick={onEdit}>
           <Icon name="edit" className="size-4" />
           Edit
         </Button>
-        <Button variant="ghost" className="h-11" aria-label={`New ordering link for ${name}`} onClick={onRotate}>
+        <Button variant="ghost" size="sm" aria-label={`New ordering link for ${name}`} onClick={onRotate}>
           <Icon name="qr" className="size-4" />
           New link
         </Button>
         <Button
           variant="ghost"
-          className={cn('h-11', table.isActive && 'text-danger hover:text-danger')}
+          size="sm"
+          className={cn(table.isActive && 'text-danger hover:bg-danger/8 hover:text-danger')}
           aria-label={`${table.isActive ? 'Deactivate' : 'Reactivate'} ${name}`}
           onClick={onToggle}
         >
+          <Icon name="power" className="size-4" />
           {table.isActive ? 'Deactivate' : 'Reactivate'}
         </Button>
       </div>
@@ -413,7 +393,7 @@ function TableFormDialog({
         className="space-y-5"
       >
         {formError ? (
-          <p role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger">
             {formError}
           </p>
         ) : null}
@@ -511,7 +491,7 @@ function ActiveDialog({
     >
       <div className="space-y-3">
         {!activate && occupied ? (
-          <p className="flex gap-2 rounded-xl bg-warning/12 px-4 py-3 text-sm text-warning">
+          <p className="flex gap-2 rounded-lg bg-warning/12 px-3 py-2.5 text-[0.8125rem] text-warning">
             <Icon name="alert" className="mt-0.5 size-4" />
             {`This table has ${String(table.openOrderCount)} open order${table.openOrderCount === 1 ? '' : 's'}. ${
               table.openOrderCount === 1 ? 'It continues' : 'They continue'
@@ -519,7 +499,7 @@ function ActiveDialog({
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger">
             {error}
           </p>
         ) : null}
@@ -587,14 +567,14 @@ function RotateDialog({
       }
     >
       <div className="space-y-3">
-        <p className="flex gap-2 rounded-xl bg-warning/12 px-4 py-3 text-sm text-warning">
+        <p className="flex gap-2 rounded-lg bg-warning/12 px-3 py-2.5 text-[0.8125rem] text-warning">
           <Icon name="alert" className="mt-0.5 size-4" />
           {table.orderingLinkIssuedAt
             ? `Previously printed QR codes for ${name} stop working immediately.`
             : `${name} has no ordering link yet.`}
         </p>
         {error ? (
-          <p role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger">
             {error}
           </p>
         ) : null}

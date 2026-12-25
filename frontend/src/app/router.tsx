@@ -30,19 +30,11 @@ import { TablesPage } from '../routes/tables-page';
 import { WaiterActivePage } from '../routes/waiter-active-page';
 import { WaiterReadyPage } from '../routes/waiter-ready-page';
 import { WaiterServedPage } from '../routes/waiter-served-page';
-import { ComingSoonPage, OverviewPage, ProfilePage } from '../routes/workspace-pages';
+import { ProfilePage } from '../routes/workspace-pages';
 import { type NavItem, navItems, type ShellKind } from './navigation';
 
-function pageFor(shell: ShellKind, item: NavItem) {
+function pageFor(item: NavItem) {
   switch (item.page.kind) {
-    case 'overview':
-      return shell === 'CUSTOMER' ? (
-        <ComingSoonPage title={item.label} feature={item.page.feature} />
-      ) : (
-        <OverviewPage role={shell} feature={item.page.feature} />
-      );
-    case 'planned':
-      return <ComingSoonPage title={item.label} feature={item.page.feature} />;
     case 'profile':
       return <ProfilePage title={item.label} />;
     case 'section':
@@ -73,7 +65,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
 
 /** Child routes generated from the navigation config, so every link has exactly one page. */
 function shellRoutes(shell: ShellKind): RouteObject[] {
-  return navItems(shell).map((item) => ({ path: item.to, element: pageFor(shell, item) }));
+  return navItems(shell).map((item) => ({ path: item.to, element: pageFor(item) }));
 }
 
 function staffWorkspace(role: StaffRole): RouteObject {

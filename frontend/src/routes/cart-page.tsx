@@ -166,22 +166,22 @@ export function CartPage() {
   return (
     <div>
       {header}
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem] lg:items-start">
-        <ul aria-label="Cart items" className="space-y-4">
+      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
+        <ul aria-label="Cart items" className="space-y-3">
           {guest.lines.map((line) => {
             const gone = unavailable.includes(line);
             return (
               <li key={line.menuItemId} className="motion-safe:animate-fade-up">
-                <Card className={cn('p-5', gone && 'border-danger/40 bg-danger/5')}>
-                  <div className="flex flex-wrap items-start justify-between gap-4">
+                <Card className={cn('p-4', gone && 'border-danger/40 bg-danger/5')}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h2 className="font-semibold">{line.name}</h2>
-                      <p className="text-sm text-ink-muted tabular-nums">{formatPrice(line.price)} each</p>
+                      <h2 className="text-[0.9375rem] font-semibold">{line.name}</h2>
+                      <p className="text-[0.8125rem] text-ink-muted tabular-nums">{formatPrice(line.price)} each</p>
                       {gone ? (
                         <p className="mt-1 text-sm font-medium text-danger">No longer available - please remove it.</p>
                       ) : null}
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
                       {gone ? null : (
                         <QuantityStepper
                           name={line.name}
@@ -199,6 +199,8 @@ export function CartPage() {
                       )}
                       <Button
                         variant="ghost"
+                        // 44 px touch target on phones.
+                        className="size-11 px-0 text-ink-muted hover:bg-danger/8 hover:text-danger"
                         aria-label={`Remove ${line.name} from cart`}
                         disabled={place.isPending}
                         onClick={() => {
@@ -206,7 +208,7 @@ export function CartPage() {
                           cart.remove(line.menuItemId);
                         }}
                       >
-                        <Icon name="close" className="size-4" />
+                        <Icon name="trash" className="size-4" />
                       </Button>
                     </div>
                   </div>
@@ -214,7 +216,7 @@ export function CartPage() {
                     <FormField
                       label={`Note for ${line.name} (optional)`}
                       hint={`${String(line.instructions.length)} / ${String(MAX_INSTRUCTIONS_LENGTH)}`}
-                      className="mt-4"
+                      className="mt-3"
                     >
                       <TextInput
                         value={line.instructions}
@@ -233,22 +235,22 @@ export function CartPage() {
           })}
         </ul>
 
-        <Card aria-labelledby="summary-title" className="p-5 lg:sticky lg:top-24">
+        <Card aria-labelledby="summary-title" className="p-4 sm:p-5 lg:sticky lg:top-20">
           <h2
             id="summary-title"
             ref={summaryHeading}
             tabIndex={-1}
-            className="font-display text-lg font-semibold outline-none"
+            className="text-base font-semibold outline-none"
           >
             Order summary
           </h2>
-          <p className="mt-4 flex justify-between text-sm">
+          <p className="mt-3 flex justify-between border-t border-line pt-3 text-sm font-medium">
             <span>{count === 1 ? '1 item' : `${String(count)} items`}</span>
             <span className="tabular-nums">{formatPrice(estimatedSubtotal(guest.lines))}</span>
           </p>
           <p className="mt-1 text-xs text-ink-muted">Estimated - the restaurant confirms the final total.</p>
           {error ? (
-            <p role="alert" className="mt-4 rounded-xl border border-danger/30 bg-danger/6 px-3 py-2 text-sm">
+            <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger/6 px-3 py-2 text-sm">
               {error}
             </p>
           ) : null}
@@ -262,7 +264,7 @@ export function CartPage() {
               We could not check your table right now. Please try again in a moment.
             </p>
           ) : null}
-          <Button className="mt-5 h-12 w-full text-base" disabled={!canSubmit} onClick={submit}>
+          <Button className="mt-4 h-12 w-full text-[0.9375rem]" disabled={!canSubmit} onClick={submit}>
             {place.isPending ? (
               <span aria-hidden="true">
                 <Spinner />
@@ -270,7 +272,10 @@ export function CartPage() {
             ) : null}
             {place.isPending ? 'Placing order…' : 'Place order'}
           </Button>
-          <Link to="/menu" className="mt-3 block text-center text-sm font-medium text-brand-700 dark:text-brand-300">
+          <Link
+            to="/menu"
+            className="mt-1 flex min-h-11 items-center justify-center text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300"
+          >
             Add more dishes
           </Link>
         </Card>

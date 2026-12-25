@@ -23,7 +23,7 @@ export function WaiterActivePage() {
   const query = useStaffOrders('active');
   const orders = query.data?.pages.flatMap((page) => page.orders);
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <OrderListFrame
         eyebrow="Waiter"
         title="Active Orders"

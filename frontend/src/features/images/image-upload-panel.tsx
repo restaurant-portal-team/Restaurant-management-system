@@ -101,7 +101,7 @@ export function ImageUploadPanel({
   };
 
   return (
-    <div className={cn('flex flex-col gap-5 sm:flex-row sm:items-center', className)}>
+    <div className={cn('flex flex-col gap-4 sm:flex-row sm:items-center', className)}>
       <div className="relative shrink-0 self-center sm:self-auto">
         {children(previewUrl)}
         {upload.isPending ? (

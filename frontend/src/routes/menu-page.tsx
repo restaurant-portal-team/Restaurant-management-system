@@ -3,7 +3,8 @@ import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { type Column, DataTable } from '../components/ui/data-table';
 import { Dialog } from '../components/ui/dialog';
-import { FormField, Select, TextInput } from '../components/ui/form-field';
+import { FormField, Select, Textarea, TextInput } from '../components/ui/form-field';
+import { FilterChips } from '../components/ui/filter-chips';
 import { Icon } from '../components/ui/icon';
 import { PageHeader } from '../components/ui/page-header';
 import { Spinner } from '../components/ui/spinner';
@@ -41,7 +42,7 @@ const FILTERS = ['all', 'draft', 'available', 'archived'] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_LABEL: Record<Filter, string> = { all: 'All', draft: 'Draft', available: 'On menu', archived: 'Archived' };
 const RECIPE_HINT = 'Add a recipe first (use the Recipe button).';
-const alertClasses = 'rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger';
+const alertClasses = 'rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger';
 
 function errorMessage(error: unknown, fallback = 'The change could not be saved. Please try again.'): string {
   if (error instanceof ApiError) {
@@ -139,13 +140,13 @@ export function MenuPage() {
       cell: (i) => (
         <div className="flex min-w-52 items-center gap-3">
           {i.imageUrl ? (
-            <DishThumbnail url={i.imageUrl} className="size-11" />
+            <DishThumbnail url={i.imageUrl} className="size-10" />
           ) : (
             <span
-              className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface-sunken text-ink-muted"
+              className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-sunken text-ink-muted"
               aria-hidden="true"
             >
-              <Icon name="menuBook" className="size-5" />
+              <Icon name="menuBook" className="size-4" />
             </span>
           )}
           <div className="min-w-0">
@@ -221,7 +222,7 @@ export function MenuPage() {
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             aria-label={`Recipe for ${i.name}`}
             onClick={() => {
               setNotice(null);
@@ -233,7 +234,7 @@ export function MenuPage() {
           </Button>
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             aria-label={`Photo for ${i.name}`}
             onClick={() => {
               setNotice(null);
@@ -245,7 +246,7 @@ export function MenuPage() {
           </Button>
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             aria-label={`Edit ${i.name}`}
             onClick={() => {
               setNotice(null);
@@ -257,14 +258,15 @@ export function MenuPage() {
           </Button>
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             aria-label={`${i.isArchived ? 'Unarchive' : 'Archive'} ${i.name}`}
             onClick={() => {
               setNotice(null);
               setDialog({ kind: 'archive', item: i, archive: !i.isArchived });
             }}
           >
-            {i.isArchived ? 'Unarchive' : 'Archive'}
+            <Icon name={i.isArchived ? 'restore' : 'archive'} className="size-4" />
+            <span className="hidden sm:inline">{i.isArchived ? 'Unarchive' : 'Archive'}</span>
           </Button>
         </div>
       ),
@@ -272,11 +274,11 @@ export function MenuPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Menu"
         title="Menu Management"
-        description="Organise categories and dishes. Customers only see active categories and dishes that are on the menu."
+        description="Categories and dishes. Customers only see active categories and dishes that are on the menu."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -314,7 +316,7 @@ export function MenuPage() {
       ) : null}
 
       <section aria-labelledby="categories-heading" className="space-y-3">
-        <h2 id="categories-heading" className="font-display text-lg font-semibold">
+        <h2 id="categories-heading" className="text-base font-semibold">
           Categories
         </h2>
         {categories.isPending ? (
@@ -332,10 +334,10 @@ export function MenuPage() {
             description="Create a category such as Pizza or Drinks, then add dishes to it."
           />
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {allCategories.map((c) => (
               <li key={c.id} className="animate-fade-up">
-                <Card className={cn('flex h-full flex-col gap-3', !c.isActive && 'opacity-75')}>
+                <Card className={cn('flex h-full flex-col gap-2 p-3.5 sm:p-4', !c.isActive && 'opacity-75')}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-medium">{c.name}</p>
@@ -346,10 +348,10 @@ export function MenuPage() {
                     </div>
                     {c.isActive ? null : <StatusBadge tone="inactive">Inactive</StatusBadge>}
                   </div>
-                  <div className="mt-auto flex flex-wrap gap-1">
+                  <div className="mt-auto -ml-2 flex flex-wrap gap-1">
                     <Button
                       variant="ghost"
-                      className="h-11"
+                      size="sm"
                       aria-label={`Edit category ${c.name}`}
                       onClick={() => {
                         setNotice(null);
@@ -361,13 +363,14 @@ export function MenuPage() {
                     </Button>
                     <Button
                       variant="ghost"
-                      className="h-11"
+                      size="sm"
                       disabled={updateCategory.isPending}
                       aria-label={`${c.isActive ? 'Deactivate' : 'Activate'} category ${c.name}`}
                       onClick={() => {
                         toggleCategory(c);
                       }}
                     >
+                      <Icon name="power" className="size-4" />
                       {c.isActive ? 'Deactivate' : 'Activate'}
                     </Button>
                   </div>
@@ -378,32 +381,32 @@ export function MenuPage() {
         )}
       </section>
 
-      <section aria-labelledby="dishes-heading" className="space-y-4">
-        <h2 id="dishes-heading" className="font-display text-lg font-semibold">
+      <section aria-labelledby="dishes-heading" className="space-y-3">
+        <h2 id="dishes-heading" className="text-base font-semibold">
           Dishes
         </h2>
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div className="lg:w-72">
-            <label htmlFor={searchId} className="block text-sm font-medium">
+        <div className="flex flex-col gap-3 rounded-(--radius-card) border border-line bg-surface-raised p-3 shadow-(--shadow-card) lg:flex-row lg:items-end">
+          <div className="lg:w-64">
+            <label htmlFor={searchId} className="block text-[0.8125rem] font-medium">
               Search dishes
             </label>
             <TextInput
               id={searchId}
               type="search"
-              className="mt-2"
+              className="mt-1.5"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
               }}
             />
           </div>
-          <div className="lg:w-56">
-            <label htmlFor={categoryFilterId} className="block text-sm font-medium">
+          <div className="lg:w-52">
+            <label htmlFor={categoryFilterId} className="block text-[0.8125rem] font-medium">
               Category
             </label>
             <Select
               id={categoryFilterId}
-              className="mt-2"
+              className="mt-1.5"
               value={categoryFilter}
               onChange={(e) => {
                 setCategoryFilter(e.target.value);
@@ -417,27 +420,12 @@ export function MenuPage() {
               ))}
             </Select>
           </div>
-          <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
-            {FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={filter === f}
-                onClick={() => {
-                  setFilter(f);
-                }}
-                className={cn(
-                  'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
-                  filter === f
-                    ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100'
-                    : 'border-line text-ink-muted hover:bg-surface-sunken hover:text-ink',
-                )}
-              >
-                {FILTER_LABEL[f]}
-                <span className="tabular-nums">{counts[f]}</span>
-              </button>
-            ))}
-          </div>
+          <FilterChips
+            label="Filter by status"
+            value={filter}
+            onChange={setFilter}
+            options={FILTERS.map((f) => ({ value: f, label: FILTER_LABEL[f], count: counts[f] }))}
+          />
         </div>
 
         {items.isPending ? (
@@ -458,6 +446,7 @@ export function MenuPage() {
         ) : (
           <DataTable
             caption="Dishes"
+            stickyFirstColumn
             columns={columns}
             rows={rows}
             getRowKey={(i) => i.id}
@@ -523,7 +512,7 @@ export function MenuPage() {
             hint="JPG, PNG or WebP, up to 5 MB. Large photos are resized to 1600 px; location data is removed."
           >
             {(preview) => (
-              <DishThumbnail url={preview ?? currentImage(dialog.item)} className="size-28 rounded-2xl sm:size-32" />
+              <DishThumbnail url={preview ?? currentImage(dialog.item)} className="size-24 rounded-xl sm:size-28" />
             )}
           </ImageUploadPanel>
         </Dialog>
@@ -802,10 +791,10 @@ function ItemDialog({
           />
         </FormField>
         <div>
-          <label htmlFor={descriptionId} className="block text-sm font-medium">
+          <label htmlFor={descriptionId} className="block text-[0.8125rem] font-medium">
             Description <span className="font-normal text-ink-muted">(optional)</span>
           </label>
-          <textarea
+          <Textarea
             id={descriptionId}
             rows={3}
             maxLength={DESCRIPTION_MAX * 2}
@@ -816,11 +805,7 @@ function ItemDialog({
             onChange={(e) => {
               setDescription(e.target.value);
             }}
-            className={cn(
-              'mt-2 block w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink transition-colors',
-              'placeholder:text-ink-muted focus:border-brand-500 disabled:cursor-not-allowed disabled:opacity-60',
-              'aria-invalid:border-danger',
-            )}
+            className="mt-1.5"
           />
           <p
             id={`${descriptionId}-hint`}
@@ -830,9 +815,9 @@ function ItemDialog({
               `${String(Array.from(description.trim()).length)}/${String(DESCRIPTION_MAX)} characters. Shown to customers.`}
           </p>
         </div>
-        <p className="flex gap-2 rounded-xl bg-surface-sunken px-4 py-3 text-xs text-ink-muted">
-          <Icon name="info" className="mt-0.5 size-4 shrink-0" />
-          Dish photos will be added in a later phase.
+        <p className="flex gap-2 rounded-lg bg-surface-sunken px-3 py-2.5 text-xs text-ink-muted">
+          <Icon name="info" className="mt-px size-4 shrink-0" />
+          Add or change the dish photo with the Photo button in the dish list.
         </p>
         <div className="flex flex-wrap justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>

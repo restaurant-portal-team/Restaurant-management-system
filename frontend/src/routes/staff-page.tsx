@@ -3,6 +3,7 @@ import { Button } from '../components/ui/button';
 import { type Column, DataTable } from '../components/ui/data-table';
 import { Dialog } from '../components/ui/dialog';
 import { FormField, Select, TextInput } from '../components/ui/form-field';
+import { FilterChips } from '../components/ui/filter-chips';
 import { Icon } from '../components/ui/icon';
 import { PageHeader } from '../components/ui/page-header';
 import { Spinner } from '../components/ui/spinner';
@@ -102,7 +103,7 @@ export function StaffPage() {
       key: 'name',
       header: 'Name',
       cell: (m) => (
-        <div className="flex min-w-52 items-center gap-3">
+        <div className="flex min-w-48 items-center gap-2.5">
           {/* Maintenance Phase 3 (D3): the Owner sees staff pictures (view only), initials otherwise. */}
           <Avatar name={m.fullName} seed={m.id} url={m.avatarUrl} />
           <div className="min-w-0">
@@ -131,7 +132,7 @@ export function StaffPage() {
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             aria-label={`Edit ${m.fullName}`}
             onClick={() => {
               setDialog({ kind: 'edit', member: m });
@@ -143,7 +144,7 @@ export function StaffPage() {
           {m.status === 'PENDING' ? (
             <Button
               variant="ghost"
-              className="h-11"
+              size="sm"
               aria-label={`New setup link for ${m.fullName}`}
               disabled={regenerate.isPending}
               onClick={() => {
@@ -158,25 +159,28 @@ export function StaffPage() {
             m.activatedAt !== null ? (
               <Button
                 variant="ghost"
-                className="h-11"
+                size="sm"
                 aria-label={`Reactivate ${m.fullName}`}
                 onClick={() => {
                   setDialog({ kind: 'confirm', action: 'activate', member: m });
                 }}
               >
-                Reactivate
+                <Icon name="restore" className="size-4" />
+                <span className="hidden sm:inline">Reactivate</span>
               </Button>
             ) : null
           ) : (
             <Button
               variant="ghost"
-              className="h-11 text-danger hover:text-danger"
+              size="sm"
+              className="text-danger hover:bg-danger/8 hover:text-danger"
               aria-label={`Deactivate ${m.fullName}`}
               onClick={() => {
                 setDialog({ kind: 'confirm', action: 'deactivate', member: m });
               }}
             >
-              Deactivate
+              <Icon name="ban" className="size-4" />
+              <span className="hidden sm:inline">Deactivate</span>
             </Button>
           )}
         </div>
@@ -185,11 +189,11 @@ export function StaffPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Restaurant"
         title="Staff Management"
-        description="Add kitchen staff and waiters, share their one-time setup link, and control who can sign in."
+        description="Kitchen staff and waiters, their one-time setup links, and who can sign in."
         actions={
           <Button
             onClick={() => {
@@ -197,7 +201,7 @@ export function StaffPage() {
               setDialog({ kind: 'create' });
             }}
           >
-            <Icon name="plus" className="size-4" />
+            <Icon name="userPlus" className="size-4" />
             Add staff
           </Button>
         }
@@ -225,31 +229,18 @@ export function StaffPage() {
           }}
         />
       ) : (
-        <div className="space-y-4">
-          <div role="group" aria-label="Filter staff by status" className="flex flex-wrap gap-2">
-            {FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={filter === f}
-                onClick={() => {
-                  setFilter(f);
-                }}
-                className={cn(
-                  'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
-                  filter === f
-                    ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100'
-                    : 'border-line text-ink-muted hover:bg-surface-sunken hover:text-ink',
-                )}
-              >
-                {FILTER_LABEL[f]}
-                <span className="rounded-full bg-surface-sunken px-2 text-xs tabular-nums">{counts[f]}</span>
-              </button>
-            ))}
-          </div>
-
+        <div className="space-y-3">
           <DataTable
             caption="Staff members"
+            stickyFirstColumn
+            toolbar={
+              <FilterChips
+                label="Filter staff by status"
+                value={filter}
+                onChange={setFilter}
+                options={FILTERS.map((f) => ({ value: f, label: FILTER_LABEL[f], count: counts[f] }))}
+              />
+            }
             columns={columns}
             rows={rows}
             getRowKey={(m) => m.id}
@@ -393,7 +384,7 @@ function StaffFormDialog({
     >
       <form noValidate onSubmit={handleSubmit} className="space-y-5">
         {formError ? (
-          <p role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger">
             {formError}
           </p>
         ) : null}
@@ -515,7 +506,7 @@ function ConfirmDialog({
       }
     >
       {error ? (
-        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger">
           {error}
         </p>
       ) : null}
@@ -576,7 +567,7 @@ function SetupLinkDialog({
               onFocus={(e) => {
                 e.target.select();
               }}
-              className="block h-11 w-full rounded-xl border border-line bg-surface-sunken px-3.5 font-mono text-xs text-ink"
+              className="block h-9 w-full rounded-lg border border-line bg-surface-sunken px-3 font-mono text-xs text-ink"
             />
           </FormField>
           <div className="flex flex-wrap items-center gap-3">
@@ -597,7 +588,7 @@ function SetupLinkDialog({
                   : `Expires ${dateTimeFormat.format(new Date(state.link.expiresAt))}.`}
             </p>
           </div>
-          <p className="flex gap-2 rounded-xl bg-warning/12 px-4 py-3 text-sm text-warning">
+          <p className="flex gap-2 rounded-lg bg-warning/12 px-3 py-2.5 text-[0.8125rem] text-warning">
             <Icon name="alert" className="mt-0.5 size-4" />
             Anyone with this link can set the password for this account. Do not post it in shared groups.
           </p>

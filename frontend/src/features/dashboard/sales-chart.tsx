@@ -22,24 +22,28 @@ export function SalesChart({ days, title }: { days: SalesDay[]; title: string })
   const labelEvery = Math.max(1, Math.ceil(days.length / 7));
 
   return (
-    <figure className="space-y-4">
+    <figure className="min-w-0 space-y-3">
       <figcaption id={titleId} className="sr-only">
         {title}
       </figcaption>
       {max === 0n ? (
-        <p className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-ink-muted">
+        <p className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center text-sm text-ink-muted">
           No paid sales in these days.
         </p>
       ) : (
-        <div className="relative h-48 w-full" role="img" aria-labelledby={titleId}>
-          <div className="absolute inset-0 flex items-end gap-px" aria-hidden="true">
+        <div
+          className="relative h-44 w-full bg-[repeating-linear-gradient(to_top,var(--line)_0_1px,transparent_1px_25%)]"
+          role="img"
+          aria-labelledby={titleId}
+        >
+          <div className="absolute inset-0 flex items-end gap-1 sm:gap-1.5" aria-hidden="true">
             {days.map((day) => {
               const ratio = Number((cents(day.paidSales) * 1000n) / max) / 10;
               return (
-                <div key={day.date} className="flex h-full flex-1 items-end" style={{ maxWidth: `${String(width)}%` }}>
+                <div key={day.date} className="flex h-full min-w-0 flex-1 items-end" style={{ maxWidth: `${String(width)}%` }}>
                   <div
                     title={`${formatDay(day.date, fullDay)}: ${formatPrice(day.paidSales)}`}
-                    className="w-full origin-bottom animate-fade-up rounded-t-md bg-brand-500/85 transition-[height] duration-500 ease-out motion-reduce:animate-none motion-reduce:transition-none dark:bg-brand-400/80"
+                    className="w-full origin-bottom animate-fade-up rounded-t-[4px] bg-gradient-to-t from-brand-600 to-brand-400 transition-[height,filter] duration-500 ease-out hover:brightness-110 motion-reduce:animate-none motion-reduce:transition-none dark:from-brand-500 dark:to-brand-300"
                     style={{ height: `${String(Math.max(ratio, cents(day.paidSales) > 0n ? 1.5 : 0))}%` }}
                   />
                 </div>
@@ -48,19 +52,19 @@ export function SalesChart({ days, title }: { days: SalesDay[]; title: string })
           </div>
         </div>
       )}
-      <div className="flex text-xs text-ink-muted" aria-hidden="true">
+      <div className="flex gap-1 text-[0.6875rem] text-ink-muted sm:gap-1.5" aria-hidden="true">
         {days.map((day, index) => (
-          <span key={day.date} className="flex-1 truncate text-center">
+          <span key={day.date} className="min-w-0 flex-1 truncate text-center">
             {index % labelEvery === 0 || index === days.length - 1 ? formatDay(day.date) : ''}
           </span>
         ))}
       </div>
-      <details className="group rounded-xl border border-line">
-        <summary className="cursor-pointer rounded-xl px-4 py-2.5 text-sm font-medium text-brand-700 dark:text-brand-300">
+      <details className="group rounded-lg border border-line">
+        <summary className="cursor-pointer rounded-lg px-3 py-2 text-[0.8125rem] font-medium text-brand-700 transition-colors hover:bg-surface-sunken dark:text-brand-300">
           View sales as a table
         </summary>
         <DataTable
-          className="m-3 max-h-72 overflow-y-auto"
+          className="m-2 max-h-72 overflow-y-auto shadow-none"
           caption={title}
           columns={[
             { key: 'day', header: 'Day', cell: (d) => formatDay(d.date, fullDay) },

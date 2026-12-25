@@ -94,14 +94,14 @@ function PanelContent({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <>
-      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-4 py-2">
-        <h2 ref={heading} tabIndex={-1} className="font-display font-semibold">
+      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2">
+        <h2 ref={heading} tabIndex={-1} className="text-[0.9375rem] font-semibold">
           Low stock alerts
         </h2>
         {unread.length > 0 ? (
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             disabled={markRead.isPending}
             onClick={() => {
               read(unread);

@@ -22,7 +22,7 @@ export function EmptyState({ title, description, icon = 'sparkle', action, class
         className,
       )}
     >
-      <span className="grid size-10 place-items-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">
+      <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">
         <Icon name={icon} className="size-5" />
       </span>
       <h2 className="mt-3 text-[0.9375rem] font-semibold">{title}</h2>
@@ -55,7 +55,7 @@ export function ErrorState({
         className,
       )}
     >
-      <span className="grid size-10 place-items-center rounded-2xl bg-danger/12 text-danger">
+      <span className="grid size-10 place-items-center rounded-xl bg-danger/12 text-danger">
         <Icon name="alert" className="size-5" />
       </span>
       <h2 className="mt-3 text-[0.9375rem] font-semibold">{title}</h2>

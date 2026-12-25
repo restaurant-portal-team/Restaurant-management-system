@@ -61,20 +61,20 @@ export function StockHistoryPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Inventory"
         title="Stock History"
         description="Every stock movement, newest first. Movements are permanent and cannot be edited or deleted."
       />
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="sm:w-72">
-          <label htmlFor={ingredientFilterId} className="block text-sm font-medium">
+      <div className="flex flex-col gap-3 rounded-(--radius-card) border border-line bg-surface-raised p-3 shadow-(--shadow-card) sm:flex-row">
+        <div className="sm:w-64">
+          <label htmlFor={ingredientFilterId} className="block text-[0.8125rem] font-medium">
             Ingredient
           </label>
           <Select
             id={ingredientFilterId}
-            className="mt-2"
+            className="mt-1.5"
             value={ingredientId}
             onChange={(e) => {
               setIngredientId(e.target.value);
@@ -88,13 +88,13 @@ export function StockHistoryPage() {
             ))}
           </Select>
         </div>
-        <div className="sm:w-56">
-          <label htmlFor={typeFilterId} className="block text-sm font-medium">
+        <div className="sm:w-52">
+          <label htmlFor={typeFilterId} className="block text-[0.8125rem] font-medium">
             Type
           </label>
           <Select
             id={typeFilterId}
-            className="mt-2"
+            className="mt-1.5"
             value={type}
             onChange={(e) => {
               setType(e.target.value as MovementType | '');
@@ -126,9 +126,10 @@ export function StockHistoryPage() {
           onRetry={() => void history.refetch()}
         />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <DataTable
             caption="Stock movements"
+            stickyFirstColumn
             columns={columns}
             rows={rows}
             getRowKey={(m) => m.id}

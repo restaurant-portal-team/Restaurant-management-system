@@ -2904,7 +2904,7 @@ APPROVED SCOPE (Gate 1, 2026-12-25):
   - Gates: 2 foundation, brand, auth, shared components, navigation; 3 all pages; 4 regression and visual
     verification; 5 documentation. Frontend only: no backend, schema, API, RBAC, session, polling, invalidation,
     idempotency or S3 logic change.
-GATE 2 IMPLEMENTATION (2026-12-25; conditionally accepted by the human, see GATE 2 CLOSEOUT below):
+GATE 2 IMPLEMENTATION (2026-12-25; ACCEPTED by the human 2026-12-25 incl. the documented WebP size deviation):
   - Tokens (src/styles/index.css): Ember brand scale and warm stone neutrals as OKLCH (source HEX kept in comments);
     measured adjustments: brand-600 #C4501A -> #BD4C18 (#C4501A gave 4.39:1 on the light surface) and light success
     #2E7D4F -> #287347 (4.31:1 on its 12 percent badge tint). Global pointer / not-allowed cursor contract,
@@ -2973,6 +2973,58 @@ GATE 2 CLOSEOUT (2026-12-25; human conditional acceptance with photo approval; f
     412/412 before this step; only auth files changed since).
   - MANDATORY GATE 3 CORRECTION: owner dashboard "Seven-day sales trend" card overflows horizontally at 390 px (grid
     item min-width) - must be fixed in Gate 3.
+GATE 3 APPROVED SCOPE (2026-12-25, human approval of the Gate 3 plan, Batches A-F):
+  - A reusable components (StatCard, SectionCard, Toolbar, SegmentedControl, IconButton, DataTable toolbar/sticky
+    header/contained scroll, Badge, textarea/number fields, ConfirmDialog, Avatar palette); B owner pages; C kitchen;
+    D waiter; E customer; F states, removal of unused ComingSoonPage/OverviewPage (after verifying no references),
+    legacy-class sweep where it does not hurt accessibility or usability.
+  - Decisions: improved button labels with test-selector updates (behavioural and security assertions kept); real
+    viewport testing attempted, iframe fallback documented; contained horizontal scroll with sticky first column for
+    data-heavy owner tables, card stacks for kitchen/waiter/customer lists.
+  - Mandatory: fix the Seven-day overflow; overflow audit at 360/390/768/1024/1280/1366/1440/1920 where feasible;
+    sticky columns must not hide content or focus; receipt printing and QR download preserved; no CSS zoom/scaling.
+  - Boundaries: frontend only; API, auth, RBAC, guards, validation, confirmations, polling, query keys,
+    invalidation, idempotency, order tracking storage, S3 and CSP unchanged; no new sensitive storage or external
+    runtime dependency. Test writes on restaurant_test only; cleanup cancels only eligible pending test orders.
+GATE 3 IMPLEMENTATION (2026-12-25; implemented and verified by Claude; HUMAN ACCEPTANCE PENDING):
+  - Batch A shared components (frontend/src/components/ui): NEW stat-card, section-card (min-w-0), filter-chips
+    (aria-pressed group, 32 px), search-field (labelled), icon-button (aria-label + title), live-indicator; data-table
+    gained toolbar/actions slots, opaque sticky first column (from 640 px only), contained horizontal scroll with a
+    relative scroll box, captionHidden, empty state inside the card; form-field gained Textarea; status-badge gained
+    info/brand tones; icon set +12 action icons; avatar palette moved to Ember & Stone earth tones (white-text
+    contrast measured 6.29-8.87:1). Toolbar/SegmentedControl/ConfirmDialog were not created as separate components:
+    the filter-chips, inline segmented styles and the existing confirm dialogs cover them without new abstractions.
+  - Batch B owner: dashboard (StatCard/SectionCard, grid-cols-1 = minmax(0,1fr), chart min-w-0), menu, recipe
+    dialog, ingredients, adjustments (segmented tabs), stock history, low-stock alerts and bell panel, staff, tables
+    and QR dialog (white QR background kept), orders and detail/cancel panel, billing and bill dialog (Print receipt
+    unchanged), settings/profile and image panel. Outdated copy fixed: menu "Dish photos will be added in a later
+    phase" and ordering-link "becomes available with ... (F11)".
+  - Batches C-E: kitchen dashboard and order cards (primary action kept 44 px; invalid text-brand class fixed),
+    shared order-list frame, waiter dashboard and served dialog, customer menu/cart/confirmation/my orders (44 px
+    touch targets kept or added: guest nav links, cart remove, My Orders refresh; spacer under the floating cart bar).
+  - Batch F: ComingSoonPage and OverviewPage removed after verification (no navigation item used the 'overview' or
+    'planned' page kinds; only router.tsx referenced them; no test rendered them); PlannedFeature type and the two
+    page kinds removed; pageFor no longer takes the unused shell argument. No test file removed; the two shells
+    tests that assert "Coming in F20" is absent were kept unchanged. No test selector needed changing.
+  - Defects found and fixed: (1) MANDATORY Seven-day overflow - fixed; (2) menu page widened the document to 792 px
+    at 360 px (sr-only hint spans in the table escaped the non-positioned scroll box) - fixed by a relative scroll box;
+    (3) a sticky first column wider than a phone viewport - sticky now from 640 px; (4) customer category bar slid
+    behind the wrapped two-row guest header at 360 px (pre-existing) - header height published as the layout-only CSS
+    variable --guest-header-h (ResizeObserver, nothing stored) and used for the bar and scroll offsets.
+  - Verification: eslint src PASS; tsc -b PASS; vite build PASS (pre-existing >500 kB chunk warning); vitest 39 files
+    414/414 PASS (targeted suites per batch, then full). Browser (restaurant_test, harness RUN zz-mp4g3-391483):
+    owner/kitchen/waiter/customer pages rendered in Light and Dark at real 1280 and 1422 px viewports; customer test
+    order #1531 placed on table 8900; same-origin iframe overflow audit: owner dashboard 360/390/768/1024/1280/1366,
+    every other owner, kitchen, waiter and customer route at 360/390/768 (menu/staff also 1024) - no page-level
+    horizontal overflow; customer touch-target scan at 360/390.
+  - Limitations: Chrome refuses windows narrower than ~1296 px, so 360-1024 px results come from iframes only (not
+    real devices); 1440/1920 not re-measured after the window shrank; theme first-paint flash and real hidden-tab
+    polling not checked; keyboard focus behind the sticky column checked by design (scroll-padding), not by a
+    browser run. Real viewport/device checks stay for Gate 4 / Maintenance Phase 6.
+  - Cleanup: pending order #1531 cancelled through POST /orders/:id/cancel (owner session); no accepted, served or
+    paid test order existed; table 8900 inactive; 4 temporary accounts deactivated, sessions revoked, live sessions 0;
+    test backend, frontend and harness stopped. restaurant_dev untouched; no backend, API, migration, AWS, Terraform
+    or dependency change; no Git command.
 
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules

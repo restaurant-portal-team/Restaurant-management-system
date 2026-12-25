@@ -115,7 +115,7 @@ export function WaiterReadyPage() {
         {...(hasMore && {
           countText: `${String(queue.data?.orders.length ?? 0)}+`,
           banner: (
-            <p className="flex items-start gap-2 rounded-2xl border border-warning/40 bg-warning/8 p-4 text-sm">
+            <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/8 px-3 py-2.5 text-[0.8125rem]">
               <Icon name="alert" className="mt-0.5 size-4 shrink-0 text-warning" />
               More orders are ready than this list can show. These have waited the longest; the others appear as these
               are served.

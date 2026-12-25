@@ -86,13 +86,14 @@ export function OrderingLinkDialog({ state, onClose }: { state: OrderingLinkStat
       footer={<Button onClick={close}>Done</Button>}
     >
       {state && url !== null ? (
-        <div className="space-y-4">
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-white p-4">
+        <div className="space-y-3.5">
+          {/* Always white: the QR must print and scan with dark modules on a light background in both themes. */}
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-white p-4">
             <canvas
               ref={canvasRef}
               role="img"
               aria-label={`QR code for Table ${String(state.tableNumber)}`}
-              className="h-auto w-56 max-w-full [image-rendering:pixelated]"
+              className="h-auto w-48 max-w-full [image-rendering:pixelated]"
             />
             {qrReady === false ? (
               <p role="alert" className="text-sm text-danger">
@@ -111,7 +112,7 @@ export function OrderingLinkDialog({ state, onClose }: { state: OrderingLinkStat
               onFocus={(e) => {
                 e.target.select();
               }}
-              className="block h-11 w-full rounded-xl border border-line bg-surface-sunken px-3.5 font-mono text-xs text-ink"
+              className="block h-9 w-full rounded-lg border border-line bg-surface-sunken px-3 font-mono text-xs text-ink focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none"
             />
           </FormField>
 
@@ -136,7 +137,7 @@ export function OrderingLinkDialog({ state, onClose }: { state: OrderingLinkStat
               Download QR (PNG)
             </Button>
           </div>
-          <p role="status" aria-live="polite" className="text-sm text-ink-muted">
+          <p role="status" aria-live="polite" className="text-[0.8125rem] text-ink-muted">
             {copied === 'yes'
               ? 'Link copied to the clipboard.'
               : copied === 'manual'
@@ -149,16 +150,16 @@ export function OrderingLinkDialog({ state, onClose }: { state: OrderingLinkStat
           </p>
 
           {isLoopbackLink(url) ? (
-            <p className="flex gap-2 rounded-xl bg-surface-sunken px-4 py-3 text-sm text-ink-muted">
-              <Icon name="info" className="mt-0.5 size-4" />
+            <p className="flex gap-2 rounded-lg bg-surface-sunken px-3 py-2.5 text-xs text-ink-muted">
+              <Icon name="info" className="mt-px size-4 shrink-0" />
               This is a local development link (localhost). A phone scanning this QR code cannot open it, because
               localhost on the phone means the phone itself. Printed QR codes need the public web address.
             </p>
           ) : null}
-          <p className="flex gap-2 rounded-xl bg-warning/12 px-4 py-3 text-sm text-warning">
-            <Icon name="alert" className="mt-0.5 size-4" />
-            Anyone with this link can open the ordering page for this table. Customer ordering becomes available with
-            the menu and ordering feature (F11).
+          <p className="flex gap-2 rounded-lg bg-warning/12 px-3 py-2.5 text-xs text-warning">
+            <Icon name="alert" className="mt-px size-4 shrink-0" />
+            Anyone with this link can open the ordering page for this table. Keep printed codes on the table they belong
+            to, and create a new link if one is lost.
           </p>
         </div>
       ) : null}

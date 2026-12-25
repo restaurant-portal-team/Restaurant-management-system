@@ -53,16 +53,16 @@ export function ConfirmServedDialog({ order, busy, problem, onCancel, onConfirm 
       }
     >
       <dl className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-surface-sunken px-4 py-3">
+        <div className="rounded-lg border border-line bg-surface-sunken/70 px-3.5 py-2.5">
           <dt className="text-xs text-ink-muted">Order</dt>
-          <dd className="font-display text-xl font-semibold">#{order?.orderNumber}</dd>
+          <dd className="text-lg font-semibold tabular-nums">#{order?.orderNumber}</dd>
         </div>
-        <div className="rounded-xl bg-surface-sunken px-4 py-3">
+        <div className="rounded-lg border border-line bg-surface-sunken/70 px-3.5 py-2.5">
           <dt className="text-xs text-ink-muted">Table</dt>
-          <dd className="font-display text-xl font-semibold break-words">{table}</dd>
+          <dd className="text-lg font-semibold break-words">{table}</dd>
         </div>
       </dl>
-      <p className="mt-4 flex items-start gap-2 text-sm text-ink-muted">
+      <p className="mt-3 flex items-start gap-2 text-[0.8125rem] text-ink-muted">
         <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
         This action cannot be undone.
       </p>
@@ -70,7 +70,7 @@ export function ConfirmServedDialog({ order, busy, problem, onCancel, onConfirm 
         <p
           role="alert"
           className={cn(
-            'mt-4 rounded-xl border p-3 text-sm',
+            'mt-3 rounded-lg border px-3 py-2.5 text-[0.8125rem]',
             problem.kind === 'unknown' ? 'border-warning/40 bg-warning/8' : 'border-danger/30 bg-danger/8',
           )}
         >

@@ -61,8 +61,8 @@ export function OrderDetailDialog({ order, onClose }: { order: OwnerOrder | null
           </div>
         )
       ) : (
-        <div className="max-h-[60dvh] space-y-6 overflow-y-auto pr-1">
-          <div className="flex flex-wrap gap-2">
+        <div className="max-h-[60dvh] space-y-4 overflow-y-auto pr-1">
+          <div className="flex flex-wrap gap-1.5">
             <StatusBadge tone={STATUS_TONE[data.status]}>{STATUS_TEXT[data.status]}</StatusBadge>
             <StatusBadge tone={data.paymentStatus === 'PAID' ? 'success' : 'warning'}>
               {data.paymentStatus === 'PAID' ? 'Paid' : 'Unpaid'}
@@ -71,29 +71,35 @@ export function OrderDetailDialog({ order, onClose }: { order: OwnerOrder | null
           <section aria-label="Dishes">
             <ul className="divide-y divide-line">
               {data.items.map((item, index) => (
-                <li key={`${item.name}-${String(index)}`} className="flex items-start justify-between gap-4 py-3">
+                <li
+                  key={`${item.name}-${String(index)}`}
+                  className="flex items-start justify-between gap-4 py-2 text-[0.8125rem]"
+                >
                   <span className="min-w-0 break-words">
                     <span className="font-medium">
                       {item.quantity} × {item.name}
                     </span>
                     <span className="block text-xs text-ink-muted">{formatPrice(item.unitPrice)} each</span>
                     {item.instructions === null ? null : (
-                      <span className="block text-sm text-ink-muted italic">Note: {item.instructions}</span>
+                      <span className="block text-xs text-ink-muted italic">Note: {item.instructions}</span>
                     )}
                   </span>
                   <span className="shrink-0 tabular-nums">{formatPrice(item.lineTotal)}</span>
                 </li>
               ))}
             </ul>
-            <p className="flex justify-between border-t border-line pt-3 font-semibold">
+            <p className="flex justify-between border-t border-dashed border-line-strong pt-2.5 text-[0.9375rem] font-semibold">
               <span>Total</span>
               <span className="tabular-nums">{formatPrice(data.subtotal)}</span>
             </p>
           </section>
           <section aria-label="Order steps">
-            <ol className="space-y-3 border-l-2 border-line pl-4">
+            <ol className="space-y-2.5 border-l-2 border-line pl-4">
               {data.timeline.map((step) => (
-                <li key={step.status} className="text-sm">
+                <li
+                  key={step.status}
+                  className="relative text-[0.8125rem] before:absolute before:top-1.5 before:-left-[1.3125rem] before:size-2 before:rounded-full before:bg-brand-500 before:ring-2 before:ring-surface-raised"
+                >
                   <p className="font-medium">
                     {STEP[step.status]}
                     {step.by === null ? '' : ` · ${step.by}`}
@@ -104,7 +110,7 @@ export function OrderDetailDialog({ order, onClose }: { order: OwnerOrder | null
                 </li>
               ))}
             </ol>
-            {data.cancelReason === null ? null : <p className="mt-3 text-sm">Reason: {data.cancelReason}</p>}
+            {data.cancelReason === null ? null : <p className="mt-2.5 text-[0.8125rem]">Reason: {data.cancelReason}</p>}
           </section>
           <CancelOrderPanel
             key={data.id}
