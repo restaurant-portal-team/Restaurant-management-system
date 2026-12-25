@@ -81,7 +81,7 @@ export function OrderHistory({
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow={eyebrow}
         title={title}

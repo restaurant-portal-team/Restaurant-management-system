@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { type Column, DataTable } from '../components/ui/data-table';
 import { Icon } from '../components/ui/icon';
+import { LiveIndicator } from '../components/ui/live-indicator';
 import { PageHeader } from '../components/ui/page-header';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
 import { BillDialog } from '../features/billing/bill-dialog';
@@ -63,6 +64,7 @@ export function BillingPage() {
       cell: (o) => (
         <Button
           variant="secondary"
+          size="sm"
           aria-haspopup="dialog"
           aria-label={`Open bill for order #${String(o.orderNumber)}`}
           onClick={() => {
@@ -77,16 +79,14 @@ export function BillingPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Billing"
         title="Billing"
-        description="Take cash for served orders and print receipts. An order stays unpaid until you record its payment."
+        description="Take payment for served orders and print receipts. An order stays unpaid until you record its payment."
         actions={
           <div className="flex items-center gap-3">
-            <span className="text-sm text-ink-muted">
-              {live ? 'Updates every 10 seconds' : 'Automatic updates paused'}
-            </span>
+            <LiveIndicator live={live}>{live ? 'Updates every 10 seconds' : 'Automatic updates paused'}</LiveIndicator>
             <Button variant="secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>
               <Icon name="refresh" className={cn('size-4', query.isFetching && 'motion-safe:animate-spin')} />
               Refresh
@@ -94,27 +94,31 @@ export function BillingPage() {
           </div>
         }
       />
-      <div role="group" aria-label="Payment status" className="inline-flex gap-1 rounded-2xl bg-surface-sunken p-1">
-        {VIEWS.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={view === value}
-            onClick={() => {
-              setView(value);
-            }}
-            className={cn(
-              'min-h-11 rounded-xl px-5 text-sm font-semibold transition-colors',
-              view === value ? 'bg-surface-raised text-ink shadow-(--shadow-card)' : 'text-ink-muted hover:text-ink',
-            )}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 ref={heading} tabIndex={-1} className="text-base font-semibold">
+          {paid ? 'Paid orders' : 'Orders to pay'}
+        </h2>
+        <div role="group" aria-label="Payment status" className="inline-flex gap-1 rounded-lg border border-line bg-surface-sunken p-1">
+          {VIEWS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              onClick={() => {
+                setView(value);
+              }}
+              className={cn(
+                'h-8 rounded-md px-3.5 text-[0.8125rem] font-semibold transition-[background-color,color,box-shadow] duration-150',
+                view === value
+                  ? 'bg-surface-raised text-ink shadow-(--shadow-card) ring-1 ring-line'
+                  : 'text-ink-muted hover:text-ink',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      <h2 ref={heading} tabIndex={-1} className="font-display text-xl font-semibold">
-        {paid ? 'Paid orders' : 'Orders to pay'}
-      </h2>
 
       {query.isPending ? (
         <div className="space-y-3" aria-busy="true">
@@ -134,6 +138,7 @@ export function BillingPage() {
       ) : (
         <>
           <DataTable
+            stickyFirstColumn
             caption={paid ? 'Newest orders first' : 'Oldest orders first'}
             columns={columns}
             rows={orders}

@@ -4,6 +4,7 @@ import { Button } from '../components/ui/button';
 import { Dialog } from '../components/ui/dialog';
 import { FormField, TextInput } from '../components/ui/form-field';
 import { Icon } from '../components/ui/icon';
+import { IconButton } from '../components/ui/icon-button';
 import { Spinner } from '../components/ui/spinner';
 import { ErrorState, Skeleton } from '../components/ui/states';
 import type { Ingredient } from '../features/ingredients/ingredients-api';
@@ -21,7 +22,7 @@ import { useRecipe, useSaveRecipe } from '../features/recipes/use-recipe';
 import { ApiError } from '../lib/api-client';
 
 const MATCH_LIMIT = 8;
-const alertClasses = 'rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger';
+const alertClasses = 'rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger';
 
 interface DraftLine {
   ingredientId: string;
@@ -98,8 +99,8 @@ export function RecipeDialog({
       ) : recipe.data === undefined || ingredients.data === undefined ? (
         <div className="space-y-3" aria-busy="true">
           <span className="sr-only">Loading recipe</span>
-          <Skeleton className="h-11" />
-          <Skeleton className="h-11" />
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
           <Skeleton className="h-24" />
         </div>
       ) : (
@@ -224,11 +225,11 @@ function RecipeEditor({
       ) : null}
 
       {lines.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
+        <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-center text-[0.8125rem] text-ink-muted">
           No ingredients in this recipe yet. Add them below.
         </p>
       ) : (
-        <ul aria-label="Recipe ingredients" className="space-y-3">
+        <ul aria-label="Recipe ingredients" className="space-y-2.5">
           {lines.map((l) => (
             <li key={l.ingredientId} className="flex items-start gap-2 motion-safe:animate-fade-up">
               <FormField
@@ -252,24 +253,23 @@ function RecipeEditor({
                   }}
                 />
               </FormField>
-              <Button
-                variant="ghost"
-                className="mt-6 h-11"
-                aria-label={`Remove ${l.name}`}
+              <IconButton
+                icon="trash"
+                tone="danger"
+                className="mt-6"
+                label={`Remove ${l.name}`}
                 disabled={busy}
                 onClick={() => {
                   remove(l.ingredientId);
                 }}
-              >
-                <Icon name="close" className="size-4" />
-              </Button>
+              />
             </li>
           ))}
         </ul>
       )}
 
       {active.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface-sunken px-4 py-3 text-sm">
+        <p className="rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-[0.8125rem]">
           No ingredients yet. Create them first in{' '}
           <Link
             className="font-medium text-brand-700 underline-offset-2 dark:text-brand-300 hover:underline"
@@ -295,7 +295,7 @@ function RecipeEditor({
               }}
             />
           </FormField>
-          <ul id={matchesId} aria-label="Matching ingredients" className="flex flex-wrap gap-2">
+          <ul id={matchesId} aria-label="Matching ingredients" className="flex flex-wrap gap-1.5">
             {matches.length === 0 ? (
               <li className="text-sm text-ink-muted">No matching ingredients.</li>
             ) : (
@@ -303,7 +303,7 @@ function RecipeEditor({
                 <li key={i.id}>
                   <Button
                     variant="secondary"
-                    className="h-11"
+                    size="sm"
                     aria-label={`Add ${i.name}`}
                     disabled={busy}
                     onClick={() => {
@@ -322,31 +322,31 @@ function RecipeEditor({
       )}
 
       {lines.length === 0 && item.isAvailable && recipe.lines.length > 0 ? (
-        <p role="note" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+        <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-[0.8125rem]">
           Saving an empty recipe will take {item.name} off the menu.
         </p>
       ) : null}
 
       {confirmDiscard ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3 text-sm">
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-sunken/60 px-3 py-2.5 text-[0.8125rem]">
           <span className="flex-1">Discard your unsaved recipe changes?</span>
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             onClick={() => {
               setConfirmDiscard(false);
             }}
           >
             Keep editing
           </Button>
-          <Button className="h-11" onClick={onClose}>
+          <Button size="sm" variant="danger" onClick={onClose}>
             Discard
           </Button>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
-        <span className="mr-auto text-sm text-ink-muted" aria-live="polite">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3.5">
+        <span className="mr-auto text-xs text-ink-muted" aria-live="polite">
           {String(lines.length)} of {String(MAX_RECIPE_LINES)} ingredients
         </span>
         <Button variant="ghost" disabled={busy} onClick={requestClose}>

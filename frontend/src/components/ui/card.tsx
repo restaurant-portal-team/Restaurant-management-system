@@ -5,7 +5,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLElement>) {
   return (
     <section
       className={cn(
-        'rounded-(--radius-card) border border-line bg-surface-raised p-6 shadow-(--shadow-card)',
+        'rounded-(--radius-card) border border-line bg-surface-raised p-4 shadow-(--shadow-card) sm:p-5',
         className,
       )}
       {...props}

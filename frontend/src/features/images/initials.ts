@@ -23,14 +23,15 @@ export function initialsOf(fullName: string): string {
  * WCAG AA contrast ratio of at least 4.5:1 in both themes.
  */
 export const AVATAR_COLORS = [
+  // Ember & Stone earth tones (MP4); measured white-text contrast 6.29-8.87:1.
   'bg-brand-700',
-  'bg-emerald-700',
-  'bg-sky-700',
-  'bg-violet-700',
-  'bg-rose-700',
-  'bg-teal-700',
-  'bg-indigo-700',
-  'bg-amber-800',
+  'bg-[#2f6b4f]',
+  'bg-[#3f5e74]',
+  'bg-[#7b3f5a]',
+  'bg-[#7a4e2d]',
+  'bg-[#2f6366]',
+  'bg-[#57534e]',
+  'bg-[#5a6528]',
 ] as const;
 
 export function avatarColor(seed: string): (typeof AVATAR_COLORS)[number] {

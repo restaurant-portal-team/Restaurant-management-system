@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Button } from '../components/ui/button';
 import { Icon } from '../components/ui/icon';
+import { LiveIndicator } from '../components/ui/live-indicator';
 import { PageHeader } from '../components/ui/page-header';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
 import { AlertList } from '../features/stock-alerts/alert-list';
@@ -23,14 +24,14 @@ export function LowStockPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Inventory"
         title="Low Stock Alerts"
-        description="Ingredients that are out of stock or below their minimum. An alert ends by itself when the stock is back at the minimum; marking it as read only clears the bell."
+        description="Ingredients out of stock or below their minimum. An alert ends by itself once stock is back at the minimum; marking it read only clears the bell."
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm text-ink-muted">Updates every 30 seconds</span>
+            <LiveIndicator>Updates every 30 seconds</LiveIndicator>
             <Button variant="secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>
               <Icon name="refresh" className={cn('size-4', query.isFetching && 'motion-safe:animate-spin')} />
               Refresh
@@ -39,7 +40,7 @@ export function LowStockPage() {
         }
       />
       {markRead.isError ? (
-        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/6 px-4 py-3 text-sm">
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger/6 px-3 py-2.5 text-[0.8125rem]">
           The alerts were not marked as read. {alertErrorMessage(markRead.error)}
         </p>
       ) : null}
@@ -67,14 +68,14 @@ export function LowStockPage() {
         />
       ) : (
         <section aria-labelledby="open-alerts" className="space-y-3">
-          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-            <h2 id="open-alerts" ref={heading} tabIndex={-1} className="font-display text-xl font-semibold">
+          <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
+            <h2 id="open-alerts" ref={heading} tabIndex={-1} className="text-base font-semibold">
               {out} out of stock, {alerts.length - out} low
             </h2>
             {unread.length > 0 ? (
               <Button
                 variant="secondary"
-                className="h-11"
+                size="sm"
                 disabled={markRead.isPending}
                 onClick={() => {
                   read(unread);
@@ -85,7 +86,7 @@ export function LowStockPage() {
               </Button>
             ) : null}
           </div>
-          <div className="overflow-hidden rounded-(--radius-card) border border-line bg-surface-raised">
+          <div className="overflow-hidden rounded-(--radius-card) border border-line bg-surface-raised shadow-(--shadow-card)">
             <AlertList
               alerts={alerts}
               busy={markRead.isPending}

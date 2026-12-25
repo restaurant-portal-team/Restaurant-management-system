@@ -10,7 +10,7 @@ export function DishThumbnail({ url, className }: { url: string | null | undefin
     <span
       aria-hidden="true"
       className={cn(
-        'grid shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-sunken text-ink-muted',
+        'grid shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-sunken text-ink-muted',
         className ?? 'size-12',
       )}
     >

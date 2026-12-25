@@ -1,13 +1,13 @@
 import type { RouteObject } from 'react-router';
 import { RequireAuth } from '../components/require-auth';
 import type { StaffRole } from '../features/auth/auth-api';
+import { AuthLayout } from '../layouts/auth-layout';
 import { GuestShell } from '../layouts/guest-shell';
 import { RootLayout } from '../layouts/root-layout';
 import { StaffShell } from '../layouts/staff-shell';
 import { BillingPage } from '../routes/billing-page';
 import { CartPage } from '../routes/cart-page';
 import { CustomerMenuPage } from '../routes/customer-menu-page';
-import { HomePage } from '../routes/home-page';
 import { IngredientsPage } from '../routes/ingredients-page';
 import { KitchenDashboardPage } from '../routes/kitchen-dashboard-page';
 import { WaiterDashboardPage } from '../routes/waiter-dashboard-page';
@@ -30,19 +30,11 @@ import { TablesPage } from '../routes/tables-page';
 import { WaiterActivePage } from '../routes/waiter-active-page';
 import { WaiterReadyPage } from '../routes/waiter-ready-page';
 import { WaiterServedPage } from '../routes/waiter-served-page';
-import { ComingSoonPage, OverviewPage, ProfilePage } from '../routes/workspace-pages';
+import { ProfilePage } from '../routes/workspace-pages';
 import { type NavItem, navItems, type ShellKind } from './navigation';
 
-function pageFor(shell: ShellKind, item: NavItem) {
+function pageFor(item: NavItem) {
   switch (item.page.kind) {
-    case 'overview':
-      return shell === 'CUSTOMER' ? (
-        <ComingSoonPage title={item.label} feature={item.page.feature} />
-      ) : (
-        <OverviewPage role={shell} feature={item.page.feature} />
-      );
-    case 'planned':
-      return <ComingSoonPage title={item.label} feature={item.page.feature} />;
     case 'profile':
       return <ProfilePage title={item.label} />;
     case 'section':
@@ -73,7 +65,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
 
 /** Child routes generated from the navigation config, so every link has exactly one page. */
 function shellRoutes(shell: ShellKind): RouteObject[] {
-  return navItems(shell).map((item) => ({ path: item.to, element: pageFor(shell, item) }));
+  return navItems(shell).map((item) => ({ path: item.to, element: pageFor(item) }));
 }
 
 function staffWorkspace(role: StaffRole): RouteObject {
@@ -85,13 +77,18 @@ function staffWorkspace(role: StaffRole): RouteObject {
 
 export const routes: RouteObject[] = [
   {
-    element: <RootLayout />,
+    // Maintenance Phase 4: the root opens the authentication experience (Sign in by default); sessions are
+    // redirected to their role workspace by LoginPage. The former introductory landing page was removed.
+    element: <AuthLayout />,
     children: [
-      { index: true, element: <HomePage /> },
+      { index: true, element: <LoginPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'setup-password', element: <SetupPasswordPage /> },
-      { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  {
+    element: <RootLayout />,
+    children: [{ path: '*', element: <NotFoundPage /> }],
   },
   staffWorkspace('OWNER'),
   staffWorkspace('KITCHEN_STAFF'),

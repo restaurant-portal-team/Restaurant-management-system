@@ -3,8 +3,10 @@ import { Button } from '../components/ui/button';
 import { type Column, DataTable } from '../components/ui/data-table';
 import { Dialog } from '../components/ui/dialog';
 import { FormField, Select, TextInput } from '../components/ui/form-field';
+import { FilterChips } from '../components/ui/filter-chips';
 import { Icon } from '../components/ui/icon';
 import { PageHeader } from '../components/ui/page-header';
+import { SearchField } from '../components/ui/search-field';
 import { Spinner } from '../components/ui/spinner';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
 import { StatusBadge, type StatusTone } from '../components/ui/status-badge';
@@ -75,7 +77,6 @@ export function IngredientsPage() {
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState<DialogState>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const searchId = useId();
 
   const all = list.data ?? [];
   const query = normalizeNameInput(search).toLowerCase();
@@ -94,8 +95,8 @@ export function IngredientsPage() {
       key: 'name',
       header: 'Ingredient',
       cell: (i) => (
-        <div className="min-w-40">
-          <p className="font-medium">{i.name}</p>
+        <div className="min-w-36">
+          <p className="font-medium text-ink">{i.name}</p>
           <p className="text-xs text-ink-muted">{UNIT_LABEL[i.unit]}</p>
         </div>
       ),
@@ -128,7 +129,7 @@ export function IngredientsPage() {
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
-            className="h-11"
+            size="sm"
             aria-label={`Edit ${i.name}`}
             onClick={() => {
               setNotice(null);
@@ -140,14 +141,16 @@ export function IngredientsPage() {
           </Button>
           <Button
             variant="ghost"
-            className={cn('h-11', !i.isArchived && 'text-danger hover:text-danger')}
+            size="sm"
+            className={cn(!i.isArchived && 'text-danger hover:bg-danger/8 hover:text-danger')}
             aria-label={`${i.isArchived ? 'Unarchive' : 'Archive'} ${i.name}`}
             onClick={() => {
               setNotice(null);
               setDialog({ kind: 'archive', ingredient: i, archive: !i.isArchived });
             }}
           >
-            {i.isArchived ? 'Unarchive' : 'Archive'}
+            <Icon name={i.isArchived ? 'restore' : 'archive'} className="size-4" />
+            <span className="hidden sm:inline">{i.isArchived ? 'Unarchive' : 'Archive'}</span>
           </Button>
         </div>
       ),
@@ -155,11 +158,11 @@ export function IngredientsPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Inventory"
         title="Ingredients"
-        description="Keep track of every ingredient, its unit and the minimum stock you want on hand."
+        description="Every ingredient, its unit and the minimum stock you want on hand."
         actions={
           <Button
             onClick={() => {
@@ -201,50 +204,26 @@ export function IngredientsPage() {
           description="Add the ingredients you cook with. Recipes and stock tracking build on this list."
         />
       ) : (
-        <div className="space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div role="group" aria-label="Filter ingredients" className="flex flex-wrap gap-2">
-              {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={filter === f}
-                  onClick={() => {
-                    setFilter(f);
-                  }}
-                  className={cn(
-                    'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors',
-                    filter === f
-                      ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100'
-                      : 'border-line text-ink-muted hover:bg-surface-sunken hover:text-ink',
-                  )}
-                >
-                  {FILTER_LABEL[f]}
-                  <span className="rounded-full bg-surface-sunken px-2 text-xs tabular-nums">{counts[f]}</span>
-                </button>
-              ))}
-            </div>
-            <div className="relative w-full lg:w-72">
-              <label htmlFor={searchId} className="sr-only">
-                Search ingredients
-              </label>
-              <Icon name="search" className="pointer-events-none absolute top-3 left-3.5 size-5 text-ink-muted" />
-              <input
-                id={searchId}
-                type="search"
-                value={search}
-                placeholder="Search by name"
-                autoComplete="off"
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                }}
-                className="block h-11 w-full rounded-xl border border-line bg-surface pr-3.5 pl-11 text-sm transition-colors focus:border-brand-500"
-              />
-            </div>
-          </div>
-
+        <div className="space-y-3">
           <DataTable
             caption="Ingredients"
+            stickyFirstColumn
+            toolbar={
+              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                <FilterChips
+                  label="Filter ingredients"
+                  value={filter}
+                  onChange={setFilter}
+                  options={FILTERS.map((f) => ({ value: f, label: FILTER_LABEL[f], count: counts[f] }))}
+                />
+                <SearchField
+                  label="Search ingredients"
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Search by name"
+                />
+              </div>
+            }
             columns={columns}
             rows={rows}
             getRowKey={(i) => i.id}
@@ -316,7 +295,7 @@ function QuantityField({
   const errorId = `${inputId}-error`;
   return (
     <div>
-      <label htmlFor={inputId} className="block text-sm font-medium">
+      <label htmlFor={inputId} className="block text-[0.8125rem] font-medium">
         {label}
         {required ? (
           <span className="ml-0.5 text-danger" aria-hidden="true">
@@ -324,7 +303,7 @@ function QuantityField({
           </span>
         ) : null}
       </label>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-1.5 flex gap-2">
         <TextInput
           id={inputId}
           inputMode="decimal"
@@ -347,7 +326,7 @@ function QuantityField({
           onChange={(e) => {
             onInputUnit(e.target.value as InputUnit);
           }}
-          className="h-11 w-24 shrink-0 rounded-xl border border-line bg-surface px-3 text-sm"
+          className="h-9 w-24 shrink-0 rounded-lg border border-line bg-surface-raised px-2.5 text-sm shadow-xs transition-[border-color,box-shadow] hover:border-line-strong focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:opacity-70"
         >
           {INPUT_UNITS[unit].map((u) => (
             <option key={u} value={u}>
@@ -466,7 +445,7 @@ function IngredientFormDialog({
     >
       <form noValidate onSubmit={handleSubmit} className="space-y-5">
         {formError ? (
-          <p role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger">
             {formError}
           </p>
         ) : null}
@@ -516,7 +495,7 @@ function IngredientFormDialog({
             disabled={busy}
           />
         ) : (
-          <p className="rounded-xl bg-surface-sunken px-4 py-3 text-sm text-ink-muted">
+          <p className="rounded-lg bg-surface-sunken px-3 py-2.5 text-[0.8125rem] text-ink-muted">
             In stock:{' '}
             <span className="font-medium text-ink tabular-nums">
               {amount(ingredient.stockQuantity, ingredient.unit)}
@@ -601,7 +580,7 @@ function ArchiveDialog({
       }
     >
       {error ? (
-        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger">
           {error}
         </p>
       ) : null}

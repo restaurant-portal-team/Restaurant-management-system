@@ -12,7 +12,7 @@ interface QuantityStepperProps {
 }
 
 const stepButton =
-  'grid size-11 place-items-center rounded-xl text-lg font-semibold transition-[background-color,transform] duration-150 ' +
+  'grid size-11 place-items-center rounded-lg text-lg font-semibold transition-[background-color,transform] duration-150 ' +
   'hover:bg-surface-sunken active:scale-95 disabled:cursor-not-allowed disabled:text-ink-muted disabled:opacity-50 ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500';
 
@@ -30,7 +30,7 @@ export function QuantityStepper({
     <div
       role="group"
       aria-label={`Quantity of ${name}`}
-      className={cn('inline-flex items-center rounded-2xl border border-line bg-surface-raised', className)}
+      className={cn('inline-flex items-center rounded-xl border border-line bg-surface-raised shadow-xs', className)}
     >
       <button
         type="button"

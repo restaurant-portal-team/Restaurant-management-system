@@ -3,6 +3,7 @@ import { Button } from '../components/ui/button';
 import { type Column, DataTable } from '../components/ui/data-table';
 import { FormField, Select, TextInput } from '../components/ui/form-field';
 import { Icon } from '../components/ui/icon';
+import { LiveIndicator } from '../components/ui/live-indicator';
 import { PageHeader } from '../components/ui/page-header';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
 import { StatusBadge } from '../components/ui/status-badge';
@@ -81,12 +82,14 @@ export function OwnerOrdersPage() {
       cell: (o) => (
         <Button
           variant="secondary"
+          size="sm"
           aria-haspopup="dialog"
           aria-label={`View order #${String(o.orderNumber)}`}
           onClick={() => {
             setSelected(o);
           }}
         >
+          <Icon name="eye" className="size-4" />
           View
         </Button>
       ),
@@ -94,16 +97,14 @@ export function OwnerOrdersPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Orders"
         title="All Orders"
         description="Every table order, newest first, with its current status and payment."
         actions={
           <div className="flex items-center gap-3">
-            <span className="text-sm text-ink-muted">
-              {live ? 'Updates every 10 seconds' : 'Automatic updates paused'}
-            </span>
+            <LiveIndicator live={live}>{live ? 'Updates every 10 seconds' : 'Automatic updates paused'}</LiveIndicator>
             <Button variant="secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>
               <Icon name="refresh" className={cn('size-4', query.isFetching && 'motion-safe:animate-spin')} />
               Refresh
@@ -111,8 +112,8 @@ export function OwnerOrdersPage() {
           </div>
         }
       />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <FormField label="Status" className="sm:w-56">
+      <div className="flex flex-col gap-3 rounded-(--radius-card) border border-line bg-surface-raised p-3 shadow-(--shadow-card) sm:flex-row sm:items-start">
+        <FormField label="Status" className="sm:w-52">
           <Select
             value={status}
             onChange={(event) => {
@@ -129,7 +130,7 @@ export function OwnerOrdersPage() {
           </Select>
         </FormField>
         <form role="search" aria-label="Find an order" className="flex items-start gap-2" onSubmit={submitSearch}>
-          <FormField label="Order number" error={searchError} className="flex-1 sm:w-48">
+          <FormField label="Order number" error={searchError} className="flex-1 sm:w-44">
             <TextInput
               inputMode="numeric"
               maxLength={10}
@@ -140,7 +141,7 @@ export function OwnerOrdersPage() {
               }}
             />
           </FormField>
-          <Button type="submit" variant="secondary" className="mt-7 h-11">
+          <Button type="submit" variant="secondary" className="mt-6">
             <Icon name="search" className="size-4" />
             Find
           </Button>
@@ -165,6 +166,7 @@ export function OwnerOrdersPage() {
       ) : (
         <>
           <DataTable
+            stickyFirstColumn
             caption="Orders"
             columns={columns}
             rows={orders}

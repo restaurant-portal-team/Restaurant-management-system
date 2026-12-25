@@ -57,24 +57,24 @@ function OrderCard({ order, onRemove }: { order: PlacedOrder; onRemove: () => vo
   const titleId = `my-order-${String(order.orderNumber)}`;
   return (
     <li className="motion-safe:animate-fade-up">
-      <Card role="region" aria-labelledby={titleId} className="p-5">
+      <Card role="region" aria-labelledby={titleId} className="p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id={titleId} className="font-display text-xl font-semibold">
+          <h2 id={titleId} className="text-base font-semibold">
             Order #{order.orderNumber}
           </h2>
-          <p className="text-sm text-ink-muted">
+          <p className="text-[0.8125rem] text-ink-muted">
             {tableName(order.table)} · <time dateTime={order.createdAt}>{time.format(new Date(order.createdAt))}</time>
           </p>
         </div>
         {status === null ? null : (
           <>
-            <p role="status" className={cn('mt-2 font-medium', status === 'CANCELLED' && 'text-danger')}>
+            <p role="status" className={cn('mt-1.5 text-sm font-medium', status === 'CANCELLED' && 'text-danger')}>
               {MESSAGE[status]}
             </p>
             <Progress status={status} />
           </>
         )}
-        <ul aria-label={`Dishes in order #${String(order.orderNumber)}`} className="mt-5 divide-y divide-line text-sm">
+        <ul aria-label={`Dishes in order #${String(order.orderNumber)}`} className="mt-4 divide-y divide-line text-[0.8125rem]">
           {order.items.map((item, index) => (
             <li key={`${item.name}-${String(index)}`} className="flex justify-between gap-4 py-2">
               <span className="min-w-0 break-words">
@@ -93,7 +93,7 @@ function OrderCard({ order, onRemove }: { order: PlacedOrder; onRemove: () => vo
           </p>
           <Button
             variant="ghost"
-            className="min-h-11"
+            className="min-h-11 text-ink-muted"
             aria-label={`Remove order #${String(order.orderNumber)} from this phone`}
             onClick={onRemove}
           >
@@ -123,7 +123,7 @@ export function MyOrdersPage() {
         description="Orders placed from this phone in the last 12 hours."
         actions={
           tracked.length === 0 ? null : (
-            <Button variant="secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            <Button variant="secondary" size="lg" disabled={query.isFetching} onClick={() => void query.refetch()}>
               <Icon name="refresh" className={cn('size-4', query.isFetching && 'motion-safe:animate-spin')} />
               Refresh
             </Button>
@@ -157,7 +157,7 @@ export function MyOrdersPage() {
             title="No orders on this phone"
             description="After you order from your table, you can follow it here."
             action={
-              <Link to="/menu" className="font-semibold text-brand-700 underline dark:text-brand-300">
+              <Link to="/menu" className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline dark:text-brand-300">
                 Browse the menu
               </Link>
             }

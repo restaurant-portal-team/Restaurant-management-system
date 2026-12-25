@@ -4,17 +4,24 @@ import {
   isValidElement,
   type ReactElement,
   type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
   useId,
 } from 'react';
 import { cn } from '../../lib/cn';
 
 const controlClasses =
-  'block h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink transition-colors ' +
-  'placeholder:text-ink-muted focus:border-brand-500 disabled:cursor-not-allowed disabled:opacity-60 ' +
-  'aria-invalid:border-danger';
+  'block h-9 w-full rounded-lg border border-line bg-surface-raised px-3 text-sm text-ink shadow-xs ' +
+  'transition-[border-color,box-shadow] duration-150 placeholder:text-ink-muted/80 hover:border-line-strong ' +
+  'focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none ' +
+  'disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:opacity-70 aria-invalid:border-danger ' +
+  'aria-invalid:focus:ring-danger/15';
 
 export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(controlClasses, className)} {...props} />;
+}
+
+export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea className={cn(controlClasses, 'h-auto min-h-20 resize-y py-2 leading-relaxed', className)} {...props} />;
 }
 
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
@@ -61,7 +68,7 @@ export function FormField({ label, children, hint, error, required = false, clas
 
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-[0.8125rem] font-medium">
         {label}
         {required ? (
           <span className="ml-0.5 text-danger" aria-hidden="true">
@@ -69,14 +76,14 @@ export function FormField({ label, children, hint, error, required = false, clas
           </span>
         ) : null}
       </label>
-      <div className="mt-2">{control}</div>
+      <div className="mt-1.5">{control}</div>
       {hint ? (
-        <p id={hintId} className="mt-1.5 text-xs text-ink-muted">
+        <p id={hintId} className="mt-1 text-xs text-ink-muted">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} className="mt-1.5 text-xs font-medium text-danger">
+        <p id={errorId} className="mt-1 text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}

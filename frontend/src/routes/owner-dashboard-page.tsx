@@ -1,11 +1,12 @@
 import { type ReactNode, type SubmitEvent, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
 import { DataTable } from '../components/ui/data-table';
 import { FormField, Select, TextInput } from '../components/ui/form-field';
 import { Icon, type IconName } from '../components/ui/icon';
 import { PageHeader } from '../components/ui/page-header';
+import { SectionCard } from '../components/ui/section-card';
+import { StatCard } from '../components/ui/stat-card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
 import { StatusBadge } from '../components/ui/status-badge';
 import { useSession } from '../features/auth/use-auth';
@@ -47,7 +48,7 @@ function Change({ value }: { value: string | null }) {
   const flat = /^-?0\.0$/.test(value);
   const label = flat ? 'No change' : `${down ? 'Down' : 'Up'} ${value.replace('-', '')}%`;
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-surface-sunken px-2 py-0.5 text-xs font-semibold text-ink">
+    <span className="inline-flex items-center gap-1 rounded-full bg-surface-sunken px-1.5 py-px text-[0.6875rem] font-semibold text-ink">
       <span aria-hidden="true">{flat ? '→' : down ? '↓' : '↑'}</span>
       {label}
     </span>
@@ -66,15 +67,18 @@ function Kpi<T>({
   hint?: string;
 }) {
   return (
-    <Card className="flex animate-fade-up flex-col gap-2 p-5 motion-reduce:animate-none">
-      <h3 className="text-sm font-medium text-ink-muted">{label}</h3>
-      <p className="font-display text-2xl font-semibold tracking-tight tabular-nums">{format(metric.current)}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Change value={metric.changePercent} />
-        <span className="text-xs text-ink-muted">previous: {format(metric.previous)}</span>
-      </div>
-      {hint ? <p className="text-xs text-pretty text-ink-muted">{hint}</p> : null}
-    </Card>
+    <StatCard
+      labelAs="h3"
+      label={label}
+      value={format(metric.current)}
+      hint={hint}
+      footer={
+        <>
+          <Change value={metric.changePercent} />
+          <span className="text-ink-muted">previous: {format(metric.previous)}</span>
+        </>
+      }
+    />
   );
 }
 
@@ -97,25 +101,26 @@ function LiveCard({
     <Link
       to={to}
       className={cn(
-        'group flex animate-fade-up items-start gap-4 rounded-(--radius-card) border border-line bg-surface-raised p-5',
-        'shadow-(--shadow-card) transition-[border-color,transform] duration-200 hover:-translate-y-0.5',
-        'hover:border-brand-400 motion-reduce:animate-none motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+        'group flex min-w-0 animate-fade-up items-start justify-between gap-3 rounded-(--radius-card) border border-line',
+        'bg-surface-raised p-4 shadow-(--shadow-card) transition-[border-color,box-shadow,transform] duration-200',
+        'hover:-translate-y-px hover:border-brand-300 hover:shadow-(--shadow-pop) dark:hover:border-brand-700',
+        'motion-reduce:animate-none motion-reduce:transition-none motion-reduce:hover:translate-y-0',
       )}
     >
+      <span className="min-w-0">
+        <span className="block text-[0.8125rem] font-medium text-ink-muted">{label}</span>
+        <span className="mt-1 block text-2xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">{value}</span>
+        {note ? <span className="mt-1 block text-xs text-ink-muted">{note}</span> : null}
+      </span>
       <span
         className={cn(
-          'grid size-11 shrink-0 place-items-center rounded-2xl',
+          'grid size-8 shrink-0 place-items-center rounded-lg transition-colors',
           tone === 'attention' && value > 0
             ? 'bg-warning/12 text-warning'
-            : 'bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200',
+            : 'bg-brand-50 text-brand-700 dark:bg-brand-900/45 dark:text-brand-200',
         )}
       >
-        <Icon name={icon} className="size-5" />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-sm text-ink-muted">{label}</span>
-        <span className="block font-display text-2xl font-semibold tabular-nums">{value}</span>
-        {note ? <span className="block text-xs text-ink-muted">{note}</span> : null}
+        <Icon name={icon} className="size-4" />
       </span>
     </Link>
   );
@@ -124,14 +129,14 @@ function LiveCard({
 function Operational({ data }: { data: OwnerDashboard['operational'] }) {
   const stock = data.lowStockIngredients + data.outOfStockIngredients;
   return (
-    <section aria-labelledby="live-heading" className="space-y-4">
+    <section aria-labelledby="live-heading" className="space-y-3">
       <div>
-        <h2 id="live-heading" className="font-display text-xl font-semibold">
+        <h2 id="live-heading" className="text-base font-semibold">
           Right now
         </h2>
-        <p className="text-sm text-ink-muted">Current orders and stock. These do not change with the selected period.</p>
+        <p className="text-xs text-ink-muted">Live orders and stock, independent of the selected period.</p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <LiveCard label="Waiting for kitchen" value={data.pendingOrders} icon="flame" to="/owner/orders" />
         <LiveCard label="Preparing" value={data.preparingOrders} icon="clock" to="/owner/orders" />
         <LiveCard label="Ready to serve" value={data.readyOrders} icon="checkCircle" to="/owner/orders" />
@@ -184,8 +189,8 @@ function PeriodPicker({
   }
 
   return (
-    <form onSubmit={apply} className="flex flex-wrap items-end gap-3" aria-label="Reporting period">
-      <FormField label="Period" className="w-48">
+    <form onSubmit={apply} className="flex flex-wrap items-end gap-2" aria-label="Reporting period">
+      <FormField label="Period" className="w-44">
         <Select value={period} onChange={(e) => {
             select(e.target.value as PeriodKey);
           }}>
@@ -198,12 +203,12 @@ function PeriodPicker({
       </FormField>
       {period === 'custom' ? (
         <>
-          <FormField label="From" className="w-44">
+          <FormField label="From" className="w-40">
             <TextInput type="date" value={from} max={today} min="2020-01-01" onChange={(e) => {
                 setFrom(e.target.value);
               }} />
           </FormField>
-          <FormField label="To" className="w-44" error={error}>
+          <FormField label="To" className="w-40" error={error}>
             <TextInput type="date" value={to} max={today} min="2020-01-01" onChange={(e) => {
                 setTo(e.target.value);
               }} />
@@ -226,12 +231,12 @@ function Financial({ data }: { data: OwnerDashboard }) {
       ? 'up to the same point in time, because the selected period is still running'
       : 'the whole previous period';
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-ink-muted">
+    <div className="space-y-3">
+      <p className="text-xs text-ink-muted">
         <span className="font-medium text-ink">{range(period.from, period.to)}</span>
         {period.complete ? '' : ' (so far)'} compared with {range(period.comparison.from, period.comparison.to)}, {basis}.
       </p>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3">
         <Kpi
           label="Paid sales"
           metric={financial.paidSales}
@@ -266,7 +271,9 @@ function Financial({ data }: { data: OwnerDashboard }) {
 function TopDishes({ dishes }: { dishes: OwnerDashboard['topDishes'] }) {
   return (
     <DataTable
+      className="rounded-none border-x-0 border-b-0 shadow-none"
       caption="Top selling dishes"
+      captionHidden
       columns={[
         { key: 'rank', header: '#', cell: (d) => d.rank },
         { key: 'name', header: 'Dish', cell: (d) => <span className="font-medium">{d.name}</span> },
@@ -290,9 +297,9 @@ function RecentOrders({ orders }: { orders: OwnerDashboard['recentOrders'] }) {
   return (
     <ul className="divide-y divide-line">
       {orders.map((order) => (
-        <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+        <li key={order.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5">
           <div className="min-w-0">
-            <p className="font-semibold">
+            <p className="text-[0.8125rem] font-semibold">
               #{order.orderNumber} <span className="font-normal text-ink-muted">· {tableName(order.table)}</span>
             </p>
             <p className="text-xs text-ink-muted">
@@ -314,18 +321,18 @@ function RecentOrders({ orders }: { orders: OwnerDashboard['recentOrders'] }) {
 
 function LoadingDashboard() {
   return (
-    <div className="space-y-6" aria-busy="true">
+    <div className="space-y-5" aria-busy="true">
       <p className="sr-only" role="status">
         Loading dashboard…
       </p>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-24" />
+          <Skeleton key={i} className="h-[5.5rem]" />
         ))}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-32" />
+          <Skeleton key={i} className="h-28" />
         ))}
       </div>
       <Skeleton className="h-64" />
@@ -343,20 +350,22 @@ export function OwnerDashboardPage() {
   const timeZone = data?.timezone ?? DEFAULT_ZONE;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Owner workspace"
         title={firstName ? `Welcome, ${firstName}` : 'Welcome'}
-        description="Live orders and stock, plus sales for the period you choose."
         actions={
-          <Link to="/owner/orders" className={cn(linkClass, 'inline-flex items-center gap-2')}>
-            <Icon name="orders" className="size-4" />
+          <Link
+            to="/owner/orders"
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface-raised px-3.5 text-sm font-medium shadow-xs transition-colors hover:border-line-strong hover:bg-surface-sunken"
+          >
+            <Icon name="orders" className="size-4 text-ink-muted" />
             View all orders
           </Link>
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted" aria-live="polite">
+      <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted" aria-live="polite">
         {dashboard.dataUpdatedAt > 0 ? (
           <span>
             Last updated <time dateTime={new Date(dashboard.dataUpdatedAt).toISOString()}>
@@ -388,13 +397,13 @@ export function OwnerDashboardPage() {
 
       {data ? <Operational data={data.operational} /> : null}
 
-      <section aria-labelledby="sales-heading" className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+      <section aria-labelledby="sales-heading" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 id="sales-heading" className="font-display text-xl font-semibold">
+            <h2 id="sales-heading" className="text-base font-semibold">
               Sales and orders
             </h2>
-            <p className="text-sm text-ink-muted">Figures for the selected period, compared with the period before.</p>
+            <p className="text-xs text-ink-muted">The selected period, compared with the one before.</p>
           </div>
           <PeriodPicker query={query} timeZone={timeZone} onChange={setQuery} />
         </div>
@@ -402,47 +411,46 @@ export function OwnerDashboardPage() {
       </section>
 
       {data ? (
-        <div className="grid gap-6 xl:grid-cols-2">
-          <Card className="space-y-4">
-            <div>
-              <h2 className="font-display text-lg font-semibold">
-                {data.salesChart.kind === 'SEVEN_DAY_TREND' ? 'Seven-day sales trend' : 'Daily paid sales'}
-              </h2>
-              <p className="text-sm text-ink-muted">
+        // grid-cols-1 = minmax(0, 1fr): a wide table in one card can no longer stretch the shared column (MP4 fix).
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <SectionCard
+            title={data.salesChart.kind === 'SEVEN_DAY_TREND' ? 'Seven-day sales trend' : 'Daily paid sales'}
+            description={
+              <>
                 {range(data.salesChart.from, data.salesChart.to)}
                 {data.salesChart.kind === 'SEVEN_DAY_TREND'
                   ? ' · a separate trend, not today’s total'
                   : ' · the selected period'}
-              </p>
-            </div>
+              </>
+            }
+          >
             <SalesChart
               days={data.salesChart.days}
               title={`Paid sales per day, ${range(data.salesChart.from, data.salesChart.to)}`}
             />
-          </Card>
-          <Card className="space-y-4">
-            <div>
-              <h2 className="font-display text-lg font-semibold">Top selling dishes</h2>
-              <p className="text-sm text-ink-muted">
-                By quantity in paid orders of the selected period. Gross sales use the prices at order time, before
-                discounts, so they are not the same as paid sales.
-              </p>
-            </div>
+          </SectionCard>
+          <SectionCard
+            flush
+            title="Top selling dishes"
+            description="By quantity in paid orders. Gross sales use order-time prices before discounts, so they differ from paid sales."
+          >
             <TopDishes dishes={data.topDishes} />
-          </Card>
+          </SectionCard>
         </div>
       ) : null}
 
       {data ? (
-        <Card className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-semibold">Recent orders</h2>
-            <Link to="/owner/orders" className={linkClass}>
+        <SectionCard
+          title="Recent orders"
+          bodyClassName="pt-1"
+          actions={
+            <Link to="/owner/orders" className={cn(linkClass, 'text-[0.8125rem]')}>
               All orders
             </Link>
-          </div>
+          }
+        >
           <RecentOrders orders={data.recentOrders} />
-        </Card>
+        </SectionCard>
       ) : null}
     </div>
   );

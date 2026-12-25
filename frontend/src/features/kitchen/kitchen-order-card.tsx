@@ -37,16 +37,20 @@ export function KitchenOrderCard({
   const elapsed = waitingText(timing.since, now);
   return (
     <li className="animate-fade-up">
-      <Card className="flex h-full flex-col gap-4 p-5" aria-labelledby={titleId} role="region">
+      <Card
+        className="flex h-full flex-col gap-3 p-4 transition-[border-color,box-shadow] duration-200 hover:border-line-strong"
+        aria-labelledby={titleId}
+        role="region"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 id={titleId} className="font-display text-xl font-semibold tracking-tight">
+            <h3 id={titleId} className="text-[1.0625rem] leading-snug font-semibold tracking-[-0.01em]">
               Order #{order.orderNumber}
             </h3>
             <p
               className={cn(
-                'mt-1 flex items-center gap-1.5',
-                prominentTable ? 'text-lg font-semibold' : 'text-sm text-ink-muted',
+                'mt-0.5 flex items-center gap-1.5',
+                prominentTable ? 'text-base font-semibold' : 'text-[0.8125rem] text-ink-muted',
               )}
             >
               <Icon name="table" className="size-4 shrink-0" />
@@ -56,8 +60,8 @@ export function KitchenOrderCard({
           <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
         </div>
 
-        <p className="flex items-center gap-1.5 text-sm text-ink-muted">
-          <Icon name="clock" className="size-4" />
+        <p className="flex items-center gap-1.5 text-[0.8125rem] text-ink-muted">
+          <Icon name="clock" className="size-4 shrink-0" />
           <span>
             {timing.label} <time dateTime={timing.since}>{timeFormat.format(new Date(timing.since))}</time>
             {' · '}
@@ -67,17 +71,17 @@ export function KitchenOrderCard({
           </span>
         </p>
 
-        <ul aria-label={`Dishes in order #${String(order.orderNumber)}`} className="flex-1 space-y-2">
+        <ul aria-label={`Dishes in order #${String(order.orderNumber)}`} className="flex-1 space-y-1.5">
           {order.items.map((item, index) => (
-            <li key={`${item.name}-${String(index)}`} className="rounded-xl bg-surface-sunken px-3 py-2">
+            <li key={`${item.name}-${String(index)}`} className="rounded-lg border border-line/70 bg-surface-sunken/70 px-3 py-2">
               <p className="flex items-center gap-2">
-                <span className="min-w-8 font-display text-lg font-semibold text-brand">{item.quantity}×</span>
+                <span className="min-w-8 text-base font-bold text-brand-700 tabular-nums dark:text-brand-300">{item.quantity}×</span>
                 {/* Maintenance Phase 3 (D5): compact, lazy thumbnail only when the dish has a published image. */}
                 {item.imageUrl ? <DishThumbnail url={item.imageUrl} className="size-9 rounded-lg" /> : null}
-                <span className="font-medium">{item.name}</span>
+                <span className="text-sm font-medium">{item.name}</span>
               </p>
               {item.instructions !== null && (
-                <p className="mt-1 ml-10 text-sm break-words text-ink-muted italic">Note: {item.instructions}</p>
+                <p className="mt-1 ml-10 text-[0.8125rem] break-words text-ink-muted italic">Note: {item.instructions}</p>
               )}
             </li>
           ))}
@@ -103,6 +107,8 @@ export function KitchenActionButton({ label, busyLabel, ariaLabel, icon, busy, o
     <Button
       // aria-disabled (not disabled) while busy: a disabled button drops keyboard focus to <body>.
       aria-disabled={busy}
+      // Kept large (44 px): the primary kitchen action is tapped on shared tablets, often in a hurry.
+      size="lg"
       className={cn('w-full', busy && 'cursor-wait opacity-80')}
       aria-label={ariaLabel}
       onClick={() => {

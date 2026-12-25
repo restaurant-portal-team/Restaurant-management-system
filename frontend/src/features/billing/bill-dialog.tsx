@@ -34,7 +34,11 @@ function FocusOnMount({ children, className }: { children: ReactNode; className?
 function Amount({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
     <div
-      className={strong ? 'flex justify-between gap-4 text-base font-semibold' : 'flex justify-between gap-4 text-sm'}
+      className={
+        strong
+          ? 'flex justify-between gap-4 border-t border-dashed border-line-strong pt-2 text-[0.9375rem] font-semibold'
+          : 'flex justify-between gap-4 text-[0.8125rem] text-ink-muted [&>dd]:text-ink'
+      }
     >
       <dt>{label}</dt>
       <dd className="tabular-nums">{value}</dd>
@@ -46,7 +50,7 @@ function BillItems({ bill }: { bill: Bill }) {
   return (
     <ul aria-label="Dishes" className="divide-y divide-line">
       {bill.items.map((item, index) => (
-        <li key={`${item.name}-${String(index)}`} className="flex items-start justify-between gap-4 py-3">
+        <li key={`${item.name}-${String(index)}`} className="flex items-start justify-between gap-4 py-2 text-[0.8125rem]">
           <span className="min-w-0 break-words">
             <span className="font-medium">
               {item.quantity} × {item.name}
@@ -143,7 +147,7 @@ export function BillDialog({ order, onClose }: BillDialogProps) {
 
   const problemText =
     problem === null ? null : (
-      <p role="alert" className="rounded-xl border border-danger/40 bg-danger/8 p-3 text-sm">
+      <p role="alert" className="rounded-lg border border-danger/40 bg-danger/8 px-3 py-2.5 text-[0.8125rem]">
         {problem}
       </p>
     );
@@ -175,21 +179,21 @@ export function BillDialog({ order, onClose }: BillDialogProps) {
       <div className="space-y-4">
         {problemText}
         {justPaid ? (
-          <FocusOnMount className="flex items-center gap-2 rounded-xl border border-success/40 bg-success/8 p-3 text-sm font-medium">
+          <FocusOnMount className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/8 px-3 py-2.5 text-[0.8125rem] font-medium">
             <Icon name="check" className="size-4 shrink-0 text-success" />
             <span role="status">Payment of {formatPrice(payment.total)} recorded.</span>
           </FocusOnMount>
         ) : null}
         <BillItems bill={bill} />
-        <dl className="space-y-2 border-t border-line pt-3">
+        <dl className="space-y-1.5 rounded-lg bg-surface-sunken/70 px-3 py-2.5">
           <Amount label="Subtotal" value={formatPrice(bill.subtotal)} />
           {payment.discount === '0.00' ? null : <Amount label="Discount" value={`-${formatPrice(payment.discount)}`} />}
           <Amount strong label="Paid in cash" value={formatPrice(payment.total)} />
         </dl>
         {payment.discountReason === null ? null : (
-          <p className="text-sm break-words text-ink-muted">Discount reason: {payment.discountReason}</p>
+          <p className="text-[0.8125rem] break-words text-ink-muted">Discount reason: {payment.discountReason}</p>
         )}
-        <p className="text-sm text-ink-muted">
+        <p className="text-xs text-ink-muted">
           Recorded by {payment.recordedBy} ·{' '}
           <time dateTime={payment.paidAt}>{dateTime.format(new Date(payment.paidAt))}</time>
         </p>
@@ -205,7 +209,7 @@ export function BillDialog({ order, onClose }: BillDialogProps) {
             window.print();
           }}
         >
-          <Icon name="receipt" className="size-4" />
+          <Icon name="printer" className="size-4" />
           Print receipt
         </Button>
       </>
@@ -214,10 +218,12 @@ export function BillDialog({ order, onClose }: BillDialogProps) {
     body = <p className="text-sm">This order cannot be paid now. Only served orders can be paid.</p>;
   } else if (confirming && total !== null) {
     body = (
-      <FocusOnMount className="space-y-4">
-        <p className="text-sm text-ink-muted">Cash to collect</p>
-        <p className="font-display text-3xl font-semibold tabular-nums">{formatPrice(total)}</p>
-        <p className="text-sm">
+      <FocusOnMount className="space-y-3">
+        <div className="rounded-lg border border-line bg-surface-sunken/70 px-4 py-3 text-center">
+          <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">Cash to collect</p>
+          <p className="mt-0.5 text-3xl font-semibold tracking-[-0.02em] tabular-nums">{formatPrice(total)}</p>
+        </div>
+        <p className="text-[0.8125rem]">
           Confirm only after you have received the cash. A recorded payment cannot be changed or undone here.
         </p>
         {problemText}
@@ -282,7 +288,7 @@ export function BillDialog({ order, onClose }: BillDialogProps) {
             </FormField>
           )}
         </form>
-        <dl className="space-y-2" aria-live="polite">
+        <dl className="space-y-1.5 rounded-lg bg-surface-sunken/70 px-3 py-2.5" aria-live="polite">
           <Amount label="Subtotal" value={formatPrice(bill.subtotal)} />
           {amounts?.ok === true && hasDiscount ? (
             <Amount label="Discount" value={`-${formatPrice(amounts.discount)}`} />
@@ -295,6 +301,7 @@ export function BillDialog({ order, onClose }: BillDialogProps) {
       <>
         {footer}
         <Button key="review" type="submit" form="bill-form">
+          <Icon name="wallet" className="size-4" />
           Take cash payment
         </Button>
       </>

@@ -17,14 +17,14 @@ export function ThemeToggle({ className }: { className?: string }) {
   const name = useId();
   const preference = useThemePreference();
   return (
-    <fieldset className={cn('flex shrink-0 rounded-xl border border-line bg-surface-sunken p-0.5', className)}>
+    <fieldset className={cn('flex shrink-0 rounded-lg border border-line bg-surface-sunken p-0.5', className)}>
       <legend className="sr-only">Colour theme</legend>
       {OPTIONS.map((option) => (
         <label
           key={option.value}
           title={option.label}
           className={cn(
-            'grid size-9 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors',
+            'grid size-7 cursor-pointer place-items-center rounded-md text-ink-muted transition-colors',
             'hover:text-ink has-checked:bg-surface-raised has-checked:text-ink has-checked:shadow-(--shadow-card)',
             'has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-brand-500',
             'motion-reduce:transition-none',
@@ -40,7 +40,7 @@ export function ThemeToggle({ className }: { className?: string }) {
             }}
             className="sr-only"
           />
-          <Icon name={option.icon} className="size-4" />
+          <Icon name={option.icon} className="size-3.5" />
           <span className="sr-only">{option.label}</span>
         </label>
       ))}

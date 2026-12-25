@@ -2,8 +2,8 @@
 
 Status of this document: written during F21 (Final integration, quality and handover), 2026-12-25. It describes the
 application **as implemented** and separates it clearly from **planned** work. It is not a production-readiness
-statement and not a security clearance: S3 image management, UI/UX modernization,
-database permission hardening and the final regression and security verification are still open.
+statement and not a security clearance: live AWS S3 infrastructure, database permission hardening and the final
+regression and security verification are still open (UI/UX modernization: Maintenance Phase 4, completed 2026-12-25).
 
 Authoritative records: `docs/implementation-plan.txt` (scope, decisions, verification history), `docs/progress-tracker.txt`
 (task checklist), `docs/api-endpoints.txt` (API contracts), `docs/endpoints.txt` (one line per implemented route),
@@ -139,7 +139,7 @@ PHASE 21.
 | 1 | Dependency security remediation | **COMPLETED 2026-12-25**: cross-spawn 7.1.2, minimatch 11.0.12 and brace-expansion 5.0.13 are outside every published advisory range; audits 0 (backend, frontend, lambda); no change needed |
 | 2 | Lambda/SQS/SES removal | **COMPLETED 2026-12-25**: code, dependency and `notification_outbox` removed; restaurant_test and restaurant_dev migrated (human: verify-roles 24/24, test:db 52/52); F17 closed as dashboard-only. AWS infrastructure cleanup remains human-owned. Scope: permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS publishers/consumers/DLQ, SES code, e-mail-only DynamoDB deduplication, outbox relay and retries, related dependencies, env vars, scripts, tests and docs) while preserving dashboard low-stock alerts, S3 requirements, migrations and audit records; schema removal needs separate approval; F17 AWS Gate 5 superseded |
 | 3 | S3 image management | **COMPLETED 2026-12-25 (application-side scope)**: verified locally (fake S3, restaurant_test); restaurant_dev migrated by the owner (verify-roles 24/24, test:db 53/53); live AWS **PENDING INFRASTRUCTURE** (Terraform, human-owned; `docs/s3-integration-contract.md` section 11). Scope: restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download; RBAC; validation; replace/delete; non-Lambda optimization; staging, verification and promotion; least-privilege AWS access |
-| 4 | UI/UX modernization | website-wide design pass including the F20 outstanding items and page-level Light/Dark/System checks |
+| 4 | UI/UX modernization | **COMPLETED 2026-12-25 (application-side scope)**: Restonex brand and Ember & Stone design system, self-hosted Inter/Fraunces and auth photography, compact responsive layouts, collapsible navigation, all four portals modernized, shared UI components; frontend only (no backend logic, migration or infrastructure change). Open for Maintenance Phase 6: real mobile/tablet and 1440/1920 px viewports, real hidden tab, theme first-paint flash, OS reduced motion, rendered contrast, print preview. Performance (route splitting, on-demand carousel images) needs separate approval |
 | 5 | Database permission hardening and deferred security | S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required), S-F16-1 (UPDATE on payments); F02 S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure, fresh schema-check, backup and restore verification |
 | 6 | Final integration, regression and security verification | full suites including `test:db`, deployment CSP, real devices, actual hidden-tab and browser "Mark Ready" checks, OWASP Top 10 / API Top 10 regression, remaining acceptance checks |
 

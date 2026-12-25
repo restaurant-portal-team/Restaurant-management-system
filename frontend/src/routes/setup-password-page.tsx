@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { type SubmitEvent, useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
+import { TextInput } from '../components/ui/form-field';
 import { Icon } from '../components/ui/icon';
 import { Spinner } from '../components/ui/spinner';
 import { completeSetup } from '../features/staff/staff-api';
@@ -52,15 +52,15 @@ export function SetupPasswordPage() {
 
   if (setup.isSuccess) {
     return (
-      <div className="mx-auto max-w-md animate-fade-up py-6 text-center sm:py-12">
-        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-success/12 text-success">
-          <Icon name="checkCircle" className="size-7" />
+      <div className="w-full max-w-[22.5rem] animate-fade-up text-center">
+        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-success/12 text-success">
+          <Icon name="checkCircle" className="size-6" />
         </span>
-        <h1 className="mt-5 font-display text-3xl font-semibold tracking-tight">Your account is ready</h1>
+        <h1 className="mt-4 font-serif text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">Your account is ready</h1>
         <p className="mt-2 text-sm text-ink-muted">Sign in with your email and the password you just created.</p>
         <Link
           to="/login"
-          className="mt-8 inline-flex h-11 items-center justify-center rounded-xl bg-brand-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700"
+          className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700"
         >
           Go to sign in
         </Link>
@@ -70,11 +70,11 @@ export function SetupPasswordPage() {
 
   if (token === null) {
     return (
-      <div role="alert" className="mx-auto max-w-md animate-fade-up py-6 text-center sm:py-12">
-        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-danger/12 text-danger">
-          <Icon name="alert" className="size-7" />
+      <div role="alert" className="w-full max-w-[22.5rem] animate-fade-up text-center">
+        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-danger/12 text-danger">
+          <Icon name="alert" className="size-6" />
         </span>
-        <h1 className="mt-5 font-display text-3xl font-semibold tracking-tight">This setup link is not valid</h1>
+        <h1 className="mt-4 font-serif text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">This setup link is not valid</h1>
         <p className="mt-2 text-sm text-ink-muted">
           Open the full link you received, or ask the owner for a new one. Links work once and expire after 24 hours.
         </p>
@@ -111,37 +111,30 @@ export function SetupPasswordPage() {
   }
 
   const busy = setup.isPending;
-  const inputClass =
-    'block h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm transition-colors focus:border-brand-500 disabled:opacity-60';
 
   return (
-    <div className="mx-auto max-w-md animate-fade-up py-6 sm:py-12">
-      <div className="mb-8 text-center">
-        <p className="text-sm font-semibold tracking-wide text-brand-700 uppercase dark:text-brand-300">
-          Staff account
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Set up your account</h1>
-        <p className="mt-2 text-sm text-ink-muted">Choose the password you will use to sign in.</p>
-      </div>
+    <div className="w-full max-w-[22.5rem] animate-fade-up">
+      <h1 className="font-serif text-[1.75rem] leading-tight font-semibold tracking-[-0.02em]">Set up your account</h1>
+      <p className="mt-1.5 text-sm text-ink-muted">Choose the password you will use to sign in.</p>
 
-      <Card>
+      <div className="mt-6">
         <form noValidate onSubmit={handleSubmit} aria-describedby={formError ? errorId : undefined}>
           {formError ? (
             <p
               id={errorId}
               role="alert"
-              className="mb-5 rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger"
+              className="mb-4 rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger"
             >
               {formError}
             </p>
           ) : null}
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div>
-              <label htmlFor={passwordId} className="block text-sm font-medium">
+              <label htmlFor={passwordId} className="block text-[0.8125rem] font-medium">
                 New password
               </label>
-              <div className="relative mt-2">
-                <input
+              <div className="relative mt-1.5">
+                <TextInput
                   id={passwordId}
                   type={show ? 'text' : 'password'}
                   autoComplete="new-password"
@@ -154,7 +147,7 @@ export function SetupPasswordPage() {
                   onChange={(e) => {
                     setPassword(e.target.value);
                   }}
-                  className={`${inputClass} pr-20`}
+                  className="h-10 pr-16"
                 />
                 <button
                   type="button"
@@ -163,23 +156,23 @@ export function SetupPasswordPage() {
                   }}
                   aria-pressed={show}
                   aria-controls={`${passwordId} ${confirmId}`}
-                  className="absolute inset-y-1.5 right-1.5 rounded-lg px-3 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink"
+                  className="absolute inset-y-1 right-1 rounded-md px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink"
                 >
                   {show ? 'Hide' : 'Show'}
                 </button>
               </div>
               <p
                 id={hintId}
-                className={`mt-1.5 text-xs transition-colors ${password.length >= MIN_LENGTH ? 'text-success' : 'text-ink-muted'}`}
+                className={`mt-1 text-xs transition-colors ${password.length >= MIN_LENGTH ? 'text-success' : 'text-ink-muted'}`}
               >
                 At least {MIN_LENGTH} characters. A short sentence is easy to remember and hard to guess.
               </p>
             </div>
             <div>
-              <label htmlFor={confirmId} className="block text-sm font-medium">
+              <label htmlFor={confirmId} className="block text-[0.8125rem] font-medium">
                 Confirm password
               </label>
-              <input
+              <TextInput
                 id={confirmId}
                 type={show ? 'text' : 'password'}
                 autoComplete="new-password"
@@ -190,16 +183,16 @@ export function SetupPasswordPage() {
                 onChange={(e) => {
                   setConfirm(e.target.value);
                 }}
-                className={`${inputClass} mt-2`}
+                className="mt-1.5 h-10"
               />
             </div>
           </div>
-          <Button type="submit" className="mt-7 h-11 w-full" disabled={busy}>
+          <Button type="submit" size="lg" className="mt-6 w-full" disabled={busy}>
             {busy ? <Spinner label="Setting password" /> : null}
             {busy ? 'Setting password…' : 'Set password'}
           </Button>
         </form>
-      </Card>
+      </div>
     </div>
   );
 }

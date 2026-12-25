@@ -27,7 +27,10 @@ export function AlertList({ alerts, busy, onRead, onNavigate }: AlertListProps) 
         return (
           <li
             key={alert.id}
-            className={cn('flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4', !alert.isRead && 'bg-brand-500/6')}
+            className={cn(
+              'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors',
+              !alert.isRead && 'bg-brand-500/6 shadow-[inset_3px_0_0_var(--color-brand-500)]',
+            )}
           >
             <div className="min-w-0 flex-1 basis-56">
               <p className="flex flex-wrap items-center gap-2">
@@ -41,18 +44,18 @@ export function AlertList({ alerts, busy, onRead, onNavigate }: AlertListProps) 
                   <span className="text-xs font-semibold text-brand-700 dark:text-brand-200">New</span>
                 )}
               </p>
-              <p className="mt-1 text-sm text-ink-muted">
+              <p className="mt-0.5 text-[0.8125rem] text-ink-muted">
                 {formatQuantity(alert.stockQuantity)} {unit} left, minimum {formatQuantity(alert.minimumStock)} {unit}
               </p>
               <p className="mt-0.5 text-xs text-ink-muted">
                 Since <time dateTime={alert.openedAt}>{dateTime.format(new Date(alert.openedAt))}</time>
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {alert.isRead ? null : (
                 <Button
                   variant="ghost"
-                  className="h-11"
+                  size="sm"
                   disabled={busy}
                   aria-label={`Mark ${alert.ingredientName} as read`}
                   onClick={() => {
@@ -67,7 +70,7 @@ export function AlertList({ alerts, busy, onRead, onNavigate }: AlertListProps) 
                 to={RESTOCK_PATH}
                 onClick={onNavigate}
                 aria-label={`Restock ${alert.ingredientName}`}
-                className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-surface-raised px-4 text-sm font-medium transition-colors hover:bg-surface-sunken"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-raised px-3 text-[0.8125rem] font-medium shadow-xs transition-colors hover:border-line-strong hover:bg-surface-sunken"
               >
                 <Icon name="plus" className="size-4" />
                 Restock

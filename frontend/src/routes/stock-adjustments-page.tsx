@@ -169,7 +169,7 @@ export function StockAdjustmentsPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Inventory"
         title="Stock In & Adjustments"
@@ -195,14 +195,14 @@ export function StockAdjustmentsPage() {
           description="Add an ingredient first, then record its stock here."
         />
       ) : (
-        <Card className="space-y-6">
+        <Card className="max-w-3xl space-y-5">
           <div>
-            <label htmlFor={selectId} className="block text-sm font-medium">
+            <label htmlFor={selectId} className="block text-[0.8125rem] font-medium">
               Ingredient
             </label>
             <Select
               id={selectId}
-              className="mt-2"
+              className="mt-1.5"
               value={ingredientId ?? ''}
               disabled={locked}
               onChange={(e) => {
@@ -228,16 +228,20 @@ export function StockAdjustmentsPage() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-sunken px-4 py-3">
-                <span className="text-sm text-ink-muted">Current stock</span>
-                <span className="font-display text-xl font-semibold tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line bg-surface-sunken/70 px-3.5 py-2.5">
+                <span className="text-[0.8125rem] text-ink-muted">Current stock</span>
+                <span className="text-lg font-semibold tracking-[-0.01em] tabular-nums">
                   {amount(summary.stockQuantity, summary.unit)}
                 </span>
                 <StatusBadge tone={STATUS_TONE[summary.stockStatus]}>{STATUS_LABEL[summary.stockStatus]}</StatusBadge>
                 <span className="text-xs text-ink-muted">Minimum {amount(summary.minimumStock, summary.unit)}</span>
               </div>
 
-              <div role="tablist" aria-label="Type of change" className="flex flex-wrap gap-2">
+              <div
+                role="tablist"
+                aria-label="Type of change"
+                className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-line bg-surface-sunken p-1"
+              >
                 {TABS.map((tab) => (
                   <button
                     key={tab.type}
@@ -251,10 +255,11 @@ export function StockAdjustmentsPage() {
                       resetForm();
                     }}
                     className={cn(
-                      'inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors disabled:opacity-60',
+                      'inline-flex h-8 items-center rounded-md px-3 text-[0.8125rem] font-medium transition-[background-color,color,box-shadow] duration-150',
+                      'disabled:cursor-not-allowed disabled:opacity-60',
                       type === tab.type
-                        ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-100'
-                        : 'border-line text-ink-muted hover:bg-surface-sunken hover:text-ink',
+                        ? 'bg-surface-raised text-ink shadow-(--shadow-card) ring-1 ring-line'
+                        : 'text-ink-muted hover:text-ink',
                     )}
                   >
                     {tab.label}
@@ -262,13 +267,13 @@ export function StockAdjustmentsPage() {
                 ))}
               </div>
 
-              <form noValidate onSubmit={handleSubmit} className="space-y-5" aria-busy={busy}>
-                <p className="text-sm text-ink-muted">{TABS.find((t) => t.type === type)?.hint}</p>
+              <form noValidate onSubmit={handleSubmit} className="space-y-4" aria-busy={busy}>
+                <p className="text-[0.8125rem] text-ink-muted">{TABS.find((t) => t.type === type)?.hint}</p>
                 <div>
-                  <label htmlFor={amountId} className="block text-sm font-medium">
+                  <label htmlFor={amountId} className="block text-[0.8125rem] font-medium">
                     {type === 'ADJUSTMENT' ? 'Counted stock' : 'Amount'}
                   </label>
-                  <div className="mt-2 flex gap-2">
+                  <div className="mt-1.5 flex gap-2">
                     <TextInput
                       id={amountId}
                       inputMode="decimal"
@@ -291,7 +296,7 @@ export function StockAdjustmentsPage() {
                       onChange={(e) => {
                         setInputUnit(e.target.value as InputUnit);
                       }}
-                      className="h-11 w-24 shrink-0 rounded-xl border border-line bg-surface px-3 text-sm"
+                      className="h-9 w-24 shrink-0 rounded-lg border border-line bg-surface-raised px-2.5 text-sm shadow-xs transition-[border-color,box-shadow] hover:border-line-strong focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:opacity-70"
                     >
                       {INPUT_UNITS[summary.unit].map((u) => (
                         <option key={u} value={u}>
@@ -327,7 +332,7 @@ export function StockAdjustmentsPage() {
                 {outcome?.kind === 'rejected' ? (
                   <p
                     role="alert"
-                    className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger"
+                    className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem] text-danger"
                   >
                     {outcome.status === 409
                       ? `${outcome.message} The current stock has been reloaded above - review it before entering a new change.`
@@ -338,7 +343,7 @@ export function StockAdjustmentsPage() {
                 {unknown ? (
                   <div
                     role="alert"
-                    className="space-y-3 rounded-xl border border-warning/40 bg-warning/12 px-4 py-3 text-sm text-warning"
+                    className="space-y-2.5 rounded-lg border border-warning/40 bg-warning/12 px-3 py-2.5 text-[0.8125rem] text-warning"
                   >
                     <p className="flex gap-2">
                       <Icon name="alert" className="mt-0.5 size-4" />

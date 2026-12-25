@@ -69,23 +69,23 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
       className={cn(
-        'm-0 max-h-dvh max-w-none bg-transparent p-0 text-ink backdrop:bg-ink/40 backdrop:backdrop-blur-[2px]',
-        placement === 'center' && 'fixed inset-0 m-auto h-fit w-[min(32rem,calc(100vw-2rem))]',
+        'm-0 max-h-dvh max-w-none bg-transparent p-0 text-ink backdrop:bg-[#0d0c0b]/45 backdrop:backdrop-blur-[2px]',
+        placement === 'center' && 'fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))]',
         placement === 'left' && 'fixed inset-y-0 left-0 h-dvh w-[min(20rem,85vw)]',
       )}
     >
       {open ? (
         <div
           className={cn(
-            'flex flex-col bg-surface-raised shadow-(--shadow-card) motion-reduce:animate-none',
-            placement === 'center' && 'animate-fade-up rounded-(--radius-card) p-6',
+            'flex max-h-[inherit] flex-col bg-surface-raised shadow-(--shadow-pop) motion-reduce:animate-none',
+            placement === 'center' && 'animate-scale-in rounded-(--radius-card) border border-line p-5',
             placement === 'left' && 'h-full animate-slide-in-left border-r border-line p-4',
             className,
           )}
         >
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h2 id={titleId} className="font-display text-lg font-semibold">
+              <h2 id={titleId} className="text-base leading-snug font-semibold">
                 {title}
               </h2>
               {description ? (
@@ -98,13 +98,13 @@ export function Dialog({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink"
+              className="-mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink"
             >
-              <Icon name="close" />
+              <Icon name="close" className="size-4" />
             </button>
           </div>
           {children ? <div className="mt-4 min-h-0 flex-1 overflow-y-auto">{children}</div> : null}
-          {footer ? <div className="mt-6 flex flex-wrap justify-end gap-2">{footer}</div> : null}
+          {footer ? <div className="mt-5 flex flex-wrap justify-end gap-2">{footer}</div> : null}
         </div>
       ) : null}
     </dialog>

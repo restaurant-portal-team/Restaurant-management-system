@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
 import { Icon, type IconName } from '../components/ui/icon';
+import { IconButton } from '../components/ui/icon-button';
 import { PageHeader } from '../components/ui/page-header';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
 import { useSession } from '../features/auth/use-auth';
@@ -27,11 +27,12 @@ import { cn } from '../lib/cn';
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 const cardClass = cn(
-  'flex animate-fade-up items-start gap-4 rounded-(--radius-card) border border-line bg-surface-raised p-5',
+  'flex min-w-0 animate-fade-up items-start gap-3.5 rounded-(--radius-card) border border-line bg-surface-raised p-4',
   'shadow-(--shadow-card) motion-reduce:animate-none',
 );
 const linkClass = cn(
-  'group transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-brand-400',
+  'group transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-brand-300',
+  'hover:shadow-(--shadow-pop) dark:hover:border-brand-700',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
   'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
 );
@@ -57,13 +58,15 @@ interface Metric {
 function CardBody({ metric }: { metric: Metric }) {
   return (
     <>
-      <span className={cn('grid size-11 shrink-0 place-items-center rounded-2xl', metric.tone)}>
+      <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', metric.tone)}>
         <Icon name={metric.icon} className="size-5" />
       </span>
       <span className="min-w-0">
-        <span className="block text-sm text-ink-muted">{metric.label}</span>
-        <span className="block font-display text-2xl font-semibold tabular-nums">{metric.value}</span>
-        <span className="block text-xs text-ink-muted">{metric.note}</span>
+        <span className="block text-[0.8125rem] font-medium text-ink-muted">{metric.label}</span>
+        <span className="mt-0.5 block text-2xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">
+          {metric.value}
+        </span>
+        <span className="mt-0.5 block text-xs text-ink-muted">{metric.note}</span>
       </span>
     </>
   );
@@ -86,11 +89,11 @@ function SummaryCards({ data }: { data: WaiterDashboard }) {
       note: `Business day ${formatDay(data.businessDate, fullDay)}`, tone: BRAND },
   ];
   return (
-    <section aria-labelledby="waiter-now-heading" className="space-y-4">
-      <h2 id="waiter-now-heading" className="font-display text-xl font-semibold">
+    <section aria-labelledby="waiter-now-heading" className="space-y-3">
+      <h2 id="waiter-now-heading" className="text-base font-semibold">
         Right now
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3">
         {metrics.map((metric) =>
           metric.to === undefined ? (
             <div key={metric.label} role="group" aria-label={`${metric.label}: ${String(metric.value)}`} className={cardClass}>
@@ -127,13 +130,13 @@ function ReadyOrders({
   return (
     <ul className="divide-y divide-line">
       {orders.map((order) => (
-        <li key={order.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-3">
-          <span className="font-display text-lg font-semibold tabular-nums">#{order.orderNumber}</span>
-          <span className="text-sm">{kitchenTableName(order.table)}</span>
-          <span className="text-sm text-ink-muted">
+        <li key={order.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 py-2.5">
+          <span className="text-[0.9375rem] font-semibold tabular-nums">#{order.orderNumber}</span>
+          <span className="text-[0.8125rem]">{kitchenTableName(order.table)}</span>
+          <span className="text-[0.8125rem] text-ink-muted">
             {order.itemCount} {order.itemCount === 1 ? 'item' : 'items'}
           </span>
-          <span className="text-sm text-ink-muted sm:ml-auto">
+          <span className="text-[0.8125rem] text-ink-muted sm:ml-auto">
             Ready since <time dateTime={order.readyAt}>{clock.format(Date.parse(order.readyAt))}</time>
             {' · '}
             <span className="font-semibold text-ink">{waitingText(order.readyAt, now)}</span>
@@ -157,7 +160,7 @@ function ReadyOrders({
 function Loading() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading the waiter dashboard">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <Skeleton key={i} className="h-24" />
         ))}
@@ -250,7 +253,7 @@ export function WaiterDashboardPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Waiter workspace"
         title={firstName ? `Welcome, ${firstName}` : 'Welcome'}
@@ -268,7 +271,7 @@ export function WaiterDashboardPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted" aria-live="polite">
+      <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted" aria-live="polite">
         {data ? (
           <span>
             Figures as of <time dateTime={data.generatedAt}>{time.format(Date.parse(data.generatedAt))}</time>
@@ -288,23 +291,29 @@ export function WaiterDashboardPage() {
       </div>
 
       {notice !== null ? (
-        <p role="status" className="flex items-center justify-between gap-3 rounded-xl border border-success/30 bg-success/8 p-3 text-sm">
+        <p role="status" className="flex items-center justify-between gap-3 rounded-lg border border-success/30 bg-success/8 py-1.5 pr-1.5 pl-3 text-[0.8125rem]">
           {notice}
-          <Button variant="ghost" aria-label="Dismiss" onClick={() => {
-            setNotice(null);
-          }}>
-            <Icon name="close" className="size-4" />
-          </Button>
+          <IconButton
+            icon="close"
+            size="sm"
+            label="Dismiss"
+            onClick={() => {
+              setNotice(null);
+            }}
+          />
         </p>
       ) : null}
       {problem !== null ? (
-        <p role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger/8 p-3 text-sm">
+        <p role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger/8 py-1.5 pr-1.5 pl-3 text-[0.8125rem]">
           {problem}
-          <Button variant="ghost" aria-label="Dismiss" onClick={() => {
-            setProblem(null);
-          }}>
-            <Icon name="close" className="size-4" />
-          </Button>
+          <IconButton
+            icon="close"
+            size="sm"
+            label="Dismiss"
+            onClick={() => {
+              setProblem(null);
+            }}
+          />
         </p>
       ) : null}
 
@@ -319,16 +328,16 @@ export function WaiterDashboardPage() {
 
       {data ? <SummaryCards data={data} /> : null}
       {data ? (
-        <Card className="space-y-3">
+        <section className="min-w-0 space-y-2 rounded-(--radius-card) border border-line bg-surface-raised px-4 pt-3.5 pb-3 shadow-(--shadow-card) sm:px-5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h2 ref={listHeading} tabIndex={-1} className="font-display text-lg font-semibold focus:outline-none">
+              <h2 ref={listHeading} tabIndex={-1} className="text-[0.9375rem] font-semibold focus:outline-none">
                 Ready to serve
               </h2>
-              <p className="text-sm text-ink-muted">Longest waiting first · up to 8 orders</p>
+              <p className="mt-0.5 text-xs text-ink-muted">Longest waiting first · up to 8 orders</p>
             </div>
             {data.counts.ready > data.ready.length ? (
-              <Link to="/waiter/ready" className="text-sm font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">
+              <Link to="/waiter/ready" className="text-[0.8125rem] font-medium text-brand-700 underline-offset-4 hover:underline dark:text-brand-300">
                 See all {data.counts.ready} ready orders
               </Link>
             ) : null}
@@ -342,7 +351,7 @@ export function WaiterDashboardPage() {
               setTarget(toWaiterOrder(order));
             }}
           />
-        </Card>
+        </section>
       ) : null}
 
       <ConfirmServedDialog

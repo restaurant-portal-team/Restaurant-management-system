@@ -28,7 +28,7 @@ function scrollToCategory(id: string): void {
 
 function MenuSkeleton() {
   return (
-    <div aria-hidden="true" className="mt-8 grid gap-4 sm:grid-cols-2">
+    <div aria-hidden="true" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {[0, 1, 2, 3].map((i) => (
         <Skeleton key={i} className="h-36" />
       ))}
@@ -47,7 +47,7 @@ function TableNotice({ state }: { state: 'none' | 'invalid' | 'error' }) {
     <p
       role={state === 'none' ? 'note' : 'alert'}
       className={cn(
-        'mt-6 flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm',
+        'mt-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm',
         state === 'none' ? 'border-line bg-surface-sunken text-ink-muted' : 'border-danger/30 bg-danger/6 text-ink',
       )}
     >
@@ -121,7 +121,7 @@ export function CustomerMenuPage() {
       {tableState ? <TableNotice state={tableState} /> : null}
 
       {guest.lastOrder && count === 0 ? (
-        <p role="status" className="mt-6 flex flex-wrap items-center gap-2 rounded-2xl bg-success/10 px-4 py-3 text-sm">
+        <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm">
           <Icon name="checkCircle" className="size-5 text-success" />
           Order #{guest.lastOrder.orderNumber} was sent to the kitchen.
           <Link to="/cart" className="font-semibold text-brand-700 underline dark:text-brand-300">
@@ -138,7 +138,7 @@ export function CustomerMenuPage() {
         <MenuSkeleton />
       ) : menu.isError ? (
         <ErrorState
-          className="mt-8"
+          className="mt-6"
           message="The menu could not be loaded. Please check your connection."
           onRetry={() => {
             void menu.refetch();
@@ -146,7 +146,7 @@ export function CustomerMenuPage() {
         />
       ) : menu.data.length === 0 ? (
         <EmptyState
-          className="mt-8"
+          className="mt-6"
           icon="menuBook"
           title="The menu is being prepared"
           description="Please check back in a few minutes or ask a staff member."
@@ -155,14 +155,14 @@ export function CustomerMenuPage() {
         <>
           <nav
             aria-label="Menu categories"
-            className="sticky top-[4.5rem] z-20 -mx-4 mt-8 overflow-x-auto bg-surface/90 px-4 py-2 backdrop-blur-md sm:mx-0 sm:px-0"
+            className="sticky top-[var(--guest-header-h,4.5rem)] z-20 -mx-4 mt-5 overflow-x-auto bg-surface/90 px-4 py-2 backdrop-blur-md sm:mx-0 sm:px-0"
           >
             <ul className="flex gap-2">
               {menu.data.map((category) => (
                 <li key={category.id}>
                   <button
                     type="button"
-                    className="min-h-11 rounded-full border border-line bg-surface-raised px-4 text-sm font-medium whitespace-nowrap transition-colors hover:bg-surface-sunken"
+                    className="min-h-11 rounded-full border border-line bg-surface-raised px-4 text-sm font-medium whitespace-nowrap shadow-xs transition-colors hover:border-brand-300 hover:text-brand-800 active:bg-surface-sunken dark:hover:border-brand-700 dark:hover:text-brand-200"
                     onClick={() => {
                       scrollToCategory(category.id);
                     }}
@@ -179,12 +179,12 @@ export function CustomerMenuPage() {
               key={category.id}
               id={`category-${category.id}`}
               aria-labelledby={`category-${category.id}-title`}
-              className="mt-8 scroll-mt-36"
+              className="mt-6 scroll-mt-[calc(var(--guest-header-h,4.5rem)+4.5rem)]"
             >
-              <h2 id={`category-${category.id}-title`} className="font-display text-xl font-semibold">
+              <h2 id={`category-${category.id}-title`} className="font-display text-lg font-semibold tracking-[-0.01em]">
                 {category.name}
               </h2>
-              <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+              <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {category.items.map((dish, index) => {
                   const quantity = quantityOf(dish.id);
                   const blocked = addBlockedReason(guest.lines, dish.id);
@@ -196,22 +196,28 @@ export function CustomerMenuPage() {
                     >
                       <Card
                         className={cn(
-                          'flex h-full flex-col gap-4 p-5 transition-[border-color,box-shadow] duration-200',
-                          quantity > 0 && 'border-brand-400 shadow-md',
+                          'flex h-full flex-col gap-3 overflow-hidden p-4 transition-[border-color,box-shadow] duration-200',
+                          'hover:border-line-strong',
+                          quantity > 0 && 'border-brand-400 shadow-(--shadow-pop) ring-1 ring-brand-400/40',
                         )}
                       >
                         {dish.imageUrl ? (
                           // Maintenance Phase 3: published dish photo (lazy); dishes without one keep the text card.
-                          <DishThumbnail url={dish.imageUrl} className="-mx-5 -mt-5 aspect-[4/3] w-[calc(100%+2.5rem)] rounded-none rounded-t-(--radius-card)" />
+                          <DishThumbnail
+                            url={dish.imageUrl}
+                            className="-mx-4 -mt-4 aspect-[4/3] w-[calc(100%+2rem)] rounded-none rounded-t-(--radius-card)"
+                          />
                         ) : null}
-                        <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <h3 className="font-semibold text-balance">{dish.name}</h3>
+                            <h3 className="text-[0.9375rem] font-semibold text-balance">{dish.name}</h3>
                             {dish.description ? (
-                              <p className="mt-1 text-sm text-pretty text-ink-muted">{dish.description}</p>
+                              <p className="mt-0.5 line-clamp-3 text-[0.8125rem] text-pretty text-ink-muted">{dish.description}</p>
                             ) : null}
                           </div>
-                          <p className="shrink-0 font-semibold tabular-nums">{formatPrice(dish.price)}</p>
+                          <p className="shrink-0 text-[0.9375rem] font-semibold text-brand-700 tabular-nums dark:text-brand-300">
+                            {formatPrice(dish.price)}
+                          </p>
                         </div>
                         <div className="mt-auto flex justify-end">
                           {!canOrder ? null : quantity === 0 ? (
@@ -223,7 +229,7 @@ export function CustomerMenuPage() {
                               disabled={blocked !== null}
                               title={blocked ?? undefined}
                               aria-label={`Add ${dish.name}`}
-                              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-150 hover:bg-brand-700 active:scale-95 disabled:cursor-not-allowed disabled:bg-brand-300"
+                              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white shadow-xs transition-[background-color,transform] duration-150 hover:bg-brand-700 active:scale-95 disabled:cursor-not-allowed disabled:bg-brand-300 motion-reduce:active:scale-100 dark:disabled:bg-brand-900"
                             >
                               <Icon name="plus" className="size-4" />
                               Add
@@ -253,10 +259,13 @@ export function CustomerMenuPage() {
       )}
 
       {count > 0 && canOrder ? (
+        <>
+        {/* Room under the last dish so the floating cart bar never covers its Add button. */}
+        <div aria-hidden="true" className="h-20" />
         <div className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">
           <Link
             to="/cart"
-            className="flex w-full max-w-md animate-fade-up items-center justify-between gap-4 rounded-2xl bg-ink px-5 py-4 text-surface shadow-xl transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99]"
+            className="flex min-h-14 w-full max-w-md animate-fade-up items-center justify-between gap-4 rounded-xl bg-ink px-4 py-3 text-surface shadow-xl ring-1 ring-black/5 transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:hover:translate-y-0"
           >
             <span className="flex items-center gap-3">
               <span
@@ -270,6 +279,7 @@ export function CustomerMenuPage() {
             <span className="tabular-nums">{formatPrice(estimatedSubtotal(guest.lines))}</span>
           </Link>
         </div>
+        </>
       ) : null}
     </div>
   );

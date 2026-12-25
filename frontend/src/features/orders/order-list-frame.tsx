@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { Icon, type IconName } from '../../components/ui/icon';
+import { LiveIndicator } from '../../components/ui/live-indicator';
 import { PageHeader } from '../../components/ui/page-header';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/states';
 import { cn } from '../../lib/cn';
@@ -62,17 +63,14 @@ export function OrderListFrame<T>({
   const orders = queue.orders ?? [];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
         eyebrow={eyebrow}
         title={title}
         description={description}
         actions={
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-2 text-sm text-ink-muted">
-              <span aria-hidden="true" className="size-2 rounded-full bg-success animate-pulse-dot" />
-              Updates every 10 seconds
-            </span>
+            <LiveIndicator>Updates every 10 seconds</LiveIndicator>
             <Button
               variant="secondary"
               disabled={queue.isFetching}
@@ -97,13 +95,13 @@ export function OrderListFrame<T>({
       {problem !== null && (
         <div
           role="alert"
-          className="flex animate-fade-up items-start gap-3 rounded-2xl border border-danger/30 bg-danger/8 p-4 text-sm"
+          className="flex animate-fade-up items-start gap-2.5 rounded-lg border border-danger/30 bg-danger/8 px-3 py-2.5 text-[0.8125rem]"
         >
-          <Icon name="alert" className="mt-0.5 size-5 shrink-0 text-danger" />
+          <Icon name="alert" className="mt-px size-4 shrink-0 text-danger" />
           <p className="flex-1">{problem}</p>
           <button
             type="button"
-            className="rounded-lg px-2 text-ink-muted hover:text-ink focus-visible:outline-2"
+            className="-my-1 grid size-7 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-danger/10 hover:text-ink"
             aria-label="Dismiss message"
             onClick={() => {
               onDismiss?.();
@@ -120,12 +118,12 @@ export function OrderListFrame<T>({
 
       {banner}
       {queue.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-busy="true">
           <span className="sr-only" role="status">
             Loading orders
           </span>
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-64" />
+            <Skeleton key={i} className="h-56" />
           ))}
         </div>
       ) : queue.isError && queue.orders === undefined ? (
@@ -139,7 +137,7 @@ export function OrderListFrame<T>({
       ) : orders.length === 0 ? (
         <EmptyState icon={empty.icon} title={empty.title} description={empty.description} />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{orders.map((order) => renderOrder(order, now))}</ul>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{orders.map((order) => renderOrder(order, now))}</ul>
       )}
       {queue.isError && queue.orders !== undefined && (
         <p className="text-sm text-ink-muted" role="status">

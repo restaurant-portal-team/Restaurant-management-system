@@ -101,7 +101,7 @@ describe('F09 menu (restaurant_app @ restaurant_test, committed throw-away rows)
     expect(visible).toEqual({
       id: category.id,
       name: `${RUN} Pizza`,
-      items: [{ id: item.id, name: `${RUN} Tikka`, description: null, price: '1200.00' }],
+      items: [{ id: item.id, name: `${RUN} Tikka`, description: null, price: '1200.00', imageUrl: null }],
     });
 
     await service.updateCategory(category.id, { isActive: false }, owner);

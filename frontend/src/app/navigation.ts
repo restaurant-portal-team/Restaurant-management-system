@@ -1,12 +1,6 @@
 import type { IconName } from '../components/ui/icon';
 import type { StaffRole } from '../features/auth/auth-api';
 
-/** A feature from docs/implementation-plan.txt that will deliver a section (shown on "coming soon" pages). */
-export interface PlannedFeature {
-  id: string;
-  name: string;
-}
-
 export interface NavItem {
   label: string;
   /** Absolute path. */
@@ -14,10 +8,8 @@ export interface NavItem {
   icon: IconName;
   /** Index/overview link: active only on an exact match. */
   end?: boolean;
-  /** What the page renders until its feature exists (decision U2: no fake data). */
+  /** Which page the router renders for this link (every section is built; MP4 removed the placeholders). */
   page:
-    | { kind: 'overview'; feature: PlannedFeature }
-    | { kind: 'planned'; feature: PlannedFeature }
     | { kind: 'profile' }
     /** A built section (F05 onward): the router maps the id to its page component. */
     | {

@@ -83,7 +83,7 @@ export function CancelOrderPanel({
   const messages = (
     <>
       {done !== null && (
-        <p role="status" className="rounded-xl border border-line bg-surface-sunken p-3 text-sm">
+        <p role="status" className="rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-[0.8125rem]">
           {done}
         </p>
       )}
@@ -91,7 +91,7 @@ export function CancelOrderPanel({
         <p
           role="alert"
           className={cn(
-            'rounded-xl border p-3 text-sm',
+            'rounded-lg border px-3 py-2.5 text-[0.8125rem]',
             problem.kind === 'unknown' ? 'border-warning/40 bg-warning/8' : 'border-danger/30 bg-danger/8',
           )}
         >
@@ -116,7 +116,7 @@ export function CancelOrderPanel({
             requestAnimationFrame(() => field.current?.focus());
           }}
         >
-          <Icon name="alert" className="size-4" />
+          <Icon name="ban" className="size-4" />
           Cancel order
         </Button>
       </div>
@@ -125,17 +125,17 @@ export function CancelOrderPanel({
 
   const showError = touched && error !== null;
   return (
-    <section aria-labelledby={`${id}-title`} className="space-y-3 rounded-xl border border-danger/30 p-4">
-      <h3 id={`${id}-title`} className="font-semibold">
+    <section aria-labelledby={`${id}-title`} className="space-y-3 rounded-lg border border-danger/30 bg-danger/4 p-3.5">
+      <h3 id={`${id}-title`} className="text-[0.9375rem] font-semibold">
         Cancel order #{orderNumber}?
       </h3>
-      <p className="flex items-start gap-2 text-sm text-ink-muted">
+      <p className="flex items-start gap-2 text-[0.8125rem] text-ink-muted">
         <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
         Only orders the kitchen has not accepted can be cancelled. The order and its history are kept; this cannot be
         undone.
       </p>
       <div>
-        <label htmlFor={`${id}-reason`} className="block text-sm font-medium">
+        <label htmlFor={`${id}-reason`} className="block text-[0.8125rem] font-medium">
           Reason
         </label>
         <textarea
@@ -155,8 +155,9 @@ export function CancelOrderPanel({
             setTouched(true);
           }}
           className={cn(
-            'mt-2 block w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink transition-colors',
-            'placeholder:text-ink-muted focus:border-brand-500 aria-invalid:border-danger',
+            'mt-1.5 block w-full resize-y rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm text-ink shadow-xs',
+            'transition-[border-color,box-shadow] duration-150 placeholder:text-ink-muted/80 hover:border-line-strong',
+            'focus:border-brand-500 focus:ring-3 focus:ring-brand-500/15 focus:outline-none aria-invalid:border-danger',
           )}
           placeholder="For example: the guest left before ordering was confirmed"
         />
