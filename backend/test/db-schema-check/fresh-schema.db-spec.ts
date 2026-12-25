@@ -43,6 +43,8 @@ import { parseCreatedObjects, runPrisma, summarizePrismaOutput } from '../../scr
 import { safeErrorCode } from '../../scripts/db/safe-error.ts';
 import { APPLICATION_TABLES, CHECK_CONSTRAINTS } from '../contracts/check-constraints.ts';
 import { runtimeUrl } from '../db/db-helpers.ts';
+import { comparePrivileges, RUNTIME_ROLE } from '../../scripts/db/privilege-contract.ts';
+import { readPrivilegeSnapshot } from '../../scripts/db/privilege-snapshot.ts';
 
 /** Tables Gate C (F02) has always required; the fresh schema must contain at least these. */
 const GATE_C_TABLES = [
@@ -235,13 +237,28 @@ describe('Fresh schema from approved migrations (restaurant_schema_checker @ res
     await assertGuard(db(), dev);
   });
 
-  it('every application table is empty', async () => {
+  it('the migration chain alone reproduces the runtime privilege contract (Maintenance Phase 5, D1/D6)', async () => {
+    // The schema-check role owns every object here (it ran the migrations); restaurant_app is the cluster-wide runtime
+    // role the migrations grant to. Database-level and schema-owner facts are provisioned by the human and are not
+    // compared here (migration-only mode); everything the migrations create is compared exactly.
+    const owner = (await db().query<{ role: string }>('SELECT current_user::text AS role')).rows[0]?.role ?? '';
+    const snapshot = await readPrivilegeSnapshot(db(), RUNTIME_ROLE, owner);
+    expect(comparePrivileges(snapshot, { owner, mode: 'migration-only' })).toEqual([]);
+  });
+
+  it('every application table is empty, except the approved restaurant_settings singleton (MP3 D6)', async () => {
     const nonEmpty: string[] = [];
     for (const table of APPLICATION_TABLES) {
+      if (table === 'restaurant_settings') continue;
       const result = await db().query<{ n: number }>(`SELECT count(*)::int AS n FROM public."${table}"`);
       if (result.rows[0]?.n !== 0) nonEmpty.push(table);
     }
     expect(nonEmpty).toEqual([]);
+    // The MP3 migration inserts exactly one row (id 1, defaults only): no logo, nothing else.
+    const settings = await db().query<{ id: number; logo_key: string | null; logo_updated_at: Date | null }>(
+      'SELECT id, logo_key, logo_updated_at FROM public."restaurant_settings"',
+    );
+    expect(settings.rows).toEqual([{ id: 1, logo_key: null, logo_updated_at: null }]);
   });
 
   it('CHECK constraints equal the reviewed contract exactly (names, tables, definitions, validated)', async () => {

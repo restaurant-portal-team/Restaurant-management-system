@@ -12,7 +12,7 @@ import { OrderViewsService } from '../../src/orders/order-views.service.js';
 import { OrdersService } from '../../src/orders/orders.service.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import { hashOrderingToken } from '../../src/tables/ordering-token.js';
-import { connectIsolated } from './isolated-db.ts';
+import { cancelRetainedPendingOrders, connectIsolated } from './isolated-db.ts';
 
 const RUN = `zz-f15-${randomBytes(4).toString('hex')}`;
 const FIXTURE = 'zz-f12-fixture';
@@ -89,8 +89,8 @@ describe('F15 order views (restaurant_app @ restaurant_test, throw-away orders)'
   }, 60_000);
 
   afterAll(async () => {
-    await prisma.orderItem.deleteMany({ where: { orderId: { in: runOrders } } });
-    await prisma.order.deleteMany({ where: { id: { in: runOrders } } });
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    if (userId !== '') await cancelRetainedPendingOrders(prisma, runOrders, userId);
     await prisma.$disconnect();
   }, 60_000);
 

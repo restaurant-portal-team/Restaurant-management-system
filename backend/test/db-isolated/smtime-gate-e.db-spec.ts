@@ -410,10 +410,12 @@ describe('SM-TIME-01 Gate E (restaurant_app @ restaurant_test, corrected data)',
     const orders = await prisma.order.findMany({
       select: { id: true, createdAt: true, acceptedAt: true, inventoryDeductedAt: true, readyAt: true, servedAt: true, payment: { select: { paidAt: true } } },
     });
+    // Prisma DateTime keeps milliseconds by truncation, so the database side is floored, not rounded (MP5 Gate 3: retained
+    // run orders with a sub-millisecond part >= 500 exposed the rounding).
     const dbOrders = await prisma.$queryRaw<Record<string, string | null>[]>`
-      SELECT o.id::text AS id, (extract(epoch FROM o.created_at) * 1000)::bigint::text AS c, (extract(epoch FROM o.accepted_at) * 1000)::bigint::text AS a,
-             (extract(epoch FROM o.inventory_deducted_at) * 1000)::bigint::text AS d, (extract(epoch FROM o.ready_at) * 1000)::bigint::text AS r,
-             (extract(epoch FROM o.served_at) * 1000)::bigint::text AS s, (extract(epoch FROM p.paid_at) * 1000)::bigint::text AS p
+      SELECT o.id::text AS id, floor(extract(epoch FROM o.created_at) * 1000)::bigint::text AS c, floor(extract(epoch FROM o.accepted_at) * 1000)::bigint::text AS a,
+             floor(extract(epoch FROM o.inventory_deducted_at) * 1000)::bigint::text AS d, floor(extract(epoch FROM o.ready_at) * 1000)::bigint::text AS r,
+             floor(extract(epoch FROM o.served_at) * 1000)::bigint::text AS s, floor(extract(epoch FROM p.paid_at) * 1000)::bigint::text AS p
         FROM orders o LEFT JOIN payments p ON p.order_id = o.id`;
     const db = new Map(dbOrders.map((r) => [r.id, r]));
     const ms = (d: Date | null | undefined) => (d === null || d === undefined ? null : String(d.getTime()));

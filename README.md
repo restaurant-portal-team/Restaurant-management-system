@@ -39,7 +39,7 @@ Two roles and two databases are created manually (pgAdmin 4 or SQL Shell):
 
 | Role                  | Used by                         | Privileges |
 | --------------------- | ------------------------------- | ---------- |
-| `restaurant_app`      | NestJS runtime only             | LOGIN; no SUPERUSER/CREATEDB/CREATEROLE; CONNECT on `restaurant_dev`; USAGE on `public`; DML on future tables + USAGE/SELECT on future sequences via default privileges; no CREATE; cannot connect to the shadow DB |
+| `restaurant_app`      | NestJS runtime only             | LOGIN; no SUPERUSER/CREATEDB/CREATEROLE; CONNECT on `restaurant_dev`; USAGE on `public`; exact per-table privileges granted by migrations (privilege contract, Maintenance Phase 5); nothing automatic on future tables; no CREATE; cannot connect to the shadow DB |
 | `restaurant_migrator` | Prisma CLI migrations only      | LOGIN; no SUPERUSER/CREATEDB/CREATEROLE; owns both databases; CREATE in `public` |
 
 Database-level access (run as `postgres`, connected to the `postgres` database). PUBLIC loses CONNECT and TEMPORARY on both databases; only `restaurant_app` gets CONNECT on `restaurant_dev` (the owner keeps its own privileges). This also covers Gate D2, and `test/db/migration-history.db-spec.ts` asserts the resulting ACL `{restaurant_app=c/restaurant_migrator,restaurant_migrator=CTc/restaurant_migrator}` (entries compared sorted):
@@ -58,6 +58,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE restaurant_migrator IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE restaurant_migrator IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO restaurant_app;
 ```
+
+Maintenance Phase 5 (migration `20261225140000_mp5_privilege_hardening`): the migration removes these two defaults again (deny by default) and grants every existing table, the sequence and the retention function explicitly; later migrations grant each new object explicitly. On a database where that migration is applied, do not re-run the two statements above: `npm run db:verify-privileges` reports them as drift.
 
 Set passwords with SQL Shell's `\password <role>` so they never appear in query history.
 
@@ -147,6 +149,7 @@ npm run dev            # http://localhost:5173
 | `npm run prisma:validate`     | Validate Prisma schema/config | No |
 | `npm run prisma:generate`     | Generate Prisma client into `src/generated/` | No |
 | `npm run db:verify-roles`     | Read-only catalog checks of both roles, ownership, privileges and default privileges | No |
+| `npm run db:verify-privileges -- --target=dev\|test` | Read-only, fail-closed comparison with the privilege contract (`scripts/db/privilege-contract.ts`); exit 1 on drift | No |
 | `npm run db:assert-isolation` | Live check that the shadow DB is a different database (`-- --self-test` checks the guard refuses identical targets) | No |
 | `npm run db:migrate:status`   | `prisma migrate status` | No |
 | `npm run db:migrate:check-shadow` | Isolation preflight, then `prisma migrate diff --from-migrations --to-schema --exit-code` with the **shadow-only** config `prisma.shadow-check.config.ts` (no main-database URL is given to Prisma) | Shadow DB only (Prisma wipes/rebuilds it) |
@@ -255,6 +258,8 @@ The API refuses to start if migration credentials are present in its environment
 
 ### 6.7 Privilege-hardening runbook (human-executed in pgAdmin)
 
+> **Maintenance Phase 5:** once migration `20261225140000_mp5_privilege_hardening` is applied, the table-level steps D1, E1, E2, D5 and S6 below are part of the migration chain (they are restated there, exactly), and the rollback block below must **not** be used: the MP5 reverse SQL (recorded in `docs/implementation-plan.txt`) is the only approved rollback. Database-level D2 stays human-executed.
+
 Execute as **`postgres`** (superuser; acts as the object owner) or as the owner **`restaurant_migrator`**, in a Query Tool connected to the **target database** (`restaurant_dev` here). Run one statement at a time and verify after each.
 
 | Step | SQL | Expected effect |
@@ -320,7 +325,9 @@ The role and database are created **by the human only** (exact SQL in `docs/impl
 
 Known limitations: `postgres`/`template0`/`template1` stay connectable through PostgreSQL's default PUBLIC grant (no app data; changing that needs separate approval). If the test process itself is killed, the advisory lock is released by PostgreSQL when the session ends; a Prisma child already running may finish its own transaction-wrapped migration first, and the next run resets the database again.
 
-### 6.8 Default privileges risk and pending guard
+### 6.8 Default privileges and post-migration privilege guard
+
+**Maintenance Phase 5 (prepared at Gate 2; applied to a database only at the approved Gates 3/4):** future tables and sequences created by the migration role receive **no** privileges automatically, new functions are not executable by PUBLIC, and `npm run db:verify-privileges -- --target=dev|test` is the read-only post-migration guard: it compares tables, column grants, the sequence, functions (SECURITY DEFINER allowlist and fixed `search_path`), schema and database privileges, default privileges, ownership and role memberships with the contract and exits 1 on any drift. `npm run db:verify-roles` runs the same comparison. The text below describes the state **before** that migration.
 
 `ALTER DEFAULT PRIVILEGES FOR ROLE restaurant_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO restaurant_app` grants runtime DML on **every future table** the migrator creates — including `_prisma_migrations` whenever Prisma creates it on an empty database, and any future audit table. A **post-migration privilege guard** (a read-only check that fails if the runtime role holds any privilege on `_prisma_migrations` or TEMP on the database) is **pending and not implemented**. Until it exists, the verification in 6.7 is **mandatory** after creating a fresh database and after every migration deployment.
 

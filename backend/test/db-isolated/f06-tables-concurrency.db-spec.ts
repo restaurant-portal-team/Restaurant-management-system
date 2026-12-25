@@ -9,10 +9,12 @@
  * Data safety:
  * - Refuses to run unless connected as restaurant_app to restaurant_test (connectIsolated).
  * - Uses ONLY table numbers 9000-9999 and refuses to run if any table in that range already exists.
- * - Refuses to run unless there is capacity to fill up to the 200-table limit inside that range.
+ * - Refuses to run unless at least 20 table slots are free (the 200-table capacity scenario moved to
+ *   test/db-capacity/capacity.db-spec.ts, Maintenance Phase 5 B1).
  * - Creates throw-away orders only for its own tables; reads (never modifies) one existing user id for the
  *   order actor columns.
- * - Cleans up in afterAll by deleting ONLY the order and table ids it created (tracked in memory).
+ * - afterAll cancels its own still-PENDING orders (tracked ids). Maintenance Phase 5 (D5): DELETE is revoked, so its
+ *   tables and orders are retained; restaurant_test is refreshed with the guarded owner procedure before a rerun.
  */
 import { randomBytes } from 'node:crypto';
 import { ConflictException, Logger, ServiceUnavailableException } from '@nestjs/common';
@@ -24,7 +26,7 @@ import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import { resolveOrderableTable } from '../../src/tables/orderable-table.js';
 import { CREATE_LOCK, TablesService } from '../../src/tables/tables.service.js';
 import { MAX_TABLES } from '../../src/tables/tables.types.js';
-import { connectIsolated } from './isolated-db.ts';
+import { cancelRetainedPendingOrders, connectIsolated } from './isolated-db.ts';
 
 const RANGE_START = 9000;
 const RANGE_END = 9999;
@@ -93,17 +95,11 @@ describe('F06 tables (restaurant_app @ restaurant_test, committed throw-away row
   });
 
   afterAll(async () => {
-    if (createdOrders.length > 0) {
-      await prisma.order.deleteMany({ where: { id: { in: createdOrders } } });
-    }
-    if (createdTables.length > 0) {
-      await prisma.restaurantTable.deleteMany({
-        where: { id: { in: createdTables }, number: { gte: RANGE_START, lte: RANGE_END } },
-      });
-    }
-    const left = await prisma.restaurantTable.count({ where: { number: { gte: RANGE_START, lte: RANGE_END } } });
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    // Tables numbered 9000-9999 stay in restaurant_test, so the beforeAll range guard refuses a rerun until the
+    // test database is refreshed (guarded owner procedure, implementation-plan.txt, Maintenance Phase 5).
+    await cancelRetainedPendingOrders(prisma, createdOrders, actorId);
     await prisma.$disconnect();
-    expect(left).toBe(0);
   }, 120_000);
 
   it('stores only the SHA-256 hash; the resolver needs a transaction client, a canonical token and an active table', async () => {
@@ -242,24 +238,5 @@ describe('F06 tables (restaurant_app @ restaurant_test, committed throw-away row
     expect(await resolve(token)).toBeNull();
   }, 30_000);
 
-  it('the 200-table limit (inactive tables included) holds under concurrent creation', async () => {
-    const total = await prisma.restaurantTable.count();
-    const free = MAX_TABLES - total;
-    const room = 3;
-    for (let i = 0; i < free - room; i += 1) {
-      const { table } = await createTable(null);
-      if (i % 2 === 0) await tables.update(table.id, { isActive: false }, owner);
-    }
-    const start = nextNumber;
-    nextNumber += 12;
-    const results = await Promise.allSettled(
-      Array.from({ length: 12 }, (_, i) => tables.create({ number: start + i }, owner)),
-    );
-    for (const r of results) if (r.status === 'fulfilled') createdTables.push(r.value.table.id);
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(room);
-    expect(results.filter((r) => r.status === 'rejected' && r.reason instanceof ConflictException)).toHaveLength(
-      12 - room,
-    );
-    expect(await prisma.restaurantTable.count()).toBe(MAX_TABLES);
-  }, 180_000);
+  // The 200-table capacity scenario moved to test/db-capacity/capacity.db-spec.ts (Maintenance Phase 5, B1 Option A).
 });

@@ -30,7 +30,7 @@ import { DashboardService, SNAPSHOT_OPTIONS } from '../../src/dashboard/dashboar
 import type { OwnerDashboard } from '../../src/dashboard/dashboard.types.js';
 import { Prisma, type PrismaClient } from '../../src/generated/prisma/client.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import { cancelRetainedPendingOrders, connectIsolated } from './isolated-db.ts';
 
 const RUN = `zz-f18-${randomBytes(4).toString('hex')}`;
 const FIXTURE = 'zz-f12-fixture';
@@ -175,8 +175,8 @@ describe('F18 owner dashboard (restaurant_app @ restaurant_test)', () => {
       select: { id: true, items: { select: { nameSnapshot: true } } },
     });
     const deletable = own.filter((o) => o.items.every((i) => i.nameSnapshot.startsWith(`${RUN} `))).map((o) => o.id);
-    await prisma.orderItem.deleteMany({ where: { orderId: { in: deletable } } });
-    await prisma.order.deleteMany({ where: { id: { in: deletable }, payment: { is: null } } });
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    if (owner !== '') await cancelRetainedPendingOrders(prisma, deletable, owner);
     await prisma.menuItem.updateMany({ where: { id: { in: dishes } }, data: { isArchived: true, isAvailable: false } });
     if (plans.length > 0) report(`F18 EXPLAIN PLANS (restaurant_test)\n${plans.join('\n')}`);
     await prisma.$disconnect();

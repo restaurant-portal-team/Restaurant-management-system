@@ -13,7 +13,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { MenuService } from '../../src/menu/menu.service.js';
 import { MAX_CATEGORIES } from '../../src/menu/menu.types.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import { connectIsolated, retireRunCatalog } from './isolated-db.ts';
 
 const RUN = `zz-f09-${randomBytes(4).toString('hex')}`;
 
@@ -46,9 +46,8 @@ describe('F09 menu (restaurant_app @ restaurant_test, committed throw-away rows)
   afterAll(async () => {
     const items = await prisma.menuItem.findMany({ where: { name: { startsWith: RUN } }, select: { id: true } });
     await prisma.recipeIngredient.deleteMany({ where: { menuItemId: { in: items.map((i) => i.id) } } });
-    await prisma.menuItem.deleteMany({ where: { name: { startsWith: RUN } } });
-    await prisma.menuCategory.deleteMany({ where: { name: { startsWith: RUN } } });
-    if (ingredientId) await prisma.ingredient.deleteMany({ where: { id: ingredientId, name: { startsWith: RUN } } });
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    await retireRunCatalog(prisma, RUN);
     await prisma.$disconnect();
   }, 60_000);
 
@@ -131,20 +130,7 @@ describe('F09 menu (restaurant_app @ restaurant_test, committed throw-away rows)
     }
   });
 
-  it('the 50-category limit holds under 5 concurrent creates', async () => {
-    const existing = await prisma.menuCategory.count();
-    const fillers = MAX_CATEGORIES - 2 - existing;
-    for (let i = 0; i < fillers; i += 1) {
-      await prisma.menuCategory.create({ data: { name: `${RUN} filler ${i}`, nameKey: `${RUN} filler ${i}` } });
-    }
-    const results = await Promise.allSettled(
-      Array.from({ length: 5 }, (_, i) => service.createCategory({ name: `${RUN} limit ${i}` }, owner)),
-    );
-    expect(statusOf(results)).toEqual({ ok: 2, conflicts: 3 });
-    expect(await prisma.menuCategory.count()).toBe(MAX_CATEGORIES);
-    await prisma.menuCategory.deleteMany({ where: { name: { startsWith: `${RUN} filler` } } });
-    await prisma.menuCategory.deleteMany({ where: { name: { startsWith: `${RUN} limit` } } });
-  });
+  // The 50-category capacity scenario moved to test/db-capacity/capacity.db-spec.ts (Maintenance Phase 5, B1 Option A).
 
   it('database CHECKs backstop the application rules (name key, non-negative price)', async () => {
     const category = await prisma.menuCategory.findFirstOrThrow({ where: { name: { startsWith: RUN } } });
