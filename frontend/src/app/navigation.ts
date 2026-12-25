@@ -42,7 +42,8 @@ export interface NavItem {
           | 'my-orders'
           | 'billing'
           | 'low-stock'
-          | 'owner-dashboard';
+          | 'owner-dashboard'
+          | 'kitchen-dashboard';
       };
 }
 
@@ -134,7 +135,7 @@ export const NAVIGATION: Record<ShellKind, NavGroup[]> = {
           to: '/kitchen',
           icon: 'dashboard',
           end: true,
-          page: { kind: 'overview', feature: F.F19 },
+          page: { kind: 'section', id: 'kitchen-dashboard' },
         },
         { label: 'New Orders', to: '/kitchen/new', icon: 'flame', page: { kind: 'section', id: 'kitchen-new' } },
         {

@@ -2003,17 +2003,97 @@ COMMIT RECOMMENDATION: feat(dashboard): add owner dashboard with period analytic
   feature/owner-dashboard).
 
 PHASE 19 | FEATURE F19: Kitchen overview dashboard
-STATUS: PENDING
+STATUS: COMPLETED - 2026-12-25 (human final acceptance after Gates 1-4 PASS; 9/9 tracker tasks verified)
+APPROVED SCOPE (2026-12-25): GET /api/v1/dashboard/kitchen, KITCHEN_STAFF only (401/403), any query parameter
+  rejected (400), no-store, throttled, read-only REPEATABLE READ snapshot; counts pending/preparing/ready and
+  readyToday (ready_at in [start, end) of the BUSINESS_TIMEZONE business day, served orders included); recent
+  PENDING + PREPARING orders, 8, oldest status timestamp first (created_at / accepted_at), id tie-break; itemCount =
+  sum of item quantities; no financial data or tracking credentials. Frontend /kitchen overview: New/Preparing/Ready
+  cards link to the existing lists, Made Ready Today informational (not clickable); 30 s polling, manual refresh,
+  loading/empty/error/stale states. Additive changes to F18 dashboard and F02 shell files approved.
 DEPENDENCIES: Prior approved foundation and relevant completed modules
 SCOPE: Cards for new/preparing/ready/prepared today plus recent actionable kitchen orders; role-only access.
 ACCEPTANCE CRITERIA: Counters match order queries; actions link to correct lists; refresh verified.
-IMPLEMENTATION SUMMARY: Not started.
-FILES CHANGED: None.
-API ENDPOINTS: To be recorded in api-endpoints.txt upon implementation.
-TESTS / VERIFICATION: Not run.
-KNOWN LIMITATIONS / BLOCKERS: None recorded.
-HUMAN APPROVAL: Not granted.
-COMMIT RECOMMENDATION: Not yet.
+IMPLEMENTATION SUMMARY (Gate 2, Claude 2026-12-25): backend KitchenDashboardService (one REPEATABLE READ READ ONLY
+  snapshot, verified before the first query; one instant for generatedAt and the business-day window from the F18
+  business-time utilities; one aggregate COUNT FILTER query and one recent query that limits to 8 before summing item
+  quantities; parameterized tagged SQL; transient errors -> 503); route GET /dashboard/kitchen in the F18 controller
+  (@Roles KITCHEN_STAFF, F18 throttle 30/min, Cache-Control no-store, any query parameter rejected by assertNoQuery on
+  the parsed query and the raw query string). Frontend /kitchen overview: KitchenDashboardPage (3 linked cards, Made
+  Ready Today informational, orders-to-work-on list with status timestamp and waiting time, loading/empty/error/stale
+  states, manual refresh joining a running request), useKitchenDashboard (30 s polling, paused while hidden, refetch on
+  visibility, older snapshot never replaces newer, 401/403 re-check the session), strict response parser.
+FILES CHANGED: NEW backend/src/dashboard/kitchen-dashboard.service.ts, kitchen-dashboard.service.spec.ts,
+  backend/test/kitchen-dashboard.e2e-spec.ts, frontend/src/features/dashboard/kitchen-dashboard-api.ts,
+  use-kitchen-dashboard.ts, frontend/src/routes/kitchen-dashboard-page.tsx, kitchen-dashboard-page.test.tsx.
+  MODIFIED (approved, additive) backend/src/dashboard/dashboard.controller.ts, dashboard.module.ts, dashboard.types.ts,
+  frontend/src/app/navigation.ts, router.tsx; docs/endpoints.txt. (No query DTO file: the explicit no-parameter guard
+  replaces the proposed empty DTO.) No migration, dependency or permission change.
+API ENDPOINTS: GET /api/v1/dashboard/kitchen (IMPLEMENTED; offline and live (Gate 3) verified; full
+  api-endpoints.txt entry in Gate 4).
+TESTS / VERIFICATION (Gate 2, 2026-12-25): backend lint 0, typecheck 0, build 0; unit 47 files 854/854 (+21 F19:
+  snapshot guard, 503, counts, readyToday incl. served, inclusive/exclusive bounds in 5 zones, Karachi midnight,
+  recent filter/sort/tie-break/limit/quantity sum, allowlist, empty, malformed rows, query rejection); e2e 16 files
+  328/328 (+10 F19: 401, 403 owner/waiter with no DB read, 200 allowlisted shape + no-store + read-only statements,
+  400 for parameter/repeated/bare/empty/array forms before any read, 429 after 30). Trusted engine configured.
+  Frontend lint 0, typecheck 0, build 0; tests 34 files 326/326 (+14 F19: cards/links, informational card, list,
+  empty, error+retry, polling/failure/no overlap, hidden/visible, stale flag, manual refresh, role isolation, newer
+  snapshot guard, parser refusals). A first parallel run had 12 unrelated frontend timeouts under load; the solo
+  rerun passed 326/326.
+KNOWN LIMITATIONS / BLOCKERS: readyToday filters orders by ready_at; the only ready_at index is (ready_by_id,
+  ready_at), so PostgreSQL may scan orders for this count (acceptable for one restaurant; EXPLAIN in Gate 3; an index
+  would need a separately approved migration). Live PostgreSQL (Gate 3) and browser acceptance (Gate 4) pending.
+GATE 3 - LIVE POSTGRESQL VERIFICATION (Gate 2 accepted, Gate 3 approved 2026-12-25; Claude, restaurant_app @
+  restaurant_test; evidence outside Git: C:\Users\Dell\rms-maintenance\f19\gate3\): NEW backend/test/db-isolated/
+  f19-kitchen-dashboard.db-spec.ts 4/4 PASS, rollback-only (one REPEATABLE READ transaction per test, always rolled
+  back; the real service snapshot runs inside it via SAVEPOINT, SET TRANSACTION READ ONLY and ROLLBACK TO SAVEPOINT).
+  Deterministic clock: business day 2031-03-10 Asia/Karachi = [2031-03-09T19:00Z, 2031-03-10T19:00Z).
+  - UTC session (TimeZone UTC); unmodified service path on committed data: counts equal independent Prisma counts
+    in a separate snapshot (pending 9, preparing 36, ready 0, readyToday 0; recent 8); a write attempted inside the
+    service snapshot is rejected (read-only transaction, 25006).
+  - Lifecycle PENDING -> PREPARING -> READY -> SERVED: every step equals the independent counts and the expected
+    delta; the order appears as PENDING (since created_at, itemCount 5 = 2 + 3) then PREPARING (since accepted_at),
+    leaves the list when READY; readyToday +1 at READY and still +1 after SERVED.
+  - Boundaries: ready_at 18:59:59.999Z (previous day) excluded, 19:00:00.000Z included, 18:59:59.999Z next evening
+    included, 19:00:00.000Z excluded; snapshot at 18:59:59.999Z reports 2031-03-10, at 19:00:00.000Z 2031-03-11.
+  - Recent: PENDING/PREPARING only (READY excluded), oldest status timestamp first, equal timestamps ordered by id,
+    limit 8, itemCount = sum of quantities (8 = 4 + 4), strict UTC ISO instants, allowlisted keys; equals an
+    independent SQL ordering.
+  - EXPLAIN (ANALYZE, BUFFERS): aggregate 0.166 ms (seq scan, 6 buffers); recent 0.356 ms (top-N heapsort on the
+    status filter, limit 8 before the per-order quantity subplan: 8 loops, no N+1). Index assessment (read-only,
+    enable_seqscan off): the status filter can use orders_status_created_at_idx; the ready_at range can only use a
+    full scan of orders_ready_by_id_ready_at_idx (ready_at is not its leading column). At 85 orders / 48 kB the
+    planner rightly prefers a seq scan; a dedicated ready_at index (or a partial index) is a possible future
+    migration, not introduced (needs separate approval).
+  - Integrity: restaurant_test fingerprint 30518e7dcd11369f before = after, row counts equal; only
+    orders_order_number_seq advanced 866 -> 900 (two runs x 17 nextval calls; sequences are not transactional).
+  - Frontend hardening (Gate 3 requirements): strict UTC instant parsing (toISOString form only) and refusal of more
+    than 8 recent orders; after a 401/403 the figures are hidden at once and gcTime 0 drops them from the cache on
+    unmount; the waiting-time test uses a fixed clock (exact 12 min / 1 h 5 min). Frontend lint 0, typecheck 0,
+    build 0, tests 34 files 332/332 (+6). Backend lint/typecheck 0 for the new spec. Backend offline suites unchanged.
+  - Separate pending assessment (not part of F19): the cross-spawn / minimatch vulnerability warning reported by the
+    human; no blind dependency upgrade; to be assessed under its own approval.
+  - restaurant_dev not touched; STOCK_EMAIL_ENABLED=false; no migration, dependency, permission, AWS or Git action.
+GATE 4 - BROWSER ACCEPTANCE AND CLOSEOUT (Gate 3 accepted, Gate 4 approved 2026-12-25):
+  - Pre-acceptance corrections (targeted, Claude): the dashboard cache is scoped to the signed-in user id (figures
+    cached for one account can never be served to another; logout already removed all non-auth queries; 401/403
+    hide the figures at once and gcTime 0 drops them on unmount); stale age and "Figures as of" now use the snapshot
+    generatedAt, not the fetch time. +2 tests; frontend lint 0, typecheck 0, build 0, tests 34 files 334/334.
+  - Manual browser verification (human, restaurant_dev) PASS: Kitchen Staff login and Kitchen Overview; all four
+    counters through the order lifecycle (Made Ready Today kept after serving); New/Preparing/Ready navigation;
+    informational Made Ready Today card; recent actionable orders (status, table, item count, waiting time); manual
+    refresh; 30 s polling; hidden-tab pause and refresh on return; Owner and Waiter restrictions; responsive layout,
+    light/dark themes and keyboard accessibility.
+  - Final automated totals for F19 (1,520): backend unit 854/854, backend e2e 328/328, F19 live isolated 4/4 (Gate 3),
+    frontend 334/334; backend and frontend lint, typecheck and build PASS. The full isolated database suite (103)
+    last ran at SM-TIME-01 Gate G; backend code is unchanged since Gate 2.
+  - Future performance optimization (not implemented, needs a separately approved migration): an index on
+    orders.ready_at (or a partial index) for the readyToday range; today the planner prefers a seq scan (Gate 3).
+  - Separate pending security assessment preserved: cross-spawn / minimatch vulnerability warning (no blind upgrade).
+  - Preserved: F17 AWS Gate 5; S-F06-1, S-F07-1, S-F09-1, S-F16-1; documented SM-TIME-01 exceptions.
+  - Docs: api-endpoints.txt full contract, endpoints.txt (exactly one entry), this record, progress-tracker.txt.
+HUMAN APPROVAL: Gate 1, Gate 2 and Gate 3 accepted; Gate 4 PASSED and final human acceptance GRANTED 2026-12-25.
+COMMIT RECOMMENDATION: feat(kitchen): add kitchen overview dashboard with live counters
 
 PHASE 20 | FEATURE F20: Waiter overview dashboard
 STATUS: PENDING

@@ -748,3 +748,133 @@ The root-level `terraform/` directory is exclusively managed by the human develo
 - All infrastructure provisioning, Terraform implementation, state management, and infrastructure security verification are human-owned responsibilities.
 
 These restrictions remain applicable across all implementation phases, debugging sessions, refactoring tasks, and future development sessions.
+
+# PERMANENT RULE — AUTONOMOUS TESTING AND VERIFICATION
+
+Added 2026-12-25 at the human's request; applies from F20 onward. Claude is responsible for independently performing all technically feasible testing and verification for every feature, maintenance task, security remediation and UI/UX improvement.
+
+## 1. Autonomous testing responsibilities
+
+Independently perform all applicable:
+
+- Unit tests.
+- Integration tests.
+- API and E2E tests.
+- Live PostgreSQL verification.
+- Browser-based functional tests.
+- Complete user workflow tests.
+- UI and visual verification.
+- Responsive layout testing.
+- Light and dark theme testing.
+- Keyboard accessibility testing.
+- Authentication and RBAC testing.
+- Security regression testing.
+- Performance verification.
+- Lint, typecheck and build verification.
+
+Do not delegate routine testing to the human when you can perform it yourself.
+
+## 2. Browser testing
+
+Use available browser automation capabilities and existing approved testing tools.
+
+Independently:
+
+- Start the required local application services.
+- Open the website.
+- Navigate through pages.
+- Log in using approved test accounts.
+- Complete forms.
+- Click buttons and navigation links.
+- Verify API responses.
+- Inspect browser console errors.
+- Inspect network requests.
+- Verify dashboard counters.
+- Test polling and refresh behaviour.
+- Verify role-based access restrictions.
+- Test complete customer, owner, kitchen and waiter workflows.
+- Test representative mobile, tablet and desktop viewport sizes.
+- Capture screenshots as verification evidence where appropriate.
+
+Use Playwright or another suitable browser automation tool if already available and approved.
+
+If browser automation is unavailable, identify the exact blocker and request one-time approval for the necessary setup instead of repeatedly delegating browser testing to the human.
+
+## 3. Database and security boundaries
+
+- Use restaurant_test and an isolated application configuration for automated workflows involving database mutations.
+- Verify the actual database connection before executing write operations.
+- Prefer rollback-only fixtures or controlled, uniquely identified test data.
+- Do not modify restaurant_dev business records without explicit approval.
+- Do not delete existing records.
+- Do not weaken database permissions or security controls.
+- Do not expose credentials, session tokens or secrets.
+- Do not trigger real external notifications.
+- Do not modify AWS resources, Terraform, Ansible or Vault.
+- Do not execute Git commands.
+- Do not install new dependencies without approval.
+
+## 4. Automatic failure handling
+
+If a test fails:
+
+1. Identify the actual root cause.
+2. Determine whether it is an implementation defect, test defect, environment issue or pre-existing issue.
+3. Fix issues within the approved implementation scope.
+4. Rerun relevant tests.
+5. Verify that the correction has not introduced regressions.
+
+Do not weaken assertions, skip tests, suppress genuine failures or modify unrelated functionality to obtain passing results.
+
+Request separate approval for out-of-scope changes.
+
+## 5. Minimize human involvement
+
+Do not repeatedly ask the human to:
+
+- Open the browser.
+- Click individual buttons.
+- Place test orders.
+- Verify dashboard counters.
+- Test routine navigation.
+- Inspect ordinary network requests.
+- Send screenshots.
+- Report individual PASS/FAIL results.
+
+Perform these activities independently whenever technically possible.
+
+Only request human intervention when:
+
+- Required credentials or access are unavailable.
+- A genuine technical blocker prevents autonomous verification.
+- An operation requires explicit security or infrastructure approval.
+- A destructive or irreversible operation requires authorization.
+- A subjective visual design decision requires human judgment.
+- Final human acceptance is required by the existing approval gates.
+
+## 6. Verification reporting
+
+After completing testing, provide one concise consolidated report containing:
+
+- Tests executed.
+- PASS/FAIL counts.
+- Browser workflows actually verified.
+- Security verification results.
+- Database integrity results.
+- Issues discovered and resolved.
+- Remaining blockers.
+- Screenshot or test evidence locations where applicable.
+- Final acceptance recommendation.
+- Git commit recommendation.
+
+Never claim that a test was executed unless it was actually performed.
+
+## 7. Efficiency
+
+Use the fast-track workflow.
+
+Run independent tests in parallel where safe, avoid resource contention, and do not repeat previously successful tests unnecessarily.
+
+Preserve existing approval gates. Approval to implement a feature includes permission to perform its approved non-destructive testing scope; it does not authorize unrelated changes or destructive operations.
+
+The human should primarily make architectural decisions, grant necessary approvals and perform final acceptance—not act as a manual software tester.

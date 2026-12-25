@@ -9,6 +9,7 @@ import { CartPage } from '../routes/cart-page';
 import { CustomerMenuPage } from '../routes/customer-menu-page';
 import { HomePage } from '../routes/home-page';
 import { IngredientsPage } from '../routes/ingredients-page';
+import { KitchenDashboardPage } from '../routes/kitchen-dashboard-page';
 import { KitchenHistoryPage } from '../routes/kitchen-history-page';
 import { KitchenNewOrdersPage } from '../routes/kitchen-new-orders-page';
 import { KitchenPreparingPage } from '../routes/kitchen-preparing-page';
@@ -63,6 +64,7 @@ function pageFor(shell: ShellKind, item: NavItem) {
       if (item.page.id === 'billing') return <BillingPage />;
       if (item.page.id === 'low-stock') return <LowStockPage />;
       if (item.page.id === 'owner-dashboard') return <OwnerDashboardPage />;
+      if (item.page.id === 'kitchen-dashboard') return <KitchenDashboardPage />;
       return <StaffPage />;
   }
 }

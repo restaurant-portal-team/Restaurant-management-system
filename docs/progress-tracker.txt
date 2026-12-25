@@ -4,12 +4,13 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-25 (SM-TIME-01 COMPLETED - final human acceptance after Gate G, 8/8;
+Last Updated: 2026-12-25 (F19 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
+  SM-TIME-01 COMPLETED - final human acceptance after Gate G, 8/8;
   F18 COMPLETED - human final acceptance after Gates 1-3 PASS; SM-TIME-01 registered,
   PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
   local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
   F17 AWS Gate 5 PENDING)
-Current Phase: F18 COMPLETED 2026-12-25 (Gates 1-3 PASS, human final acceptance); next: F19, needs its own
+Current Phase: F19 COMPLETED 2026-12-25 (Gates 1-4 PASS, human final acceptance); next: F20, needs its own
   proposal and explicit human approval. F17 PROCESSING - AWS integration pending (AWS Gate 5
   human-owned; merged and pushed by the owner; local F17 integration verification
   recorded in the F17 CONTROLLED MERGE section; historical Gates 1-4 PASS 2026-12-24 on the contributing developer's
@@ -25,10 +26,10 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 17 / 21 (F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16, F18)
+- Completed Phases: 18 / 21 (F01-F16, F18, F19)
 - In Progress: 1 (F17 - AWS integration pending)
-- Pending Phases: 3 (F19-F21)
-- Verified Tasks: 303 / 335 (F01-F16 269, F17 23, F18 11; F17 Gates 1-4 items are historical evidence of the
+- Pending Phases: 2 (F20-F21)
+- Verified Tasks: 312 / 335 (F01-F16 269, F17 23, F18 11, F19 9; F17 Gates 1-4 items are historical evidence of the
   contributing developer's laptop; the two new F17 items are the owner-confirmed merge commit and push)
 - CURRENT INTEGRATION VERIFICATION (merged F01-F16 + SM-01/SM-02/SM-03 tree, owner-executed 2026-12-24): SUBSTANTIALLY
   COMPLETE - 1,334/1,334 distinct automated tests across 92 files, security integration (npm ls --all exit 0 backend and
@@ -762,28 +763,32 @@ refresh on tab return; Waiter/Kitchen Staff restrictions; responsive layout and 
 ---------------------------------------------------------------------------------------------------
 
 PHASE F19 - Kitchen overview dashboard
-Status: PENDING
+Status: COMPLETED - 2026-12-25 (human final acceptance after Gates 1-4 PASS)
 Dependencies: Prior approved foundation and relevant completed modules (F12, F13)
-Progress: 0 / 9
+Progress: 9 / 9
 
 Backend:
-[ ] GET /api/v1/dashboard/kitchen: new, preparing, ready and prepared-today counts plus recent actionable orders
+[x] GET /api/v1/dashboard/kitchen: new, preparing, ready and prepared-today counts plus recent actionable orders
+    (Gate 2 unit/e2e; Gate 3 live restaurant_test 4/4, rollback-only, fingerprint unchanged)
 
 Frontend:
-[ ] Kitchen cards linking to the correct lists
-[ ] Refresh behaviour
+[x] Kitchen cards linking to the correct lists (Gate 2: frontend tests, Made Ready Today informational)
+[x] Refresh behaviour (30 s polling, manual refresh, hidden-tab pause, refresh on return; tests + Gate 4 browser)
 
 Security:
-[ ] Kitchen-role-only access
+[x] Kitchen-role-only access (Gate 2 e2e: 401 guest, 403 owner/waiter, no DB read; frontend role isolation)
 
 Testing / Verification:
-[ ] Counters match the order queries
-[ ] Card actions link to the correct lists
-[ ] Refresh verified
+[x] Counters match the order queries (Gate 3: independent counts at every lifecycle step, Karachi boundaries)
+[x] Card actions link to the correct lists (Gate 2 frontend tests: /kitchen/new, /preparing, /ready)
+[x] Refresh verified (frontend tests 334/334; Gate 4 manual browser PASS)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (Gate 1 accepted 2026-12-25)
+[x] Completion approved after verification (2026-12-25: Gate 4 PASSED, final human acceptance granted)
+Evidence: automated 1,520 (backend unit 854, e2e 328, F19 live isolated 4, frontend 334); lint/typecheck/build PASS;
+manual browser verification PASS (restaurant_dev). Future optimization: orders.ready_at index (separate migration
+approval). Separate pending assessment: cross-spawn / minimatch warning. Commit: human-only.
 
 ---------------------------------------------------------------------------------------------------
 
