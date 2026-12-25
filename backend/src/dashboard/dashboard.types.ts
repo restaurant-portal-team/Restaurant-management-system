@@ -52,3 +52,28 @@ export interface OwnerDashboard {
   topDishes: { rank: number; name: string; quantity: number; grossSales: string }[];
   recentOrders: OwnerOrderView[];
 }
+
+/** F19: at most this many actionable orders are listed on the kitchen dashboard. */
+export const KITCHEN_RECENT_LIMIT = 8;
+
+/** F19 Kitchen dashboard (KITCHEN_STAFF only). Explicit allowlist: no prices, totals, payment state, tokens or staff. */
+export interface KitchenDashboard {
+  /** The single instant the snapshot and the business-day window were computed for (UTC ISO). */
+  generatedAt: string;
+  /** Business date (YYYY-MM-DD) in BUSINESS_TIMEZONE that readyToday covers. */
+  businessDate: string;
+  timeZone: string;
+  counts: { pending: number; preparing: number; ready: number; readyToday: number };
+  recent: KitchenRecentOrder[];
+}
+
+export interface KitchenRecentOrder {
+  id: string;
+  orderNumber: number;
+  status: 'PENDING' | 'PREPARING';
+  table: { number: number; label: string | null };
+  /** Status-specific waiting start: created_at for PENDING, accepted_at for PREPARING (UTC ISO). */
+  since: string;
+  /** Sum of ordered item quantities. */
+  itemCount: number;
+}
