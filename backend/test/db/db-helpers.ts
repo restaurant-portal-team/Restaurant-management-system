@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import pg from 'pg';
 import { BACKEND_ROOT, loadMigrationEnv } from '../../scripts/db/migration-env.ts';
+import { assertUtcSession, utcSessionConfig } from '../../src/prisma/utc-session.ts';
 
 export const EXPECTED_ROLE = 'restaurant_app';
 export const EXPECTED_DATABASE = 'restaurant_dev';
@@ -26,11 +27,15 @@ export function runtimeUrl(): string {
 
 export async function connectRuntime(): Promise<pg.Client> {
   const client = new pg.Client({
-    connectionString: runtimeUrl(),
+    ...utcSessionConfig(runtimeUrl()),
     application_name: 'f02-gate-c-behavioral',
     connectionTimeoutMillis: 5_000,
   });
   await client.connect();
+  await assertUtcSession(client).catch(async (error: unknown) => {
+    await client.end();
+    throw error;
+  });
   const who = await client.query<{ role: string; db: string }>(
     'SELECT current_user::text AS role, current_database() AS db',
   );
@@ -52,11 +57,15 @@ export async function connectMigratorReadOnly(): Promise<pg.Client> {
   const { migrationUrl } = loadMigrationEnv();
   if (!migrationUrl) throw new Error('MIGRATION_DATABASE_URL is missing in backend/.env.migrate');
   const client = new pg.Client({
-    connectionString: migrationUrl,
+    ...utcSessionConfig(migrationUrl),
     application_name: 'f02-migration-history-readonly',
     connectionTimeoutMillis: 5_000,
   });
   await client.connect();
+  await assertUtcSession(client).catch(async (error: unknown) => {
+    await client.end();
+    throw error;
+  });
   await client.query('SET default_transaction_read_only = on');
   await client.query("SET statement_timeout = '15s'");
   const who = await client.query<{ role: string; db: string; ro: string }>(

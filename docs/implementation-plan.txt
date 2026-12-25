@@ -2616,9 +2616,17 @@ OPEN FINDINGS (unchanged): S-F06-1 (DELETE on restaurant_tables), S-F07-1 (DELET
 
 
 SECURITY MAINTENANCE RECORD SM-TIME-01: UTC Timestamp Integrity Remediation
-STATUS: PENDING - registered 2026-12-25 by human decision; NOT approved for implementation. No database configuration
-  change, timestamp update, migration, dependency change or Git operation is authorized. MUST be completed and
-  verified before any production deployment.
+STATUS: COMPLETED - 2026-12-25 (final human acceptance after Gate G; 8/8 tasks verified). History: registered
+  2026-12-25; Phase A accepted, Gate B and Gate C accepted, Gate D1 done (2026-12-25);
+  D2, D3 and later gates need separate human approval. No historical timestamp update has been made. MUST be
+  completed and verified before any production deployment. Gate D2 accepted; Gate D3 accepted 2026-12-25 (restaurant_test
+  corrected; restaurant_dev not yet); Gate E accepted 2026-12-25 (owner 1,245/1,245 PASS); Gate F1 done
+  2026-12-25 (restaurant_dev safeguards, backup, manifest; no restaurant_dev change); Gate F2 done 2026-12-25
+  (rules L/B, 15 of 17 proven, rehearsal PASS). Gate F3 done 2026-12-25 (restaurant_dev corrected, 57
+  values, fingerprint = rehearsal). Gate G verification done 2026-12-25 (1,254/1,254 PASS); Gate G ACCEPTED and
+  SM-TIME-01 COMPLETED 2026-12-25 (final human acceptance).
+  (Original registration 2026-12-25: PENDING, not approved
+  for implementation.)
 ORIGIN: F18 Gate 2 finding and owner-acknowledged root cause (see PHASE 18, GATE 2 FINDING and RECHECK): PostgreSQL
   TimeZone Asia/Karachi plus PrismaPg adapter serialization of timestamptz as UTC wall-clock text without the offset.
   The Windows clock was ruled out (JavaScript, PostgreSQL and Windows UTC agree).
@@ -2640,9 +2648,774 @@ F18 IMPACT ASSESSMENT (read-only, 2026-12-25): every column F18 reads (payments.
   way, so current F18 financial figures are consistent (confirmed by Gate 2). Residual risk: rows inserted outside
   Prisma (SQL defaults, pgAdmin) would fall 5 hours off and could land on the wrong business day. Known
   database-generated writes: scripts/auth/bootstrap-owner.ts (users timestamps via now()).
-PROPOSAL: to be presented separately for approval (inventory of timestamp columns by origin; historical data
-  assessment; session TimeZone UTC on the application connection; per-column correction plan only where evidence
-  supports it; regression tests across the listed areas).
+PHASE A - READ-ONLY INVESTIGATION (authorized and executed 2026-12-25 on branch security/utc-timestamp-integrity; F18
+  committed cd07504 and merged 86e6cd1 by the owner; no record, setting, code, dependency or permission changed):
+  - ROOT CAUSE CONFIRMED FROM SOURCE (@prisma/adapter-pg 7.10.1, dist/index.mjs): writes use formatDateTime(), the
+    UTC wall-clock text "YYYY-MM-DD HH:MM:SS.mmm" without an offset, so PostgreSQL interprets it in the session
+    TimeZone; reads use normalize_timestamptz(), which REPLACES the returned offset with +00:00. The adapter
+    therefore assumes TimeZone UTC. With TimeZone Asia/Karachi every Prisma write is stored 5 h early and every read
+    is shifted 5 h late (cancelling for Prisma round trips only).
+  - DATABASE CLIENTS: PrismaService (runtime), scripts/auth/bootstrap-owner.ts, scripts/db/identity.ts,
+    scripts/db/schema-check-guard.ts, test helpers (test/db/db-helpers.ts, test/db-isolated/isolated-db.ts, database
+    specs). The Lambda has no database connection (it receives ISO strings produced by the backend).
+  - TIMESTAMP SOURCES: almost every timestamptz is written by Prisma (client-side now() defaults, @updatedAt or
+    explicit JavaScript dates; bound parameters in raw SQL such as the outbox claim). Database-generated values:
+    bootstrap-owner.ts (users activated_at/created_at/updated_at via now()) and the SQL DEFAULT CURRENT_TIMESTAMP of
+    every created_at/opened_at/activated_at column, used only by inserts outside Prisma. SQL-side formatting of stored
+    values: inventory.service.ts movement history (created_at AT TIME ZONE 'UTC') - shown 5 h early today.
+  - HISTORICAL DATA (bounded read-only aggregate assessment, both databases as restaurant_app in READ ONLY REPEATABLE
+    READ transactions; evidence = the creation instant embedded in each UUIDv7 id, compared with the column written
+    in the same create): restaurant_test - 15 creation columns, 1,010 rows checked: 100% shifted -5 h (+/-2 min), 0
+    aligned, 0 other. restaurant_dev - 15 creation columns, 34 rows checked: 33 shifted -5 h; 1 aligned (users: the
+    bootstrap owner, database now()) - users is therefore a MIXED-ORIGIN table. No other offset was observed. Event
+    ordering checks (accepted <= ready <= served, read/resolved after opened, etc.): no violation. Tables without a
+    UUIDv7 id (recipe_ingredients, order_ingredient_requirements) can only be classified through their parent row.
+    Payments: test 25 (15 fall between 00:00 and 05:00 Karachi after correction, i.e. change business day), dev 1.
+  - A blanket five-hour correction is NOT supported: it would corrupt the database-generated owner row.
+REMEDIATION PROPOSAL (Phase A, awaiting approval): presented to the human 2026-12-25 - session TimeZone UTC through the
+  connection startup options of every Prisma/pg client with a fail-closed check; evidence-based per-row correction
+  (UUIDv7 delta -5 h only, idempotent) run by the human with the migration role after verified backups; session
+  revocation at cutover; F08 history formatting kept; F18 hour-bucket grouping kept; gated verification B-G.
+  Phase A accepted by the human 2026-12-25; the correction part was revised under the human's mandatory requirements
+  (see REVISED CORRECTION STRATEGY below).
+GATE B - UTC CONNECTION CONFIGURATION AND OFFLINE VERIFICATION (approved 2026-12-25; executed by Claude 2026-12-25; no
+  database, data, permission, dependency, AWS or Git operation):
+  - New src/prisma/utc-session.ts: UTC_SESSION_OPTIONS "-c TimeZone=UTC" (connection startup option: applies to every
+    physical connection, pooled connections, reconnects and restarts; takes precedence over server, role and database
+    defaults); utcSessionConfig() refuses a connection string carrying its own "options" (node-postgres would let it
+    override) and never echoes the URL; assertUtcSession() requires current_setting('TimeZone') = 'UTC' exactly;
+    utcPoolConfig() adds the option and a pg-pool onConnect check (a refused connection is closed and its request
+    fails); isUtcSessionError() recognises the refusal through adapter wrapping.
+  - PrismaService: runtimePoolConfig() = utcPoolConfig with the unchanged pool settings; onModuleInit (before the HTTP
+    server listens) stops the startup when the reachable database reports another time zone or refuses the
+    connection; an unreachable database keeps the existing lazy start (safe code logged; each later connection is
+    checked on connect).
+  - HealthService: readiness = SELECT current_setting('TimeZone') must return UTC; otherwise database "down" (503) with
+    the unchanged public allowlist {status, database, timestamp}; log code SESSION_TIMEZONE_NOT_UTC only.
+  - Scripts and test clients: bootstrap-owner.ts (option + check after connect), scripts/db/identity.ts (used by
+    verify-roles), scripts/db/schema-check-guard.ts, test/db/db-helpers.ts (option + check), test/db/gate-c.db-spec.ts,
+    test/db-isolated/isolated-db.ts. Credentials, TLS parameters, destination guards and application names unchanged.
+    Prisma CLI migrations are not affected (DEFAULT CURRENT_TIMESTAMP stores a correct instant in any zone).
+    BUSINESS_TIMEZONE stays Asia/Karachi. Installed Prisma packages and engine controls untouched.
+  - Tests (Claude 2026-12-25): new src/prisma/utc-session.spec.ts (5), src/prisma/prisma.service.spec.ts (5),
+    scripts/db/utc-clients.spec.ts (3); health.service.spec.ts +2; test/app.e2e-spec.ts +1 (non-UTC -> 503, same safe
+    body); e2e mocks now answer the UTC readiness query (app, auth). Results: backend lint 0, typecheck 0, build 0;
+    unit 793 of 797 PASS (782 existing + 15 new; the 4 failures are the known engine-verification tests that need the
+    owner's PRISMA_SCHEMA_ENGINE_BINARY - owner re-run expected 797/797: NOT RUN); e2e 318/318 PASS. Frontend and
+    Lambda unchanged (not re-run). These mocked tests do NOT prove real PostgreSQL round-trip behaviour (Gate C).
+  - GATE B FINAL ACCEPTANCE (human, 2026-12-25): owner re-run with the approved engine - ENGINE-VERIFY-PASS (trusted
+    Windows SHA-256 e6c4bb89d31f39f7ac601e264c998c0382c069df8485fb8810d0ba8fa806ea4a, approved engine commit
+    d1b3f377ca835d73fd50954a5e22128b9ebdd6b8); unit 45/45 files, 797/797 PASS (13.04 s); e2e 318/318; lint,
+    typecheck, build PASS. Gate B fully PASS.
+  - Note (owner-reported, non-blocking): a pg SSL compatibility warning appears in test output; recorded as a future
+    dependency-upgrade consideration. TLS settings and dependencies unchanged.
+GATE C - LIVE POSTGRESQL UTC VERIFICATION (approved 2026-12-25; executed by Claude 2026-12-25; restaurant_test only;
+  new test/db-isolated/smtime-gate-c.db-spec.ts run alone: npm run test:db:isolated -- smtime-gate-c; final run 7/7
+  PASS, 39.7 s; no Nest application, relay task or reconciler started; relay publisher stub never called; no AWS):
+  - Identity: restaurant_app @ restaurant_test (connectIsolated guard + check of the runtime client before any test
+    operation); session TimeZone UTC.
+  - Pool: actual runtimePoolConfig (max 10, application restaurant-portal-api): 32 requests in two concurrent waves of
+    16 used exactly 10 distinct physical connections (pg_backend_pid), all UTC; the second wave reused only those 10;
+    pg_stat_activity listed all 10 under restaurant_app; after $disconnect all 10 closed (0 left, no leak); the next
+    query opened a fresh connection, UTC.
+  - Reconnect/restart: a dedicated max-1 pool - this test's own connection destroyed (release(true), no
+    pg_terminate_backend) and replaced by a new connection (new pid), UTC; a fresh pool UTC; pools end with 0 clients.
+  - Session mutation: SET LOCAL TimeZone reverts at transaction end; a plain SET TimeZone persists on that connection
+    (onConnect does NOT prevent later mutation; the mutated test connection was destroyed). Static scan: no SET TIME
+    ZONE / set_config('TimeZone') anywhere in src.
+  - Stored instants (database-side epochs, rolled-back fixtures): explicit JS dates exact (epoch ms, microsecond text
+    .789000, "+00" text); Prisma client defaults equal the UUIDv7 instant (< 2 s) and the database epoch; database
+    now()/CURRENT_TIMESTAMP read by Prisma exact (<= 1 ms) and within 5 s of the JS clock; bound JS parameters exact;
+    SQL-written microseconds (.789123) kept in PostgreSQL, Prisma reads truncate to ms (JavaScript Date); NULL kept;
+    node-postgres direct write/read exact; a historical row read by Prisma and by node-postgres now gives the same
+    instant (both read the stored value - which is still shifted until Gate D).
+  - Fail-closed: a non-UTC pool (TimeZone Asia/Karachi + onConnect) is refused and the connection closed (0 clients).
+    The REAL Prisma error is a plain Error carrying the refusal message (no wrapper, no code); isUtcSessionError()
+    recognises it. PrismaService.onModuleInit rejects with UTC_SESSION_ERROR for the refused connection and for a
+    non-UTC value without the hook; passes with UTC; a genuinely unreachable database (port 1) keeps the lazy start and
+    logs only "Database not reachable at startup (P2010)" (not classified as a time zone failure). Readiness through
+    the real HealthController: both non-UTC cases -> HTTP 503 with exactly {status, database, timestamp}; UTC -> 200.
+    No code defect found; no application code changed in Gate C.
+  - Business-day boundaries (rolled-back fixtures through the F18 DashboardService queries; the snapshot transaction
+    itself was proven in F18 Gate 2): 10 March 2025 Karachi = 140.00 (JS payment at 23:59:59.999 + SQL-written payment
+    with a database-side value at 23:30 and default created_at), 11 March = 200.00 (payment at exactly 00:00:00.000:
+    start inclusive, previous window end exclusive); window 2025-03-09T19:00Z..2025-03-10T19:00Z; chart days and
+    AT TIME ZONE grouping agree; baseline for those dates 0.00. Historical shifted rows were not treated as corrected.
+  - Grouping evaluation: PostgreSQL (paid_at AT TIME ZONE zone)::date equals the ICU local date for 11,760 instants (7
+    zones, every 15 min across the 2025 DST days). Hour buckets are exact for Asia/Karachi, Asia/Kolkata (+05:30),
+    Asia/Kathmandu (+05:45), America/New_York, Europe/London, Australia/Adelaide (+09:30/+10:30), NOT exact for
+    Australia/Lord_Howe (30-minute DST). Recommendation for Gate E (after Gate D): replace the hour buckets with
+    AT TIME ZONE grouping (exact for every zone with UTC sessions and corrected data) and keep the boundary tests.
+  - Authentication and scheduling (controlled times, rolled back): session idle 10 min and absolute 30 min boundaries
+    exact (valid at -1 ms, invalid at the limit; stored expires_at and touched last_seen_at epochs exact); a setup token
+    with a database-generated expiry (now() + 1 h) reads back correctly in JS; customer order tracking has no
+    time-based expiry (code review). Outbox: claim stores lease_until = now + 60 s; a leased event is not re-claimed;
+    an expired lease is re-claimed; failure retry backoff 46 s (30-60 s range for attempt 1), status PENDING, lease
+    cleared; 23 h old event not expired, 24 h + 1 s EXPIRED; publish never called.
+  - Data preservation: read-only fingerprint (row count + MD5 of every row of all 15 application tables) identical
+    before and after: no committed record, no historical timestamp change, no notification status change.
+    Unavoidable non-transactional side effect: the orders.order_number sequence advanced by 3 per run (4 executions
+    = 12 order numbers skipped; no row committed). Development runs: executions 1-3 failed on fixture CHECK
+    constraints and one wrong expectation in the test itself (token hash format, expiry after creation, outbox lease
+    pair, last_seen_at touch) - test corrections only; execution 4 PASS.
+  - Lint and typecheck of the new spec PASS. Full isolated suite NOT run (deferred until after Gate D, as instructed).
+GATE C ACCEPTANCE (human, 2026-12-25): Gate C evidence accepted (7/7 live tests, 10 distinct UTC connections, reuse,
+  reconnect, restart, cleanup, independent database-side epoch comparisons, real Prisma error recognition and startup
+  refusal, readiness 503, Karachi midnight and payment boundaries, fingerprint of 15 tables unchanged, no committed
+  record, no AWS call). The 12 skipped test order numbers are an accepted PostgreSQL sequence side effect; the sequence
+  is NOT reset. Gate D split: D1 (scripts + read-only manifest; approved 2026-12-25), D2 (backup, disposable restore
+  rehearsal, correction/rollback/idempotency rehearsal) and D3 (actual restaurant_test correction) each need separate
+  human approval. Execution responsibility (human decision 2026-12-25): after approval Claude executes D2 and D3 with
+  the existing authorized credentials and maintenance role; the human handles approvals, Git and any unavoidable
+  interactive step (only the specific action is requested). restaurant_dev is NOT accessed in Gate D.
+GATE D1 - CORRECTION SCRIPTS AND READ-ONLY MANIFEST (approved 2026-12-25; executed by Claude 2026-12-25; no database
+  write, no historical UPDATE, no revocation, migration, permission, dependency, AWS or Git operation):
+  - New files (backend, LF): scripts/db/smtime/matrix.ts (exact allowlist matrix + pure rules), manifest.ts (facts
+    query, decisions, canonical form, SHA-256, reverse, state detection), target.ts (destination/role guards),
+    generate-manifest.ts (read-only generator CLI), integrity.ts (before/after verification), apply-manifest.ts
+    (correction/rollback; prepared, NOT executed), pg-tools.ts (D2 backup/list/restore wrappers; NOT executed),
+    restore-compare.ts (D2 read-only restore verification; NOT executed), smtime.spec.ts (offline tests).
+  - Evidence rules (exact integer microseconds; timestamps never pass through JavaScript Date):
+    S co-temporal shift: the row's UUIDv7 id embeds its creation instant; for a column whose recorded write paths are
+      JavaScript values, value - anchor = -5 h +/- 2 min is explained only by the shift of a value written within 2 min
+      of creation -> CORRECT (+5 h). value - anchor = 0 +/- 2 min -> ALIGNED (no change) only for creation columns
+      (created_at, stock_alerts.opened_at); for later-written columns it is ambiguous (correct value written at
+      creation, or a shifted value written about 5 h later) -> EXCLUDED.
+    D exact derived duration: staff_setup_tokens.expires_at = created_at + 24 h exactly (StaffService computes both
+      from one instant); notification_outbox.available_at = activated_at + 2 min exactly (stock-alert sync); the value
+      follows its base verdict only on exact microsecond equality.
+    Otherwise EXCLUDED (NO_UUIDV7_ANCHOR, OUTSIDE_EVIDENCE_WINDOWS, AMBIGUOUS_NEAR_CREATION). Row guard: if the
+      corrected row would break a timestamp invariant that held before (CHECK constraints and ordering), every value
+      of the row is EXCLUDED (ROW_INVARIANT_GUARD). Ordering is supporting evidence only. NULLs are never listed.
+  - Exact correction matrix (table [key; anchor]: column = rule; provenance; invariants/constraints):
+    users [id; own UUIDv7]: created_at S (creation); updated_at, activated_at, deactivated_at S. Provenance: StaffService
+      explicit now/@updatedAt, f05 fixture new Date(); bootstrap-owner now() (database; not present in restaurant_test,
+      preserved by the ALIGNED/AMBIGUOUS rules). Invariants created<=activated, created<=deactivated.
+    staff_setup_tokens [id; own]: created_at S (creation); expires_at S or D(created_at + 24 h); used_at S. Provenance:
+      StaffService createdAt=now, expiresAt=now+TTL, invalidation expiresAt=now, used_at=now. CHECK expires>created,
+      used>=created.
+    staff_sessions [id; own]: created_at S (creation); last_seen_at, expires_at, revoked_at S. Provenance: SessionService
+      explicit now/now+TTL; f05 fixture expiresAt=Date.now()+1 h. CHECK expires>created, last_seen>=created,
+      revoked>=created.
+    restaurant_tables [id; own]: created_at S (creation); updated_at, ordering_token_rotated_at S. Provenance: Prisma
+      default/@updatedAt, TablesService issuedAt; f06 test now() (database) - absent today, would be excluded.
+    menu_categories, menu_items, ingredients [id; own]: created_at S (creation); updated_at S (Prisma default/@updatedAt).
+    recipe_ingredients [menu_item_id, ingredient_id; parent menu_items UUIDv7]: created_at S (creation), updated_at S.
+    orders [id; own]: created_at S (creation); updated_at, accepted_at, ready_at, served_at, cancelled_at,
+      inventory_deducted_at S. Provenance: Prisma default/@updatedAt, Kitchen/Waiter services, test explicit dates;
+      f06 raw INSERT (gen_random_uuid ids, database defaults) - absent today, would be NO_UUIDV7_ANCHOR. Ordering
+      created<=accepted<=ready<=served, created<=cancelled, created<=inventory_deducted.
+    order_items [id; own]: created_at S (creation). order_ingredient_requirements [order_id, ingredient_id; parent
+      orders UUIDv7]: created_at S (creation). inventory_movements [id; own]: created_at S (creation; append-only for
+      restaurant_app by privileges, no trigger; corrected only by restaurant_migrator).
+    stock_alerts [id; own]: opened_at S (creation); severity_changed_at, read_at, resolved_at S. Ordering opened<=each.
+    notification_outbox [id; own]: created_at S (creation); activated_at S; available_at S or D(activated_at + 2 min);
+      lease_until, published_at S. Ordering created<=published. Statuses are never changed.
+    payments [id; own]: created_at S (creation); paid_at S (BillingService new Date(); tests explicit dates).
+    Not in scope: _prisma_migrations (written by the migration engine), restaurant_dev (separate later cycle).
+  - READ-ONLY MANIFEST (restaurant_test, restaurant_app, one REPEATABLE READ READ ONLY transaction, rolled back;
+    generated 2026-12-24T22:22:44.600472Z database clock): format rmp-smtime-01-manifest/1; stored outside the
+    repository (C:\Users\Dell\rms-maintenance\smtime-01\d1\smtime-manifest-restaurant_test-6b284f7b2eef.json, 482,304
+    bytes); file SHA-256 5ac14cd72ff3d87bfada543a01336713606d578ecaa3cf695b802d8165a1f509; content SHA-256
+    6b284f7b2eef444601d00ac92e562293a36aa0c4f9b97cb49ad3f2568e8d2020 (a second independent run produced the same
+    content SHA-256: deterministic). Holds only table, key uuids, column, old/new timestamp text (microseconds) and
+    reason: no e-mail, token, hash, name or amount.
+  - Counts: 2,056 non-NULL values in 962 rows (944 rows change; row figure corrected in D2): 1,972 CORRECT, 0 ALIGNED,
+    84 EXCLUDED. Per table CORRECT: users 342
+    (132+132+42+36), staff_setup_tokens 356 (160 created_at, 160 expires_at = 94 S + 66 D, 36 used_at), restaurant_tables
+    2, menu_categories 2, menu_items 22, ingredients 346, orders 258, order_items 70, order_ingredient_requirements 42,
+    inventory_movements 170, stock_alerts 196, notification_outbox 116, payments 50; recipe_ingredients 0 rows.
+    EXCLUDED: staff_sessions 72 = all 18 rows x 4 columns (expires_at = created_at + 3,599.99-3,600 s from the f05
+    fixture's separate Date.now()+1 h: no exact duration, outside both windows; row guard then excludes the row; all 18
+    sessions are revoked); notification_outbox.available_at 12 (all exactly 1969-12-31T19:00:00.000000Z = the f17
+    test's new Date(0) stored 5 h early; outside the windows). Excluded values stay unchanged and need separate approval.
+  - Reverse manifest (offline, exact inverse): smtime-reverse-restaurant_test-e113314c11b4.json, file SHA-256
+    d1fad7cbcfbd999e1560994f4456c69885fa6c0fe1c10ea5bf19830ed412de92, 1,972 entries, bound to the forward content hash.
+  - Read-only checks of the prepared SQL on restaurant_test (restaurant_app, READ ONLY transaction, rolled back): state
+    UNAPPLIED (1,972 old / 0 new / 0 other / 0 missing); live data regenerates the same content SHA-256; integrity
+    snapshot stable; the manifest mapping changes exactly the 35 columns with entries; the UPDATE of 12 tables
+    planned successfully (EXPLAIN only, never executed); inventory_movements refused restaurant_app with 42501
+    (append-only protection confirmed). Pre-existing ordering anomalies (supporting evidence; unchanged by an equal
+    shift): users created>activated 6, orders created>accepted 25 and created>inventory_deducted 25 (fixtures set the
+    JavaScript event time before the Prisma default created_at; milliseconds). 32 PENDING outbox events are
+    deliverable at the current clock by age (no relay runs against restaurant_test; email stays disabled).
+  - Correction/rollback safeguards (apply-manifest.ts): restaurant_test or the marked rehearsal database only;
+    restaurant_migrator only (current_user = session_user; restaurant_app refused); PostgreSQL 17; UTC session; typed
+    --confirm-database; approved SHA-256 + structure, canonical order, exact 5-hour deltas, matrix and rules hashes;
+    one REPEATABLE READ transaction, lock_timeout 5 s, statement_timeout 120 s, idle-in-transaction 300 s, all 15 tables
+    locked IN SHARE ROW EXCLUSIVE MODE before the first read; states UNAPPLIED (apply), APPLIED (verified no-op, nothing
+    written), MIXED/conflicting/missing (fail); forward manifest revalidated against live data (same content SHA-256);
+    reverse manifest must be the exact inverse of the verified forward manifest; one UPDATE per table with all columns
+    of a row together, matched by key AND exact old value of every changed column, parameterized arrays, identifiers
+    only from the allowlist; affected rows must equal the manifest; afterwards row counts, key sets, non-timestamp
+    digests, NULL counts, payment sums and links, status counts, movement quantities/balances and stock unchanged;
+    timestamp digests equal the expected mapping exactly (excluded values unchanged); no new ordering violation; no
+    PENDING event newly deliverable; forward: nothing left to correct and corrected creation values aligned with UUIDv7;
+    reverse: regenerated content equals the forward manifest; without --execute the run ends with ROLLBACK (dry run).
+    No constraint or trigger is disabled; no permission is changed; restaurant_app gets no UPDATE grant.
+  - Offline tests (Claude 2026-12-25): npx vitest run scripts/db/smtime -> 22/22 PASS (rules S/D and tolerance edges,
+    creation vs later columns, row guard, real-data shapes, bootstrap-owner preservation, microsecond precision,
+    canonical form, tamper/wrong hash/database/delta/duplicate/order refusal, reverse inverse, three-state detection,
+    UPDATE builder, allowlist, forbidden statements absent, destination/role/marker/owner/version/UTC guards,
+    repository-path guard, password only in child environment, apply fail-closed: mixed -> rollback without UPDATE,
+    applied -> no-op, reverse without/with wrong forward refused). eslint scripts/db/smtime 0; tsc --noEmit 0. Guard
+    refusals checked live: restaurant_dev refused by name, output inside the repository refused. Unchanged application
+    suites not re-run. The UPDATE path, integrity comparison after an update and pg-tools are NOT yet exercised
+    against a database (D2 rehearsal).
+  - D2 PROCEDURE (for approval; Claude executes after approval; PowerShell from backend\; PostgreSQL 17.10 client
+    programs in C:\Program Files\PostgreSQL\17\bin; passwords never on a command line or in output):
+    1. node scripts\db\smtime\pg-tools.ts version   (must show pg_dump and pg_restore 17.x)
+    2. New-Item -ItemType Directory -Force "$env:USERPROFILE\rms-maintenance\smtime-01\d2"
+       node scripts\db\smtime\pg-tools.ts dump --out "$env:USERPROFILE\rms-maintenance\smtime-01\d2"
+       (restaurant_test only, restaurant_migrator, custom format, --serializable-deferrable; prints path, size and
+       SHA-256; writes <dump>.sha256; never overwrites)
+    3. node scripts\db\smtime\pg-tools.ts list --file <dump> --sha256 <sha>   (contents list next to the backup)
+    4. HUMAN-ONLY (restaurant_migrator has no CREATEDB; verified read-only): pgAdmin as postgres, database postgres:
+         CREATE DATABASE restaurant_smtime_rehearsal OWNER restaurant_migrator TEMPLATE template0 ENCODING 'UTF8'
+           LC_COLLATE 'English_United States.1252' LC_CTYPE 'English_United States.1252';
+         REVOKE ALL ON DATABASE restaurant_smtime_rehearsal FROM PUBLIC;
+         COMMENT ON DATABASE restaurant_smtime_rehearsal IS 'rmp:disposable-smtime-rehearsal';
+       (same encoding/locale as restaurant_test; no CONNECT for restaurant_app; restaurant_schema_check not reused)
+    5. node scripts\db\smtime\pg-tools.ts restore --file <dump> --sha256 <sha>
+       (refuses unless the target is the empty, marked, restaurant_migrator-owned rehearsal database; single
+       transaction, exit on first error)
+    6. node scripts\db\smtime\restore-compare.ts   (PASS required: content of every table, columns, constraints,
+       indexes, triggers, owners and ACLs, schema ACL, default privileges, sequence states, migration history)
+    7. node scripts\db\smtime\generate-manifest.ts --database restaurant_smtime_rehearsal --role migrator --out <d2>
+       (entries, exclusions and counts must equal the restaurant_test manifest; only the database name differs)
+    8. Dry run: node scripts\db\smtime\apply-manifest.ts --database restaurant_smtime_rehearsal --confirm-database
+       restaurant_smtime_rehearsal --manifest <R> --sha256 <R sha>   (all checks PASS, rolled back)
+    9. Correction: the same with --execute; then again with --execute -> APPLIED, verified no-op.
+    10. Rollback: generate-manifest.ts --reverse <R> --forward-sha256 <R sha> --out <d2>; apply-manifest.ts ...
+        --manifest <reverse> --sha256 <reverse sha> --forward-manifest <R> --forward-sha256 <R sha> --execute; again ->
+        no-op; restore-compare.ts -> PASS (rehearsal equals restaurant_test again).
+    11. Re-apply the forward manifest with --execute, then once more -> APPLIED no-op (idempotency).
+    12. The rehearsal database is kept for D3 reference; DROP DATABASE restaurant_smtime_rehearsal is a later human
+        action with separate approval.
+  - D3 CUTOVER PROCEDURE (for later approval): (1) no backend, relay or reconciler running against restaurant_test (none
+    normally); STOCK_EMAIL_ENABLED stays false; no test suite runs from manifest generation until verification ends;
+    (2) pg_stat_activity must show no other session on restaurant_test (one other session was open during D1; the
+    human closes pgAdmin connections); restaurant_test is a per-developer local database, so no other developer can
+    connect; (3) fresh backup with pg-tools (SHA-256 recorded) and a fresh manifest; its content must equal the
+    approved one (otherwise stop and re-review); (4) apply-manifest.ts --execute (revalidation and locks inside the
+    transaction); (5) verification: regenerated manifest has 0 entries and the same exclusions; Gate C spec; F18 spec;
+    the deferred full isolated suite (now allowed); (6) sessions: restaurant_test has 0 open sessions (all 18 revoked);
+    setup tokens: open tokens with a corrected expiry still in the future are invalidated (expires_at = now()) by
+    restaurant_migrator only with the separate D3 approval; (7) notifications: statuses never change, PUBLISHED
+    events are never re-sent; the apply refuses if any PENDING event becomes newly deliverable (the correction makes
+    events 5 h younger: a run between 2026-12-25 13:47 and 18:47 UTC would refuse; after that all 32 PENDING events
+    are older than 24 h either way); (8) test use of restaurant_test resumes only after all checks pass.
+  - GATE E FOLLOW-UP (recorded, NOT implemented): replace the F18 hour-bucket grouping with (paid_at AT TIME ZONE
+    BUSINESS_TIMEZONE)::date; verify non-whole-hour offsets and DST transitions; verify actual staff setup-token
+    expiry rejection; verify exact 24-hour notification expiry boundaries; assess the absence of server-side customer
+    tracking expiry without an unapproved feature change; preserve protection against session time zone mutation.
+  - Remaining risks/blockers: 84 excluded values stay shifted until separately approved (options: leave the inert
+    revoked sessions and past availability values, or approve a specific rule); rule S assumes later writes happened
+    within 2 min of row creation (true for every restaurant_test value except the excluded ones); a manifest is valid
+    only until the next write (regenerate right before D2/D3); restaurant_dev needs its own later cycle (bootstrap
+    owner preserved); the pg SSL compatibility warning remains a future dependency-upgrade consideration; production
+    deployment stays blocked by SM-TIME-01; F17 AWS Gate 5 and S-F06-1, S-F07-1, S-F09-1, S-F16-1 remain open.
+GATE D2 - BACKUP, DISPOSABLE RESTORE REHEARSAL, CORRECTION / ROLLBACK / IDEMPOTENCY (D1 accepted and D2 approved by the
+  human 2026-12-25; executed by Claude 2026-12-24T22:31Z-22:39Z UTC database clock; restaurant_test read only; no
+  restaurant_dev or shadow access, no session/token revocation, no AWS, no application startup, no Git):
+  - Preflight: pg_dump/pg_restore 17.10; restaurant_test identity verified (restaurant_migrator = current_user =
+    session_user, owner restaurant_migrator, no rehearsal marker, PostgreSQL 17, UTC); restaurant_app and
+    restaurant_migrator have no SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS; no backend/relay/reconciler process; only an
+    idle pgAdmin session (postgres) on restaurant_test. Baseline fingerprint (all 16 tables, per-row SHA-256 in
+    PostgreSQL) d44eef7497208c32...
+  - Backup: C:\Users\Dell\rms-maintenance\smtime-01\d2\restaurant_test-smtime-20261224T223139Z.dump (custom format,
+    --serializable-deferrable, restaurant_migrator), 124,196 bytes, SHA-256
+    e783a08fe921ad3f9e88f62b4ae6aa25a6776614032f3b80c925a159586aa0a9 (+ .sha256 file); pg_restore --list: 47 TABLE
+    entries, 16 TABLE DATA, 1 SEQUENCE SET (orders_order_number_seq), 39 CONSTRAINT, 19 ACL, default privileges.
+    Folder access: SYSTEM, Administrators and the owner's account only (no Everyone/Users).
+  - Rehearsal database: created by the human in pgAdmin (no administrative connection available to Claude;
+    restaurant_migrator was NOT given CREATEDB). Verified: marker rmp:disposable-smtime-rehearsal, owner
+    restaurant_migrator, UTF8, English_United States.1252 collate/ctype (= restaurant_test), datacl owner only,
+    restaurant_app and PUBLIC without CONNECT, empty before restore.
+  - Restore: pg-tools restore (SHA-256 verified, empty marked target, single transaction, exit on error): success.
+    restore-compare: PASS - content of all 16 tables identical (row counts users 132, staff_setup_tokens 160,
+    staff_sessions 18, ingredients 173, inventory_movements 170, orders 55, order_items 70, requirements 42,
+    stock_alerts 64, notification_outbox 40, payments 25, menu_items 11, menu_categories 1, restaurant_tables 1,
+    recipe_ingredients 0, _prisma_migrations 5); columns, constraints, indexes, triggers, owners and EFFECTIVE
+    privileges, schema ACL, default privileges, sequence state and migration history identical; database-level ACL
+    differs by design (no CONNECT for restaurant_app on the rehearsal database).
+  - Code correction (D2 tool only, scripts/db/smtime/restore-compare.ts): two catalog queries failed on PostgreSQL
+    ("char" || text not unique: 42725) -> explicit ::text casts; the ACL comparison then reported equivalent ACLs written
+    differently (aclitem order; NULL default vs explicit owner-only ACL on _prisma_migrations) -> compares effective
+    privileges (aclexplode over acldefault, ordered by grantee and privilege). Targeted regression: smtime offline
+    tests 22/22, eslint 0, tsc 0. No application code changed.
+  - Rehearsal manifest (restaurant_migrator, read only): smtime-manifest-restaurant_smtime_rehearsal-c21472749c62.json,
+    SHA-256 59fd4c778afd206087fced3ae144597f5ce2e0c04d0fa4d6feadb4ad5baf0235: entries, exclusions, counts, rules and
+    matrix hash IDENTICAL to the approved restaurant_test manifest (only the database name differs). Reverse:
+    smtime-reverse-restaurant_smtime_rehearsal-909dcb503fb0.json, SHA-256
+    11e417b6cfdfff1c6260c0f6bc98da71af84b3d882b1d9ad9be0f04f129e6472.
+  - Provenance basis (not UUIDv7 proximity alone): every corrected column is in the D1 write-path inventory with
+    JavaScript writers only; the known database-generated writers are absent from this data (every id is UUIDv7, so no
+    f06 gen_random_uuid orders; ordering_token_rotated_at is NULL, so no f06 now() rotation; no aligned creation value,
+    so no bootstrap-owner row); values with non-exact provenance (f05 session fixture, f17 new Date(0)) are excluded.
+  - Results on restaurant_smtime_rehearsal ONLY (row counts = distinct rows changed):
+    dry run: UNAPPLIED 1,972 old; 944 rows in 13 tables would change (users 132, staff_setup_tokens 160,
+      restaurant_tables 1, menu_categories 1, menu_items 11, ingredients 173, orders 55, order_items 70,
+      order_ingredient_requirements 42, inventory_movements 170, stock_alerts 64, notification_outbox 40, payments 25;
+      staff_sessions 0); every check PASS; rolled back.
+    correction --execute: committed; 1,972 values in 944 rows; fingerprint d44eef74... -> f0ecd52e487fad41...
+    re-run: APPLIED, verified no-op (0 rows, not committed).
+    rollback (reverse manifest + verified forward) --execute: committed; 944 rows; fingerprint back to d44eef74...
+      (= the restaurant_test baseline: exact restoration); "forward state fully restored" (regenerated content equals
+      the original manifest); re-run: APPLIED, verified no-op; restore-compare: PASS again.
+    re-apply correction --execute: committed; fingerprint f0ecd52e... again (deterministic); re-run: verified no-op.
+    Final rehearsal state: corrected (kept for D3 reference, with the backup, until final acceptance).
+  - Integrity (apply checks + independent read-only evidence before/after every step): row counts, key sets,
+    non-timestamp digests, NULL counts, payment sums (25 / 32,932.15 / 1,001.90 / 31,930.25) and payment-order links,
+    order/outbox/alert status counts, movement quantities and balances, stock totals unchanged; timestamp digests equal
+    the manifest mapping exactly; all 84 excluded values unchanged (84/84 at every step); pre-existing ordering
+    anomalies unchanged at 6 / 25 / 25 (users created>activated, orders created>accepted, created>inventory_deducted);
+    corrected creation values aligned with their UUIDv7 instants; nothing left to correct.
+  - Notification safety: statuses, attempts and leases unchanged at every step (PENDING 32 with 4 leases, PUBLISHED 4,
+    SUPERSEDED 4); PUBLISHED events cannot be re-sent (status unchanged); the set of PENDING events deliverable by age at
+    the transaction clock was identical before and after (32, set hash 381fee0c83ed) - the correction made no event
+    newly deliverable. No relay runs against either database, restaurant_app cannot connect to the rehearsal
+    database, and email stays disabled. Window analysis: stored activated_at 2026-12-24 13:42:49-13:47:34 UTC,
+    corrected 18:42:49-18:47:34 UTC; at a D3 run between 2026-12-25 13:42:49 and 18:47:34 UTC the correction would make
+    expired events deliverable and the apply refuses (fail closed, nothing changed); before that window all 32 are
+    deliverable by age with or without the correction (a property of the existing test data, delivery requires a
+    running relay with email enabled); after it none is. The check is not bypassed.
+  - Sessions/tokens (read only): 0 open sessions in both databases; 30 unused setup tokens still unexpired (latest
+    expiry 2026-12-25 13:47:30 UTC stored, 18:47:30 UTC corrected = the true 24-hour expiry). No revocation performed.
+  - restaurant_test unchanged after D2: fingerprint d44eef7497208c32... (= baseline), manifest state UNAPPLIED (1,972 old
+    values), 84/84 excluded values, outbox statuses/attempts/leases and payment figures as before.
+  - Excluded-value disposition proposal (separate approval): (1) 72 staff_sessions values (18 revoked f05 fixture
+    sessions; expires_at = created_at + 3,599.99-3,600 s from a separate Date.now() + 1 h): RECOMMENDED leave unchanged
+    and document as known-shifted inert test data (revoked, never read by reporting or authentication); alternative: a
+    narrow approved rule (all four columns together when created/last_seen/revoked satisfy rule S and expires - created
+    lies in [3,599 s, 3,600 s], provenance f05-staff-concurrency.db-spec.ts). (2) 12 notification_outbox.available_at
+    values exactly 1969-12-31T19:00:00Z (f17 test new Date(0), its only writer of a 1970 value): RECOMMENDED a
+    supplementary exact-signature manifest (-> 1970-01-01T00:00:00Z) applied with the same tooling after D3, or leave
+    unchanged; either choice has no behavioural effect (past availability both ways).
+  - D3 PROPOSAL (restaurant_test; needs explicit approval): (1) no backend, relay or reconciler; STOCK_EMAIL_ENABLED
+    false; no test suite between manifest and verification; the human closes the pgAdmin session on restaurant_test
+    (pg_stat_activity must show no other session); (2) fresh pg-tools backup + list (SHA-256 recorded); (3) fresh
+    manifest (restaurant_migrator): content SHA-256 must equal
+    6b284f7b2eef444601d00ac92e562293a36aa0c4f9b97cb49ad3f2568e8d2020
+    (otherwise stop); (4) dry run, then --execute, then re-run (verified no-op); the notification check stays active
+    (outside 2026-12-25 13:42:49-18:47:34 UTC it passes without any status change; inside, the apply refuses and D3
+    stops for a controlled decision - e.g. a separately approved expiry of the 32 test events, never silent);
+    (5) verification: fingerprint must become f0ecd52e487fad41... (= the corrected rehearsal) and restore-compare
+    restaurant_test vs rehearsal PASS; regenerated manifest 0 entries, same 84 exclusions; Gate C spec 7/7; the
+    deferred full isolated suite (now allowed; creates its known committed residue); (6) sessions: none open; the 30
+    unused setup tokens keep their true expiry (all expire by 2026-12-25 18:47:30 UTC) - optional explicit invalidation
+    only if approved; (7) rollback path: the restaurant_test reverse manifest with the forward manifest, or the D3
+    backup; (8) the rehearsal database and backups are retained until final acceptance, then dropped by the human.
+GATE D3 - ACTUAL restaurant_test HISTORICAL CORRECTION (D2 accepted and D3 approved by the human 2026-12-25; executed by
+  Claude 2026-12-24T22:47Z-22:51Z UTC database clock, i.e. 2026-12-25 03:47-03:51 Karachi; restaurant_test ONLY; no
+  restaurant_dev/shadow access, no AWS, no email, no revocation, no migration/permission/dependency change, no
+  application startup, no Git):
+  - Code safeguard added before execution (scripts/db/smtime only): integrity.ts usableCredentials() and an apply check
+    that fails closed if any expired setup token or session would become usable again after the correction (by id,
+    before/after in the same transaction). smtime offline tests 22/22, eslint 0, tsc 0. No application code changed.
+  - Preflight: identity restaurant_migrator @ restaurant_test (current_user = session_user, owner, no marker, PG 17,
+    UTC); no other session on restaurant_test (pgAdmin closed by the human); no node/backend/relay/reconciler process;
+    backend/.env STOCK_EMAIL_ENABLED=false; clock 2026-12-24 22:47:46 UTC (outside the 2026-12-25 13:42:49-18:47:34 UTC
+    notification window); simulation: 0 PENDING events and 0 setup tokens would become usable through the correction;
+    30 unused setup tokens and 0 sessions already usable before (unchanged set afterwards); baseline fingerprint
+    d44eef7497208c32...; orders_order_number_seq last_value 413.
+  - Fresh backup: C:\Users\Dell\rms-maintenance\smtime-01\d3\restaurant_test-smtime-20261224T224758Z.dump, 124,196
+    bytes, SHA-256 e139cfb00378f4ad4df3ad34f02441db98b3144a8ce82ca037d9a418407aa016 (+ .sha256, + list: 47 TABLE, 16
+    TABLE DATA, 1 SEQUENCE SET, 39 CONSTRAINT, 19 ACL); same owner-only folder ACL.
+  - Fresh manifest (restaurant_migrator, read only): d3\smtime-manifest-restaurant_test-6b284f7b2eef.json, file SHA-256
+    dcd77cbd1f9e2ca4265a2ccfd74b961196b9052c5fb89d3a60f3b88e3c1798d6, content SHA-256 6b284f7b2eef... = the APPROVED
+    D1 content; 1,972 values, 944 rows, 13 tables, 84 excluded.
+  - Dry run: every check PASS (including the new credential check), rolled back. Correction --execute: COMMITTED, one
+    transaction; 1,972 values in 944 rows (users 132, staff_setup_tokens 160, restaurant_tables 1, menu_categories 1,
+    menu_items 11, ingredients 173, orders 55, order_items 70, order_ingredient_requirements 42, inventory_movements
+    170, stock_alerts 64, notification_outbox 40, payments 25). Re-run: APPLIED, verified no-op (0 rows, not committed).
+  - Immediate verification (before any fixture-creating test): fingerprint f0ecd52e487fad41... = the corrected
+    rehearsal; restore-compare restaurant_test vs corrected rehearsal PASS (16 tables, schema, constraints, indexes,
+    effective privileges, sequences, migration history); state APPLIED 1,972/1,972; 84/84 excluded values unchanged;
+    row counts, keys, non-timestamp digests, payments 25 / 32,932.15 / 1,001.90 / 31,930.25 and links, order/alert/
+    outbox status counts, movement quantities/balances, stock 173 / 25,201.750 unchanged; ordering anomalies still
+    6/25/25; deliverable PENDING set unchanged (32, hash 381fee0c83ed); usable credential set unchanged (30, hash
+    8bf5f43f3aa9). Post-correction manifest: 0 entries remaining; 1,010 creation values ALIGNED with UUIDv7; the 84
+    original exclusions unchanged; the other 962 non-creation corrected values now classify AMBIGUOUS_NEAR_CREATION
+    (their new values equal the manifest - expected, no correction pending).
+  - Remaining historical exceptions (NOT zero): 72 staff_sessions values (18 revoked f05 fixture sessions) preserved
+    as unresolved historical fixture exceptions; 12 notification_outbox.available_at values 1969-12-31T19:00:00Z
+    preserved (exact-signature correction to be assessed in Gate E).
+  - Regression: Gate C spec (npm run test:db:isolated -- smtime-gate-c) 7/7 PASS on the corrected data (fingerprint
+    unchanged inside the spec). Deferred full isolated suite (npm run test:db:isolated): 14/15 files, 95/96 tests PASS,
+    70.6 s; publishers stubbed (f17 injects a fake publish function; no AWS client), no relay task started.
+    FAILURE (test assumption, not a code defect; F18 spec is completed code and was NOT modified): f18-dashboard
+    "top dishes" expects this run's dish (quantity 1,901, gross 950.50) inside the top five. The five earlier F18
+    Gate 2 runs were actually paid 2026-12-25 01:20-01:26 Karachi; after the correction they sit on their true
+    business day (today), tie exactly (1,901 / 950.50) and win the menu_item_id tie-break, so this run's dish is
+    sixth (read-only query confirmed). Before the correction they were stored 5 h early. Proposed fix in Gate E.
+  - Test residue (committed by the suite, separate from the correction): +185 rows (users 22, staff_setup_tokens 26,
+    staff_sessions 3, ingredients 35, inventory_movements 36, menu_items 2, orders 10, order_items 13,
+    order_ingredient_requirements 7, payments 5, stock_alerts 16, notification_outbox 10 [8 PENDING, 1 PUBLISHED by
+    the stub, 1 SUPERSEDED]); orders_order_number_seq 413 -> 416 (Gate C, rolled back) -> 498 (suite). New rows were
+    written through UTC sessions: the post-suite manifest has 0 entries (new f05 sessions and f17 new Date(0) values
+    are stored correctly and appear only as excluded evidence-rule cases). Ordering anomaly counts grew to 7/30/30
+    only through new fixture rows (same millisecond fixture pattern); historical values unchanged (state APPLIED
+    1,972/1,972, 84/84 excluded, the 40 historical outbox events still PENDING 32 / PUBLISHED 4 / SUPERSEDED 4 with
+    unchanged attempts).
+  - Retained until final acceptance: rehearsal database (corrected), D2/D3 backups, all manifests (d1, d2, d3,
+    d3-post, d3-postsuite) under C:\Users\Dell\rms-maintenance\smtime-01.
+  - GATE E PROPOSAL (needs approval): (1) replace the F18 hour-bucket chart grouping with (paid_at AT TIME ZONE
+    BUSINESS_TIMEZONE)::date and keep the Karachi-midnight tests; add non-whole-hour (+05:30/+05:45) and DST
+    (America/New_York, Australia/Lord_Howe) business-day tests; (2) fix the F18 isolated top-dish assertion (check this
+    run's dish only when it belongs to the independently computed top five, which stays asserted exactly), approval
+    needed because F18 is completed; (3) live tests: actual setup-token expiry rejection at the boundary and exact
+    24-hour notification expiry (23:59:59.999 deliverable, 24:00:00.001 expired); (4) assess the absence of server-side
+    customer tracking expiry (report only, no feature change); (5) keep session time zone mutation protection: move
+    the static src scan into the offline unit suite; (6) assess an exact-signature correction of the 12 epoch outbox
+    values; (7) verify the F08 movement history time formatting on corrected data; then Gate F: restaurant_dev
+    correction cycle (own backup, manifest, rehearsal; bootstrap owner preserved) and SM-TIME-01 completion review.
+GATE E - TIMESTAMP-DEPENDENT AREA VERIFICATION AND F18 CORRECTION (D3 correction accepted and Gate E approved by the
+  human 2026-12-25, including explicit approval to change the completed F18 chart query and its isolated top-dish
+  test; executed by Claude 2026-12-25; restaurant_test only, as restaurant_app; every live fixture rolled back; no
+  restaurant_dev/shadow access, no historical update, no revocation, no AWS, no email, no migration/permission/
+  dependency change, no application startup, no Git):
+  - Changed files and reasons:
+    backend/src/dashboard/dashboard.service.ts (F18, approved): the chart now groups by
+      to_char((paid_at AT TIME ZONE $zone::text)::date, 'YYYY-MM-DD') in PostgreSQL with BUSINESS_TIMEZONE as a bound
+      parameter (UTC sessions are enforced since Gate B; history corrected in D3); window bounds unchanged (inclusive
+      start, exclusive end, parameterized); SUM of numeric to exact cents unchanged; zero days, chronological order and
+      the API contract unchanged; a returned date outside the chart window is refused ("Unexpected aggregate value")
+      instead of being dropped. The temporary hour-bucket code and its business-time import were removed.
+    backend/src/dashboard/dashboard.service.spec.ts: chart fixtures as business-date rows; the mock applies the SQL
+      window filter; asserts the SQL shape (AT TIME ZONE ?::text)::date, bound zone/start/end (Karachi, UTC, New York
+      DST) and the out-of-window refusal.
+    backend/test/dashboard.e2e-spec.ts: e2e mock classifies the chart query by its new alias (AS day).
+    backend/test/db-isolated/f18-dashboard.db-spec.ts (F18, approved): the full top five is still asserted exactly
+      against an independent ranking of the paid cohort (quantity, gross, menu_item_id tie-break, latest name); this
+      run's dish is checked at its independently calculated rank and must be absent when ranked below five (no
+      assumption that a new fixture reaches the top five). No fixture deleted, no ranking behaviour changed.
+    backend/scripts/db/smtime/integrity.ts + apply-manifest.ts: the credential safeguard now follows the actual rules
+      (token: unused and expires_at > now; session: not revoked, user active, expires_at > now and idle less than the
+      largest accepted SESSION_IDLE_TIMEOUT_MINUTES, 1,440); pure reactivatedCredentials() also flags a usable session
+      whose last_seen_at moved later. smtime.spec.ts +2 tests (24/24).
+    backend/src/prisma/utc-session.spec.ts: the session time zone mutation static scan moved here (offline suite)
+      from smtime-gate-c.db-spec.ts (scan removed there; report line updated).
+    backend/test/db-isolated/smtime-gate-e.db-spec.ts (new, 7 rollback-only live tests, fingerprint unchanged).
+  - F18 grouping (real DashboardService, rolled-back paid fixtures at local midnight -1 ms, 0, day end -1 ms and next
+    midnight): Asia/Karachi, Asia/Kolkata (+05:30), Asia/Kathmandu (+05:45), America/New_York (23 h / 25 h days),
+    Europe/London (23 h / 25 h), Australia/Adelaide (25 h / 23 h), Australia/Lord_Howe (24.5 h / 23.5 h): 11 windows,
+    44 fixtures, 33 chart days equal the ICU expectation; chart sum = paid sales; zero days kept in order.
+  - Top dishes: isolated F18 test PASS (this run's dish ranked by the independent calculation); new deterministic
+    regression: 5 tied dishes shown by ascending menu item id, an otherwise valid tied sixth and a lower-gross seventh
+    not shown.
+  - Authentication (real services, fixed instants): StaffService.completeSetup accepts a token expiring 1 ms later,
+    rejects exactly at expiry, 1 ms after, used, and invalidated (sibling set to the setup instant) tokens with the
+    generic 400; SessionService.validate: idle 10 min (-1 ms valid, exactly 10 min refused), absolute 30 min (-1 ms
+    valid, exactly refused), revoked and inactive-user sessions refused; stored epochs exact.
+  - Notifications (OutboxRelayService with a stub publisher that fails if called; never called): age 24 h - 1 ms and
+    exactly 24 h not expired (rule age > 24 h; review continued to the owner check), 24 h + 1 ms SUPERSEDED/EXPIRED;
+    lease = now + 60 s exact, not re-claimed at lease end, re-claimed 1 ms later; stale worker outcome refused; retry
+    backoff 30-60 s and not claimed before due; attempt 12 -> FAILED, never re-claimed or finished; second event for
+    the same alert/severity -> unique violation. Correction safeguard on real rows: an expired token, an idle session
+    and a 28 h event shifted +5 h are flagged (token, session, notification).
+  - Inventory/order/audit: F08 history createdAt = PostgreSQL microsecond epochs (100 rows, UTC Z, no double offset);
+    271 order/payment instants read by Prisma = database epochs; no ready<accepted or served<ready. Code review:
+    frontend parses ISO "Z" strings once and formats in the viewer's zone (dashboard plain dates formatted in UTC: no
+    double offset); stock email message uses toISOString; the Lambda accepts only ISO "Z" strings, compares epochs
+    and renders once in EMAIL_TIME_ZONE (no Lambda run, no AWS).
+  - Customer order tracking (finding, report only): GET tracking has no time-based expiry; access rests on the
+    unguessable 256-bit token (hash stored, owned-token lookup only, customer-safe view). Any expiry policy is a
+    product decision for a separate approval.
+  - Historical exceptions: 72 revoked-session values preserved as documented fixture exceptions (inert: revoked).
+    12 outbox available_at = 1969-12-31T19:00:00Z: provenance confirmed (f17-stock-alerts.db-spec.ts writes
+    availableAt = new Date(0) to make an event due; stored 5 h early through the pre-Gate-B session); correcting them
+    to 1970-01-01T00:00:00Z changes neither eligibility (both far in the past; eligibility depends on status, lease and
+    activated_at age) nor claim order among them. Proposal: optional exact-signature supplementary manifest (exactly
+    these 12 values, value = epoch - 5 h, same tooling, backup, dry run, no-op proof) or leave documented; either is
+    safe. 3 new suite rows hold the correct 1970-01-01T00:00:00Z. Ordering anomalies: users created_at > activated_at
+    (7, 34-87 ms) and orders created_at > accepted_at = inventory_deducted_at (30, 1-51 ms) are fixture artefacts
+    (the fixture takes "at = new Date()" before the insert's own created_at); unchanged by the correction; only new
+    fixture rows add to them. No change proposed.
+  - Setup tokens: 35 unused, unexpired tokens (30 historical + 5 from suite runs), all of pending accounts (no active
+    or deactivated user), latest expiry 2026-12-25 22:50:28 UTC; raw values existed only in test memory (hash stored).
+    The correction made none usable that was not before. Invalidation not required; optional controlled invalidation
+    (expires_at = now through the StaffService rule) only with separate approval.
+  - Automated results: backend lint 0, typecheck 0, build 0; unit 820/824 (4 failing tests need the approved
+    PRISMA_SCHEMA_ENGINE_BINARY, which is not set in Claude's session: check-contract offline diff, migration-sql x2,
+    schema-check-prisma verifySchemaEngine; owner run required, mechanism unchanged); e2e 318/318 (after the alias
+    fix); isolated 16 files / 103 tests PASS (F18 isolated PASS, Gate C 7/7, Gate E 7/7); smtime offline 24/24.
+    Frontend and Lambda suites not rerun (unchanged). test:db (restaurant_dev) and schema-check not run (forbidden /
+    no schema change).
+  - Test residue (separate from the correction): each full isolated run commits 185 rows (users 22, setup tokens 26,
+    sessions 3, menu items 2, ingredients 35, movements 36, orders 10, order items 13, requirements 7, payments 5,
+    alerts 16, outbox 10); since the corrected baseline: +370 rows over two runs; orders_order_number_seq 413 -> 733
+    (rolled-back Gate C/E fixtures consume numbers). Historical state APPLIED 1,972/1,972 and 84/84 exceptions
+    unchanged. Evidence files: C:\Users\Dell\rms-maintenance\smtime-01\gate-e\.
+  - Remaining: owner run of the 4 engine tests; Gate F; production still blocked (F17 AWS Gate 5, S-F06-1, S-F07-1,
+    S-F09-1, S-F16-1).
+  - GATE F PROPOSAL (needs approval): restaurant_dev remediation with the restaurant_test procedure: (1) preflight
+    (identity restaurant_migrator @ restaurant_dev added to the target guard as a separately approved destination;
+    no backend, relay or other session; email disabled); (2) fresh backup + list + SHA-256; (3) a disposable
+    restaurant_dev rehearsal database created by the human (own marker), restore + restore-compare; (4) read-only
+    manifest (expected from Phase A: 33 of 34 shifted rows; the database-generated bootstrap owner timestamps preserved
+    as ALIGNED/excluded) for human review of counts and exclusions; (5) rehearsal correction, rollback, idempotency;
+    (6) actual correction (dry run, execute, no-op), notification and credential safeguards active; (7) immediate
+    verification (fingerprint = corrected rehearsal, 0 remaining) and a read-only dashboard/auth check; (8) SM-TIME-01
+    completion review (tracker items, owner engine run, final acceptance).
+GATE E HUMAN ACCEPTANCE (2026-12-25, owner run): ENGINE-VERIFY-PASS (approved Prisma engine SHA-256 and engine commit
+  verified); unit 46/46 files, 824/824 tests; e2e 318/318; isolated 103/103; backend total 1,245/1,245 PASS; lint,
+  typecheck and build PASS. Gate E ACCEPTED. The pg SSL compatibility warning stays a future dependency-upgrade
+  consideration (TLS configuration unchanged).
+GATE F1 - restaurant_dev TARGET SAFEGUARDS, PREFLIGHT, BACKUP, READ-ONLY MANIFEST (Gate F split into F1/F2/F3; F1
+  approved by the human 2026-12-25; executed by Claude 2026-12-24T23:20Z-23:30Z UTC; no restaurant_dev UPDATE, no
+  rehearsal creation or restore, no revocation, no notification change, no restaurant_test/shadow change, no
+  migration/permission/dependency change, no AWS, no email, no application startup, no Git):
+  - Changed files (backend/scripts/db/smtime only): target.ts - dedicated development path: restaurant_dev and
+    restaurant_smtime_dev_rehearsal accepted only with the explicit devRemediation opt-in (CLI --dev-remediation);
+    restaurant_dev only when the configured runtime/migration URL itself names restaurant_dev (that one equality is
+    allowed, the shadow never); the dev rehearsal must equal no configured database; per-database markers
+    (restaurant_dev none, dev rehearsal 'rmp:disposable-smtime-dev-rehearsal'; each marker valid only for its own
+    rehearsal database); REHEARSAL_FOR / rehearsalOf / sourceOfRehearsal pairing. pg-tools.ts - dump --database
+    (source databases only), restore --database (rehearsal databases only; the backup file must come from that
+    rehearsal's source). restore-compare.ts --source (compares a source only with its own rehearsal).
+    generate-manifest.ts / apply-manifest.ts --dev-remediation; apply binds a manifest to the live database name AND
+    database OID (assertManifestBinding) and still connects only as restaurant_migrator. restaurant_test behaviour
+    unchanged. Tests: smtime.spec.ts 29/29 (+5 Gate F tests), eslint 0, tsc 0. Live negative checks (refused before
+    any connection): restaurant_test manifest against restaurant_dev, the shadow database name, a restaurant_dev
+    backup restored into the restaurant_test rehearsal database, a dev manifest command without the opt-in.
+  - Preflight (read only, restaurant_migrator @ restaurant_dev, owner restaurant_migrator, no marker, PG 17, UTC):
+    no backend/relay/reconciler process; backend/.env STOCK_EMAIL_ENABLED=false; one idle pgAdmin (postgres) session
+    on restaurant_dev (must be closed before F2/F3); runtime and migration URLs name restaurant_dev, shadow
+    restaurant-dev-shadow. Baseline fingerprint 9a6ca5ee87dbcf71...; rows: users 4, setup tokens 3, sessions 5,
+    tables 1, categories 1, menu items 1, ingredients 2, recipe ingredients 1, orders 1, order items 1, requirements 1,
+    movements 8, alerts 1, outbox 2, payments 1; orders_order_number_seq 168; payment 1 / 1,100.00 / 0.00 / 1,100.00;
+    order SERVED/PAID 1; movements INITIAL_STOCK 2, STOCK_IN 2, STOCK_OUT 1, WASTE 3; stock 2 / 1,009.000; alert
+    OUT_OF_STOCK/STOCK_RECOVERED 1; outbox PENDING 2 (attempts 0, no lease); pre-existing ordering anomaly 1
+    (restaurant_tables.created_at > ordering_token_rotated_at).
+  - Backup: C:\Users\Dell\rms-maintenance\smtime-01\f1\restaurant_dev-smtime-20261224T232250Z.dump, 66,630 bytes,
+    SHA-256 6a46e457e636a16a19b227f58f60aafe23aede43de2d42345ef59f6324ee196e (+ .sha256, + list: 47 TABLE, 16 TABLE
+    DATA, 1 SEQUENCE SET, 39 CONSTRAINT, 19 ACL); folder access SYSTEM, Administrators and the owner account only.
+  - Manifest (read only, restaurant_migrator, independent of restaurant_test): f1\manifest\
+    smtime-manifest-restaurant_dev-f36e1cdab53c.json, file SHA-256
+    edbbe260cc689356ec269032ea9a38522035643c197a8fee136ccac29a724e96, content SHA-256 f36e1cdab53c... (second run
+    identical), database OID 89225. 80 non-NULL values: 42 CORRECT in 21 rows / 9 tables (users 10, setup tokens 9,
+    restaurant_tables 3, menu_categories 2, order_items 1, order_ingredient_requirements 1, inventory_movements 8,
+    notification_outbox 6, payments 2), 1 ALIGNED (bootstrap owner created_at, 122 ms from its UUIDv7), 37 EXCLUDED.
+    Reverse manifest (offline): f1\manifest\smtime-reverse-restaurant_dev-f315a91bb1b2.json, SHA-256
+    1ebff492ac76e8f977697c407689ae433bdf7bd31c49d814ef662db9259d1108.
+  - Bootstrap owner: created_at aligned with its UUIDv7 (+122 ms); updated_at and activated_at equal created_at
+    (database-generated) and are excluded (AMBIGUOUS_NEAR_CREATION): no owner value is in the correction.
+  - Exclusions (37): owner 2 (correct, preserved); staff_sessions 18 (5 rows: created_at exactly -5 h but row guard;
+    expires_at = UUIDv7 + 7 h, i.e. the 12 h absolute TTL stored 5 h early; last_seen/revoked later writes) - leaving
+    them makes sessions expire earlier (fail-safe); 17 later-written values (orders 6 + created_at by row guard,
+    ingredients 4, menu_items 2, recipe_ingredients 2, stock_alerts 3) lie 4.2-5.0 h BEFORE their row's own UUIDv7
+    creation instant - impossible for a correctly stored later write, explained only by the -5 h shift; the approved
+    rules cannot prove them, so they stay excluded. Consequence of the approved manifest alone: the dev order,
+    ingredients, menu item, recipe and alert rows stay 5 h early while their payment, items, movements and outbox rows
+    are corrected (no new ordering violation; paid_at moves later than served_at).
+  - Authentication: 3 setup tokens, all used (none usable or reactivatable); sessions 5 (3 revoked, 1 unrevoked
+    expired, 1 unrevoked unexpired but idle beyond the default 2 h); no session value is in the manifest, so the
+    correction cannot reactivate a credential; no revocation needed.
+  - Notifications: 2 PENDING events (attempts 0, no lease) are deliverable by age now; their alert is
+    STOCK_RECOVERED (resolved), so the relay would supersede them (ALERT_RESOLVED) and could not send. The correction
+    moves activated_at +5 h: the apply eligibility check refuses a run between 2026-12-25 14:19:13 and 19:22:46 UTC
+    (19:19-00:22 Karachi). Optional disposition (separate approval): leave PENDING (email disabled) or let the relay
+    supersede them in a controlled run; none required for the correction.
+  - Financial and inventory: payment, order link, quantities and balances unchanged by design (timestamps only).
+  - restaurant_test unchanged since Gate E (counts, sequence, state APPLIED 1,972, 84 exceptions).
+  - GATE F2 PROPOSAL (needs approval): (A) human pgAdmin action (as postgres, connected to the postgres database):
+      CREATE DATABASE restaurant_smtime_dev_rehearsal WITH OWNER = restaurant_migrator TEMPLATE = template0
+        ENCODING = 'UTF8' LOCALE_PROVIDER = 'libc' LC_COLLATE = 'English_United States.1252'
+        LC_CTYPE = 'English_United States.1252' CONNECTION LIMIT = -1;
+      REVOKE ALL ON DATABASE restaurant_smtime_dev_rehearsal FROM PUBLIC;
+      COMMENT ON DATABASE restaurant_smtime_dev_rehearsal IS 'rmp:disposable-smtime-dev-rehearsal';
+    and close the pgAdmin session on restaurant_dev. (B) Claude: verify marker/owner/locale/ACL
+    ({restaurant_migrator=CTc/restaurant_migrator}, no restaurant_app or PUBLIC CONNECT) and emptiness; restore the
+    F1 backup; restore-compare --source restaurant_dev --dev-remediation; rehearsal manifest (must equal the dev
+    content apart from the database name); dry run, correction, no-op, reverse rollback (exact baseline), no-op,
+    re-apply, no-op; integrity, notification and credential checks each step; restaurant_dev unchanged. No
+    administrative credentials are available to Claude: step A is the only human action. Decision requested with F2:
+    whether to keep the 17 provably-before-creation values excluded (approved rules) or approve a supplementary rule
+    for them (later-written JS columns whose value precedes the row's own UUIDv7 creation and whose value + 5 h lies
+    after it and before now), to be rehearsed in F2 before any use in F3.
+GATE F2 - restaurant_dev REHEARSAL AND EVIDENCE-BASED RULES FOR THE 17 CANDIDATES (F1 accepted and F2 approved by
+  the human 2026-12-25; rehearsal database created by the human through pgAdmin; executed by Claude 2026-12-25).
+  No historical UPDATE on restaurant_dev; restaurant_test, shadow, permissions, migrations, dependencies untouched.
+  - Rules (manifest format rmp-smtime-01-manifest/2; scripts/db/smtime/matrix.ts, manifest.ts, apply-manifest.ts):
+    two narrow per-column rules, tried only when rule S leaves a value outside both windows. Evidence is the UUIDv7
+    instant of a RELATED row (JavaScript clock, true UTC, never affected by the session time zone defect):
+    L (linked same-transaction event, window 1 s): value + 5 h within the window of a related UUIDv7 and value itself
+      not -> CORRECT; value within and value + 5 h not -> ALIGNED; both or neither -> EXCLUDED. Columns and verified
+      write paths: orders.accepted_at / inventory_deducted_at <-> the order's STOCK_OUT movements (KitchenService
+      accept: movements created, then acceptedAt = inventoryDeductedAt = now, one transaction); orders.updated_at <->
+      the payment (BillingService: order PAID update and payment create, one transaction); ingredients.updated_at <->
+      a movement of that ingredient (ingredient update and movement create, one transaction); stock_alerts.
+      severity_changed_at <-> the outbox event with activated_at equal to it (same now, exact); stock_alerts.
+      resolved_at <-> a movement of the alert's ingredient (syncStockAlerts after the movement, one transaction).
+    B (enforced lifecycle bracket, strict): value before the lower event (impossible if correct) and value + 5 h
+      strictly inside -> CORRECT; inside and unambiguous -> ALIGNED; otherwise EXCLUDED. orders.ready_at / served_at:
+      after the acceptance STOCK_OUT, before the payment (READY only from PREPARING, payment only when SERVED);
+      recipe_ingredients created_at / updated_at: after the parent menu item creation (FK), before the first order
+      whose requirements consumed this recipe line (OrdersService copies the recipe at order creation).
+    Creation columns (orders, ingredients, stock_alerts) are decided by rule S; they were held only by the row guard.
+    Format 1 keeps the exact D1 matrix and rules (matrix SHA-256 f443eba1... unchanged): the applied restaurant_test
+    D3 manifest (1,972) and the F1 dev manifest (42) still verify offline with the current code.
+  - Decisions for the 17 values (dev timeline, read-only): CORRECTED 15 - orders 6 (created_at S -5.000 h;
+    accepted/deducted L, +5 h is 3 ms after the STOCK_OUT UUIDv7; ready/served B, inside acceptance..payment;
+    updated_at L, 10 ms before the payment UUIDv7), ingredients 4 (created_at S; updated_at L, 4 ms and 9 ms before
+    the STOCK_OUT / STOCK_IN UUIDv7), recipe_ingredients 2 (B: 11:50:13 inside menu item 11:31:09 .. order 12:02:00;
+    the uncorrected value precedes the parent menu item, impossible under the FK), stock_alerts 3 (opened_at S; equal
+    to outbox #1 activated_at; severity_changed_at L, equal to outbox #2 activated_at; resolved_at L, 4 ms after the
+    STOCK_IN UUIDv7). EXCLUDED 2 - menu_items updated_at (no related row, ordering evidence only) and created_at (row
+    guard): provenance not independently proven, kept unchanged.
+  - Targeted offline tests (smtime.spec.ts 33/33; +4): rule L positive, already correct, ambiguous (both
+    explanations), unlinked, no related event, "before creation and +5 h plausible" refused; rule B positive, aligned,
+    outside, strict bounds, missing or inverted bracket, ambiguous (bracket > 5 h); mixed origins in one order row (S,
+    L aligned, L, B) and the same row under format 1; format 1 matrix hash pinned, format/matrix mismatch refused.
+    lint and tsc 0. scripts/db + src/prisma vitest 322/326: the 4 failures are the known engine tests that need
+    PRISMA_SCHEMA_ENGINE_BINARY (owner run), unrelated to this change.
+  - Rehearsal preflight: restaurant_smtime_dev_rehearsal OID 92248, owner restaurant_migrator, marker
+    rmp:disposable-smtime-dev-rehearsal, UTF8, English_United States.1252 (libc), ACL
+    {restaurant_migrator=CTc/restaurant_migrator}, restaurant_app and PUBLIC CONNECT false, 0 objects (empty);
+    no backend/relay/reconciler process, STOCK_EMAIL_ENABLED=false; restaurant_dev (OID 89225) no other session;
+    source fingerprint 9a6ca5ee87dbcf71 = F1; backup SHA-256 6a46e457... = F1.
+  - Restore: F1 backup restored (single transaction); restore-compare --source restaurant_dev PASS (16 tables,
+    0 content and 0 catalog differences; database ACL differs by design).
+  - Revised manifests (artifacts outside Git, C:\Users\Dell\rms-maintenance\smtime-01\f2\): dev content 1dabe98d...
+    (file ce01021d..., OID 89225; repeat run identical), rehearsal content 9ef2e1f7... (file d66bdf26..., OID 92248);
+    entries, exclusions, counts, rules and matrix identical. Counts: original 42 CORRECT / 1 ALIGNED / 37 EXCLUDED ->
+    revised 57 CORRECT (26 rows, 13 tables) / 1 ALIGNED / 22 EXCLUDED (owner updated/activated 2, sessions 18,
+    menu item 2); all 42 original entries unchanged. Reverse: rehearsal 5d20b83b..., dev 41dbf1a2....
+    restaurant_test regenerated with format 2: 0 entries (the new rules add nothing there).
+  - Rehearsal sequence (restaurant_smtime_dev_rehearsal only), all exit 0: dry run (57 values, rolled back);
+    correction (UNAPPLIED -> committed, fingerprint d243f631d245366e); re-run APPLIED no-op; reverse rollback
+    (fingerprint 9a6ca5ee87dbcf71 = baseline); rollback re-run no-op; restore-compare vs restaurant_dev PASS;
+    re-apply; final no-op. Refusals: dev manifest and F1 manifest on the rehearsal (OID binding), no opt-in.
+  - Integrity at every step: payment 1 / 1,100.00 (discount 0.00), order/payment/movement links digest unchanged,
+    stock 1,009.000 (version sum 6), movement sum unchanged, alert OUT_OF_STOCK resolved STOCK_RECOVERED, outbox
+    2 PENDING (attempts 0, no lease), deliverable set unchanged (2, the relay supersedes them with ALERT_RESOLVED),
+    usable credentials 0 before and after (the F1 session has since expired), owner and session timestamps and the
+    menu item unchanged, ordering violations 1 before and after (pre-existing restaurant_tables), corrected lifecycle
+    created <= accepted = deducted <= ready <= served <= paid.
+  - restaurant_dev unchanged (full check identical to the F2 baseline, fingerprint 9a6ca5ee87dbcf71);
+    restaurant_test equals the Gate E after-state (gate-e/counts.ts).
+  - Remaining exceptions on restaurant_dev after F3: 22 (owner 2 correct, sessions 18 fail-safe, menu item 2).
+  - GATE F3 PROPOSAL (needs approval): fresh restaurant_dev backup; preflight (no app process, no other session,
+    email disabled); fresh dev manifest whose content must equal 1dabe98d...; dry run, then one-transaction correction
+    with --dev-remediation --confirm-database restaurant_dev; no-op re-run; integrity, credential and notification
+    checks; restaurant_dev fingerprint must equal the corrected rehearsal d243f631d245366e. The apply eligibility check
+    refuses a run between 2026-12-25 14:19:13 and 19:22:46 UTC (the correction moves the outbox activated_at +5 h);
+    run before or after that window.
+GATE F3 - restaurant_dev HISTORICAL CORRECTION (F2 accepted and F3 approved by the human 2026-12-25; executed by
+  Claude 2026-12-25 03:52-03:55 UTC, before the 14:19:13-19:22:46 UTC notification refusal window).
+  - Accepted by the human: revised manifest 57 values / 26 rows / 13 tables, content SHA-256
+    1dabe98dd49c246b6b662ab5929df1cafc88557361dea6d0ab9e96cb4a4a465b; 22 exclusions (owner 2 correct, sessions 18,
+    menu item 2) and the aligned owner created_at preserved.
+  - Preflight: restaurant_dev OID 89225, role restaurant_migrator, TimeZone UTC, fingerprint 9a6ca5ee87dbcf71 (= F1/F2
+    baseline), no other session, no backend/relay/reconciler process, STOCK_EMAIL_ENABLED=false.
+  - Fresh backup (outside Git): smtime-01\f3\restaurant_dev-smtime-20261225T035216Z.dump, 66,630 bytes, SHA-256
+    48fc4ae2bd30d60911e010af50e70b74ef7b202c51f02dca841bc432d1228b79 (sidecar and pg_restore list verified).
+  - Fresh manifest content = approved 1dabe98d... (57 entries, 22 excluded, OID 89225); applied with the approved F2
+    dev manifest file (SHA-256 ce01021d23bfbbdfb5ad662c151698592bdd199c899ea664bd69ccfcd53dbfd2).
+  - apply-manifest --dev-remediation --confirm-database restaurant_dev: dry run (57, rolled back) PASS; correction
+    UNAPPLIED -> committed in one transaction (57 values; users 3, tokens 3, tables 1, categories 1, ingredients 2,
+    recipe 1, orders 1, order_items 1, requirements 1, movements 8, alerts 1, outbox 2, payments 1 rows) PASS; re-run
+    APPLIED verified no-op PASS. All apply safeguards passed (row/key/non-timestamp digests, NULL counts, domain
+    figures, timestamp mapping, ordering, notification eligibility, credential reactivation).
+  - Verification: fingerprint d243f631d245366e = corrected rehearsal; payment 1 / 1,100.00, links, stock 1,009.000,
+    movements unchanged; alert resolved; outbox 2 PENDING, deliverable set unchanged (relay supersedes them with
+    ALERT_RESOLVED; email disabled); usable credentials 0 before and after; owner, session and menu item values
+    unchanged; ordering violations 1 before and after (pre-existing restaurant_tables); lifecycle created <= accepted =
+    deducted <= ready <= served <= paid (= rehearsal). Regenerated manifest: 0 values left to correct.
+    restaurant_test equals the Gate E after-state.
+  - Remaining restaurant_dev exceptions: 22 (owner updated/activated 2 correct, sessions 18 fail-safe, menu item 2).
+    The post-correction manifest lists 40 excluded: these 22 plus 18 just-corrected later-written values that rule S
+    now reports as AMBIGUOUS_NEAR_CREATION (correct values; same behaviour as restaurant_test after D3).
+  - Deferred to Gate G: consolidated full test run including the four engine-environment tests.
+GATE G - FINAL VERIFICATION (F3 accepted and Gate G approved by the human 2026-12-25; executed by Claude 2026-12-25).
+  Logs outside Git: C:\Users\Dell\rms-maintenance\smtime-01\gate-g\. No correction, migration, permission, dependency,
+  AWS, email or Git action; STOCK_EMAIL_ENABLED=false; backups, manifests and rehearsal databases retained.
+  - Engine: PRISMA_SCHEMA_ENGINE_BINARY = the existing trusted verified engine (user-specific path outside the
+    repository); node tools/prisma-lock/engine-verify.mjs ENGINE-VERIFY-PASS (pin d1b3f377...).
+  - Backend: lint 0, typecheck 0, build 0; unit 46 files / 833/833 PASS (Gate E 824 + 5 Gate F1 + 4 Gate F2 smtime
+    tests; the 828 stated in the F3 report omitted the 5 F1 tests); e2e 15 files / 318/318 PASS (no database);
+    isolated 16 files / 103/103 PASS (restaurant_test). Total 1,254/1,254. lint, typecheck, unit, e2e and isolated ran
+    in parallel (only the isolated suite uses a database); build afterwards. Frontend and Lambda not rerun (unchanged).
+  - restaurant_dev read-only check: session TimeZone UTC (OID 89225); fingerprint d243f631d245366e (= F3); order
+    lifecycle ordered, created_at = UUIDv7, accepted 3 ms after the STOCK_OUT UUIDv7; F18 reporting: payment business
+    day 2026-12-24 (Asia/Karachi), 1 / 1,100.00, paid_at = UUIDv7; inventory movements 8/8 = UUIDv7, none in the
+    future; ingredients 2/2 updated_at = last movement, updated >= created; no future order/payment/alert values.
+  - restaurant_test: read-only regenerated manifest 0 values to correct after the suites (no new shifted value).
+    The isolated suite retains its fixtures by design (rows and orders sequence grew vs the Gate E snapshot: e.g.
+    orders 75 -> 85, sequence 733 -> 866); these rows were written after Gate B and are correct.
+  - Remaining documented exceptions (preserved, no further correction): restaurant_test 72 revoked-session values and
+    12 epoch outbox values (1969-12-31T19:00Z from the f17 spec new Date(0); disposition still a separate decision);
+    restaurant_dev 22 (owner updated/activated 2 correct, sessions 18 fail-safe, menu item created/updated 2
+    ambiguous); existing ordering anomalies: restaurant_dev 1 (restaurant_tables created_at > ordering_token_rotated_at,
+    pre-existing, unchanged by the correction); restaurant_test fixture-ordering anomalies as recorded in D2/D3 (test
+    fixture artefacts, unchanged by the correction). Rule S reports just-corrected and newly written later values near
+    creation as AMBIGUOUS_NEAR_CREATION; these are correct values, not exceptions.
+  - Outstanding items preserved: F17 AWS Gate 5; S-F06-1, S-F07-1, S-F09-1, S-F16-1; pg SSL warning (future dependency
+    upgrade, TLS unchanged); customer tracking has no time-based expiry (report only).
+  - Blockers: none. Awaiting final human acceptance before SM-TIME-01 is marked COMPLETED.
+FINAL HUMAN ACCEPTANCE (2026-12-25): Gate G ACCEPTED; final acceptance APPROVED by the human; SM-TIME-01 COMPLETED,
+  8/8 tracker tasks verified. Final evidence: Prisma engine (ENGINE-VERIFY-PASS), lint, typecheck and build PASS;
+  unit 833/833, e2e 318/318, isolated database 103/103 PASS (total 1,254/1,254); restaurant_test (Gate D3, 1,972
+  values) and restaurant_dev (Gate F3, 57 values) corrected and verified; no remaining eligible timestamp
+  corrections. Preserved: the documented historical exceptions (restaurant_test 72 revoked-session and 12 epoch
+  outbox values; restaurant_dev 22; existing ordering anomalies); outstanding security findings S-F06-1, S-F07-1,
+  S-F09-1, S-F16-1; F17 AWS Gate 5; pg SSL warning as a future dependency-upgrade item. Backups, manifests and
+  rehearsal databases (restaurant_smtime_rehearsal, restaurant_smtime_dev_rehearsal) retained; nothing deleted.
+  Documentation closeout only (no tests rerun, no implementation, no Git). Production deployment blocker SM-TIME-01
+  cleared; F19 not started (needs its own proposal and approval).
+REVISED CORRECTION STRATEGY (proposal only; no correction is approved):
+  - Principle: a column is corrected only when its own origin is established; UUIDv7 gives the creation instant of the
+    row, which is evidence only for columns written in the same INSERT from a JavaScript value. Columns written later
+    are classified by write path; columns with mixed or unknown origin are EXCLUDED and reported for separate approval.
+  - Write-path inventory (code review 2026-12-25): every later UPDATE of a timestamp column in src/ is a Prisma JS value
+    (@updatedAt, explicit dates) or a bound JS date in raw SQL (outbox claim); the only database-generated writes are
+    scripts/auth/bootstrap-owner.ts (users created_at, updated_at, activated_at = now()) and SQL defaults on inserts
+    outside Prisma.
+  - Matrix (A = creation column, same-INSERT JS value, UUIDv7 delta evidence: correct +5 h only if the delta is -5 h
+    +/- 2 min; L = later JS-written column: correct only if its row's A column is proven -5 h AND the value is not
+    equal to a database-generated value of the row AND ordering invariants hold after correction; X = excluded/uncertain,
+    report):
+    users: created_at A; activated_at, deactivated_at, updated_at L, but for a row whose created_at is aligned (bootstrap
+      owner) activated_at/updated_at equal to created_at are database-generated (no change) and any other value is X.
+    staff_setup_tokens: created_at, expires_at A (same create); used_at L. staff_sessions: created_at, expires_at A;
+      last_seen_at, revoked_at L (cutover revokes all sessions, see below).
+    restaurant_tables, menu_categories, menu_items, ingredients: created_at A; updated_at, ordering_token_rotated_at L.
+    orders: created_at A; accepted_at, ready_at, served_at, cancelled_at, inventory_deducted_at, updated_at L.
+    order_items: created_at A (own UUIDv7). payments: created_at, paid_at A. inventory_movements: created_at A.
+    stock_alerts: opened_at, severity_changed_at A at creation (severity_changed_at later = L); read_at, resolved_at L.
+    notification_outbox: created_at, activated_at, available_at A at creation (later reactivation = L); lease_until,
+      published_at L.
+    recipe_ingredients, order_ingredient_requirements (no UUIDv7): X unless their created_at lies within 5 s of a
+      co-created parent value proven -5 h (requirements: orders.created_at; recipes: no co-created parent value ->
+      X, separate approval).
+  - NULL values are never touched (equality predicates on the old value); precision is preserved (exact interval
+    '5 hours' on timestamptz(6)).
+  - Deterministic manifest: a read-only generator lists (table, primary key, column, old value, new value) in a fixed
+    order with per-table counts and a SHA-256 of the canonical list, plus the excluded list with reasons. The human
+    reviews it before any change.
+  - Idempotency: each UPDATE matches primary key AND column = manifest old value; a second run changes 0 rows; the
+    script aborts if any affected-row count differs from the manifest.
+  - Invariants checked before and after: row counts per table unchanged; checksum of all non-timestamp columns
+    unchanged; NULL counts per timestamp column unchanged; every A column delta about 0 after correction; ordering
+    (created <= accepted <= ready <= served; opened <= read/resolved; created <= published) holds; statuses unchanged.
+  - Rollback: the inverse manifest (new -> old, same predicates) and the verified backup. Backup = pg_dump custom format
+    + pg_restore --list + a RESTORE REHEARSAL into a separately approved disposable database (human-created), with
+    row-count and checksum comparison and a dry run of the correction there first.
+  - Append-only and permissions: run by the human with the migration/owner role in one transaction; restaurant_app
+    never gets UPDATE on inventory_movements, payments or other protected tables; the correction is recorded as a
+    one-time maintenance event (manifest hash, counts, actor, time) in this plan.
+  - Controlled cutover: backend stopped (no application writes, outbox relay stopped; STOCK_EMAIL_ENABLED=false while
+    restarting), manifest regenerated and compared, correction committed, UTC build started, health verified.
+  - Sessions and setup tokens: all open sessions revoked in the cutover (revoked_at set by the owner role; staff sign in
+    again); unused setup tokens keep their corrected expiry if proven A, otherwise they are revoked and reissued.
+  - Notifications: statuses are never changed, so PUBLISHED events are not sent again; PENDING events keep their
+    identity; corrected activated_at keeps the 24 h maximum age honest; stale leases expire.
+  - F18 hour buckets: correct for every zone whose UTC offset changes only by whole hours (Asia/Karachi, constant
+    +05:30/+05:45 zones and ordinary one-hour DST zones); NOT exact for zones with 30-minute DST (e.g.
+    Australia/Lord_Howe), where up to 30 minutes of sales could fall on the neighbouring day. After the correction,
+    with UTC sessions, SQL grouping by (paid_at AT TIME ZONE BUSINESS_TIMEZONE)::date is exact for every zone;
+    recommendation: replace the hour buckets with it after Gate D and keep the DST/Karachi-midnight tests.
 
 SECURITY MAINTENANCE RECORD S-DEP-3: Backend mysql2 SQL injection advisory remediation (GHSA-f763-mv98-7rv9)
 STATUS: TECHNICALLY REMEDIATED AND VERIFIED - LOCAL (2026-12-24); backend only; inside the uncommitted F17 controlled

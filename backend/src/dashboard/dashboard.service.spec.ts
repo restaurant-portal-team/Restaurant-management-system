@@ -2,6 +2,7 @@ import { BadRequestException, Logger, ServiceUnavailableException } from '@nestj
 import type { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/env.validation.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { businessDayOf, formatPlainDate } from './business-time.js';
 import { PERIOD_MESSAGES } from './dashboard-periods.js';
 import { DASHBOARD_BUSY_MESSAGE, DashboardService, SNAPSHOT_ERROR, SNAPSHOT_OPTIONS } from './dashboard.service.js';
 
@@ -29,13 +30,13 @@ const DEFAULT_ROWS: Record<string, Rows> = {
     },
   ],
   orders: [{ cur_orders: '6', cur_cancelled: '0', prev_orders: '0', prev_cancelled: '0' }],
-  // Hours since the chart start 2026-12-19 00:00 Asia/Karachi (2026-12-18T19:00Z): 47 = 2026-12-20 23:00 local,
-  // 48 = 2026-12-21 00:00 local (first hour of the next business day), 145 and 148 = two hours of 2026-12-25.
+  // Business dates as PostgreSQL returns them ((paid_at AT TIME ZONE zone)::date, grouped and ordered); 2026-12-25 is
+  // summed from two rows to prove exact cent accumulation.
   chart: [
-    { hour: '47', sales: '120.50' },
-    { hour: '48', sales: '0.25' },
-    { hour: '145', sales: '600.00' },
-    { hour: '148', sales: '400.00' },
+    { day: '2026-12-20', sales: '120.50' },
+    { day: '2026-12-21', sales: '0.25' },
+    { day: '2026-12-25', sales: '600.00' },
+    { day: '2026-12-25', sales: '400.00' },
   ],
   dishes: [
     { name: 'Chicken Karahi', quantity: '7', gross: '8400.00' },
@@ -50,7 +51,7 @@ function kindOf(sql: string): string {
   if (sql.includes('FROM ingredients')) return 'stock';
   if (sql.includes('cur_sales')) return 'financial';
   if (sql.includes('cur_orders')) return 'orders';
-  if (sql.includes('AS hour')) return 'chart';
+  if (sql.includes('AS day')) return 'chart';
   if (sql.includes('FROM order_items')) return 'dishes';
   throw new Error(`unexpected SQL: ${sql}`);
 }
@@ -71,15 +72,23 @@ function setup(overrides: Partial<Record<string, Rows>> = {}, timeZone = 'Asia/K
   const transactions: unknown[] = [];
   const findMany = vi.fn(() => Promise.resolve([RECENT]));
   const record =
-    (returns: (sql: string) => unknown) =>
+    (returns: (sql: string, values: unknown[]) => unknown) =>
     (strings: TemplateStringsArray, ...values: unknown[]) => {
       const sql = strings.join('?');
       statements.push({ sql, values });
-      return Promise.resolve(returns(sql));
+      return Promise.resolve(returns(sql, values));
     };
   const tx = {
     $executeRaw: record(() => 0),
-    $queryRaw: record((sql) => overrides[kindOf(sql)] ?? DEFAULT_ROWS[kindOf(sql)]),
+    $queryRaw: record((sql, values) => {
+      const rows = overrides[kindOf(sql)] ?? DEFAULT_ROWS[kindOf(sql)];
+      // Like the SQL WHERE clause: default chart rows outside the bound window are not returned (overrides are raw).
+      if (kindOf(sql) !== 'chart' || 'chart' in overrides) return rows;
+      const [zone, start, end] = values as [string, Date, Date];
+      const from = formatPlainDate(businessDayOf(start, zone));
+      const last = formatPlainDate(businessDayOf(new Date(end.getTime() - 1), zone)); // end is exclusive
+      return (rows as { day: string }[]).filter((r) => r.day >= from && r.day <= last);
+    }),
     order: { findMany },
   };
   const prisma = {
@@ -224,23 +233,39 @@ describe('DashboardService (F18)', () => {
     expect(orders).toContain("status = 'CANCELLED' AND cancelled_at >=");
   });
 
-  it('groups chart hours into business days of the configured zone, independent of the database session zone', async () => {
+  it('groups the chart by business date in SQL with the configured zone as a bound parameter', async () => {
     const karachi = setup();
     await karachi.service.owner({}, undefined, NOW);
     const sql = karachi.statements.find((s) => kindOf(s.sql) === 'chart');
-    expect(sql?.sql).not.toMatch(/AT TIME ZONE|now\(\)|current_/i);
-    expect(sql?.values[0]).toEqual(new Date('2026-12-18T19:00:00.000Z')); // 2026-12-19 00:00 Asia/Karachi
+    expect(sql?.sql).toContain('(pay.paid_at AT TIME ZONE ?::text)::date');
+    expect(sql?.sql).not.toMatch(/now\(\)|current_|Asia\/Karachi/i);
+    // Period to date: inclusive Karachi midnight start, exclusive end at the request instant.
+    expect(sql?.values).toEqual(['Asia/Karachi', new Date('2026-12-18T19:00:00.000Z'), NOW]);
     const utc = setup({}, 'UTC');
     expect((await utc.service.owner({}, undefined, NOW)).timezone).toBe('UTC');
-    expect(utc.statements.find((s) => kindOf(s.sql) === 'chart')?.values[0]).toEqual(new Date('2026-12-19T00:00:00Z'));
-    // New York, 8 March 2026 has 23 hours (daylight saving starts): hour 46 is still 8 March, hour 47 is 9 March.
-    const ny = setup({ chart: [{ hour: '46', sales: '1.00' }, { hour: '47', sales: '2.00' }] }, 'America/New_York');
+    expect(utc.statements.find((s) => kindOf(s.sql) === 'chart')?.values).toEqual([
+      'UTC',
+      new Date('2026-12-19T00:00:00Z'),
+      NOW,
+    ]);
+    // New York across the 8 March 2026 DST start: window bounds come from the zone rules, dates map one to one.
+    const ny = setup({ chart: [{ day: '2026-03-08', sales: '1.00' }, { day: '2026-03-09', sales: '2.00' }] }, 'America/New_York');
     const result = await ny.service.owner({ period: 'custom', from: '2026-03-07', to: '2026-03-09' }, undefined, NOW);
+    expect(ny.statements.find((s) => kindOf(s.sql) === 'chart')?.values).toEqual([
+      'America/New_York',
+      new Date('2026-03-07T05:00:00Z'),
+      new Date('2026-03-10T04:00:00Z'),
+    ]);
     expect(result.salesChart.days).toEqual([
       { date: '2026-03-07', paidSales: '0.00' },
       { date: '2026-03-08', paidSales: '1.00' },
       { date: '2026-03-09', paidSales: '2.00' },
     ]);
+  });
+
+  it('refuses a chart date outside the requested window instead of dropping or shifting it', async () => {
+    const { service } = setup({ chart: [{ day: '2026-12-26', sales: '1.00' }] });
+    await expect(service.owner({}, undefined, NOW)).rejects.toThrow('Unexpected aggregate value');
   });
 
   it('returns only allowlisted fields: no tokens, emails, staff, recipes or item details', async () => {
@@ -288,7 +313,7 @@ describe('DashboardService (F18)', () => {
   });
 
   it('refuses malformed aggregates instead of guessing', async () => {
-    const { service } = setup({ chart: [{ hour: '145', sales: '1.005' }] });
+    const { service } = setup({ chart: [{ day: '2026-12-25', sales: '1.005' }] });
     await expect(service.owner({}, undefined, NOW)).rejects.toThrow('Unexpected aggregate value');
   });
 });
