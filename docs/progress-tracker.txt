@@ -4,13 +4,14 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-25 (F19 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
+Last Updated: 2026-12-25 (F20 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
+  F19 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
   SM-TIME-01 COMPLETED - final human acceptance after Gate G, 8/8;
   F18 COMPLETED - human final acceptance after Gates 1-3 PASS; SM-TIME-01 registered,
   PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
   local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
   F17 AWS Gate 5 PENDING)
-Current Phase: F19 COMPLETED 2026-12-25 (Gates 1-4 PASS, human final acceptance); next: F20, needs its own
+Current Phase: F20 COMPLETED 2026-12-25 (Gates 1-4 PASS, human final acceptance); next: F21, needs its own
   proposal and explicit human approval. F17 PROCESSING - AWS integration pending (AWS Gate 5
   human-owned; merged and pushed by the owner; local F17 integration verification
   recorded in the F17 CONTROLLED MERGE section; historical Gates 1-4 PASS 2026-12-24 on the contributing developer's
@@ -26,10 +27,11 @@ Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 18 / 21 (F01-F16, F18, F19)
+- Completed Phases: 19 / 21 (F01-F16, F18-F20)
 - In Progress: 1 (F17 - AWS integration pending)
-- Pending Phases: 2 (F20-F21)
-- Verified Tasks: 312 / 335 (F01-F16 269, F17 23, F18 11, F19 9; F17 Gates 1-4 items are historical evidence of the
+- Pending Phases: 1 (F21)
+- Verified Tasks: 321 / 335 = 95.82% (F01-F16 269, F17 23, F18 11, F19 9, F20 9;
+  F17 Gates 1-4 items are historical evidence of the
   contributing developer's laptop; the two new F17 items are the owner-confirmed merge commit and push)
 - CURRENT INTEGRATION VERIFICATION (merged F01-F16 + SM-01/SM-02/SM-03 tree, owner-executed 2026-12-24): SUBSTANTIALLY
   COMPLETE - 1,334/1,334 distinct automated tests across 92 files, security integration (npm ls --all exit 0 backend and
@@ -793,28 +795,34 @@ approval). Separate pending assessment: cross-spawn / minimatch warning. Commit:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F20 - Waiter overview dashboard
-Status: PENDING
+Status: COMPLETED - 2026-12-25 (Gates 1-4 PASS; final human acceptance)
 Dependencies: Prior approved foundation and relevant completed modules (F14)
-Progress: 0 / 9
+Progress: 9 / 9
 
 Backend:
-[ ] GET /api/v1/dashboard/waiter: ready to serve, active tables, active orders, served today by the current waiter
+[x] GET /api/v1/dashboard/waiter: ready to serve, active tables, active orders, served today by the current waiter
+    (Gate 2 offline + Gate 3 live restaurant_test 5/5; six counts incl. pending/preparing per decision D1)
 
 Frontend:
-[ ] Waiter cards and ready-order cards
-[ ] Safe mark-served action from the dashboard
+[x] Waiter cards and ready-order cards (Gate 4 browser: six cards equal independent SQL counts, ready list,
+    links, light/dark, 360/390/768 px and desktop)
+[x] Safe mark-served action from the dashboard (Gate 4 browser: F14 dialog, 3 rapid clicks = 1 POST, counters
+    re-read, two-waiter personal totals 2 vs 1)
 
 Security:
-[ ] Personal totals scoped by servedBy to the current waiter
+[x] Personal totals scoped by servedBy to the current waiter (session id only; Gate 3 two-waiter isolation live)
 
 Testing / Verification:
-[ ] Count accuracy tests
-[ ] servedBy filter tests
-[ ] Mark-served from the dashboard rejects wrong transitions
+[x] Count accuracy tests (Gate 2: unit 12 + e2e 11; live counts re-checked in Gate 3)
+[x] servedBy filter tests (Gate 2: window, other waiter, two-waiter isolation, session-bound id)
+[x] Mark-served from the dashboard rejects wrong transitions (reuses F14 endpoint; Gate 3 live concurrency and
+    invalid transitions 409; frontend duplicate-click and 409 tests)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Completion approved after verification
+[x] Proposal approved (Gate 1 accepted 2026-12-25)
+[x] Completion approved after verification (final human acceptance 2026-12-25)
+Outstanding (not fully browser-verified; carried into F21 acceptance, see plan): hidden-tab pause/resume, strict
+  CSP runtime, theme first-paint flash, owner trend overflow at 390 px, real mobile/tablet viewports.
 
 ---------------------------------------------------------------------------------------------------
 
@@ -822,6 +830,7 @@ PHASE F21 - Final integration, quality and handover
 Status: PENDING
 Dependencies: All previous phases
 Progress: 0 / 13
+Note: F20 carried-forward acceptance items are listed in the plan (PHASE 21); no new checklist items added.
 
 Database / Infrastructure:
 [ ] Dev-only demo seed data (no real credentials)

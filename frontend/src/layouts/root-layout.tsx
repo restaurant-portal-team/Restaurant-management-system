@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { ThemeToggle } from '../components/ui/theme-toggle';
 import { AccountMenu } from './account-menu';
 import { Brand, SkipLink } from './brand';
 
@@ -9,9 +10,12 @@ export function RootLayout() {
       <SkipLink />
 
       <header className="sticky top-0 z-40 border-b border-line bg-surface/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Brand />
-          <AccountMenu />
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <ThemeToggle />
+            <AccountMenu />
+          </div>
         </div>
       </header>
 

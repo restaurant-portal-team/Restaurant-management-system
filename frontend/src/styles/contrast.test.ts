@@ -53,8 +53,9 @@ function tokens(block: string): Record<string, Rgb> {
 }
 
 const theme = tokens(css.slice(css.indexOf('@theme'), css.indexOf('@layer base')));
-const light = { ...theme, ...tokens(css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)'))) };
-const dark = { ...theme, ...tokens(css.slice(css.indexOf('@media (prefers-color-scheme: dark)'), css.indexOf('html {'))) };
+const DARK = ":root[data-theme='dark'] {";
+const light = { ...theme, ...tokens(css.slice(css.indexOf(':root {'), css.indexOf(DARK))) };
+const dark = { ...theme, ...tokens(css.slice(css.indexOf(DARK), css.indexOf('html {'))) };
 const WHITE: Rgb = [1, 1, 1];
 
 function get(set: Record<string, Rgb>, name: string): Rgb {
@@ -64,6 +65,14 @@ function get(set: Record<string, Rgb>, name: string): Rgb {
 }
 
 describe('theme contrast (WCAG AA, 4.5:1 for normal text)', () => {
+  it('F20: dark tokens and dark: utilities follow the centralized theme attribute, with the same token set', () => {
+    expect(css.indexOf(DARK)).toBeGreaterThan(css.indexOf(':root {'));
+    expect(css).toContain("@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));");
+    expect(css).not.toContain('@media (prefers-color-scheme: dark)');
+    const own = (block: string) => Object.keys(tokens(block)).sort();
+    expect(own(css.slice(css.indexOf(DARK), css.indexOf('html {')))).toEqual(own(css.slice(css.indexOf(':root {'), css.indexOf(DARK))));
+  });
+
   it.each([
     ['light', light],
     ['dark', dark],

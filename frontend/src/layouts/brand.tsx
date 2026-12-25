@@ -4,12 +4,15 @@ import { Link } from "react-router";
 export function Brand({
   to = "/",
   subtitle = "Next-generation restaurant system",
+  compact = false,
 }: {
   to?: string;
   subtitle?: string;
+  /** F20: logo only below sm (narrow staff headers that also hold the theme control). */
+  compact?: boolean;
 }) {
   return (
-    <Link to={to} className="group flex items-center gap-3 rounded-lg">
+    <Link to={to} className="group flex min-w-0 items-center gap-3 rounded-lg">
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm transition-transform duration-300 ease-out group-hover:-rotate-6 motion-reduce:transition-none motion-reduce:group-hover:rotate-0">
         <svg
           viewBox="0 0 24 24"
@@ -26,11 +29,13 @@ export function Brand({
           />
         </svg>
       </span>
-      <span className="min-w-0">
+      {/* Compact: the link keeps its accessible name while only the logo is shown. */}
+      {compact ? <span className="sr-only sm:hidden">Restonex</span> : null}
+      <span className={compact ? "hidden min-w-0 sm:block" : "min-w-0"}>
         <span className="block font-display text-base leading-tight font-semibold tracking-tight">
           Restonex
         </span>
-        <span className="block text-xs leading-tight text-ink-muted">
+        <span className="block truncate text-xs leading-tight text-ink-muted">
           {subtitle}
         </span>
       </span>

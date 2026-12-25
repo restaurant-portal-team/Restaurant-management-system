@@ -45,3 +45,4 @@ GET /api/v1/inventory/low-stock/count
 POST /api/v1/inventory/low-stock/read
 GET /api/v1/dashboard/owner
 GET /api/v1/dashboard/kitchen
+GET /api/v1/dashboard/waiter

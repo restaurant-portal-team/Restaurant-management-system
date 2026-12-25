@@ -4,12 +4,16 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createQueryClient } from './app/query-client';
 import { routes } from './app/router';
+import { initTheme } from './lib/theme';
 import './styles/index.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error('Root element #root not found.');
 }
+
+// Keeps <html data-theme> in step with the stored preference even if public/theme-init.js could not run.
+initTheme();
 
 const queryClient = createQueryClient();
 const router = createBrowserRouter(routes);

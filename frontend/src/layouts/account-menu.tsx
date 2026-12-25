@@ -17,7 +17,7 @@ export function AccountMenu() {
     return (
       <Link
         to="/login"
-        className="inline-flex h-9 items-center rounded-xl border border-line px-3.5 text-sm font-medium transition-colors hover:bg-surface-sunken"
+        className="inline-flex h-9 items-center rounded-xl border border-line px-3.5 text-sm font-medium whitespace-nowrap transition-colors hover:bg-surface-sunken"
       >
         Staff sign in
       </Link>
