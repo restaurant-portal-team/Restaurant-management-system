@@ -157,7 +157,7 @@ export function MyOrdersPage() {
             title="No orders on this phone"
             description="After you order from your table, you can follow it here."
             action={
-              <Link to="/menu" className="font-semibold text-brand-700 underline dark:text-brand-300">
+              <Link to="/menu" className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline dark:text-brand-300">
                 Browse the menu
               </Link>
             }

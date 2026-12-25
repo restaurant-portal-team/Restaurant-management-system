@@ -4,7 +4,7 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-25 (Maintenance Phase 4 Gate 3 implemented, awaiting human acceptance;
+Last Updated: 2026-12-25 (Maintenance Phase 4 COMPLETED - application-side scope, Gates 1-5;
   Maintenance Phase 3 COMPLETED (application-side scope) - human restaurant_dev migration
   PASS and test-count reconciliation PASS; live AWS PENDING INFRASTRUCTURE;
   Maintenance Phase 2 COMPLETED and F17 COMPLETED (revised dashboard-only scope) -
@@ -15,8 +15,8 @@ Last Updated: 2026-12-25 (Maintenance Phase 4 Gate 3 implemented, awaiting human
   PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
   local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
   F17 AWS Gate 5 PENDING)
-Current Phase: Maintenance Phase 4 PROCESSING 2026-12-25 (UI/UX modernization; Gates 1-2 accepted, Gate 3 implemented,
-  awaiting human acceptance; Gate 4 not started).
+Current Phase: none in progress - Maintenance Phase 4 COMPLETED 2026-12-25 (application-side scope); Maintenance
+  Phase 5 awaits its own proposal and approval.
   Maintenance Phase 3 COMPLETED 2026-12-25 (application-side scope; live AWS PENDING INFRASTRUCTURE). Maintenance Phase 2
   COMPLETED 2026-12-25; F17 COMPLETED 2026-12-25 (dashboard-only scope; AWS Gate 5 SUPERSEDED, not verified).
   F21 COMPLETED 2026-12-25 (conditional final acceptance, conditions verified); F20 COMPLETED
@@ -889,9 +889,11 @@ Human Approval:
 
 MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
 own proposal and approval; no production-readiness or security-clearance claim)
-Progress: 3 / 6 phases COMPLETED, 1 PROCESSING; 7 / 24 tasks VERIFIED (17 PENDING; 2 Maintenance Phase 3 closure
+Progress: 4 / 6 phases COMPLETED, 0 PROCESSING; 9 / 29 tasks VERIFIED (20 PENDING; 2 Maintenance Phase 3 closure
 tasks added 2026-12-25; Maintenance Phase 3 keeps 2 open items: live AWS and business reporting; 2 Maintenance Phase 4
-tasks added 2026-12-25 by splitting the Gate 3 items)
+tasks added 2026-12-25 by splitting the Gate 3 items; 1 Gate 4 task added 2026-12-25;
+MP4 closeout 2026-12-25: 5 open MP4 items moved to Maintenance Phase 6 unchanged, 2 Phase 6 and 2 separate performance
+tasks added)
 
 Maintenance Phase 1 - cross-spawn and minimatch vulnerability assessment and remediation: COMPLETED 2026-12-25
 [x] Advisory verification and dependency-chain analysis (GitHub Advisory Database; installed cross-spawn 7.1.2,
@@ -927,18 +929,12 @@ counted as verified; record: implementation-plan.txt MAINTENANCE PHASE 3)
 [ ] Live AWS integration (buckets, IAM, CORS, lifecycle) - PENDING INFRASTRUCTURE (human-owned, Terraform; verify with
     docs/s3-integration-contract.md section 11 once provisioned)
 [ ] Business reporting requirement (former report-generator) kept open for a future approved design
-Maintenance Phase 4 - complete UI/UX modernization: PROCESSING 2026-12-25 (Gate 1 design proposal approved; Gate 2
-ACCEPTED 2026-12-25; Gate 3 (page-by-page modernization, Batches A-F) IMPLEMENTED 2026-12-25, awaiting human
-acceptance; record:
-implementation-plan.txt MAINTENANCE PHASE 4)
-[ ] Responsive and accessibility polish across all role portals (TRANSFERRED from F21)
-[ ] Actual hidden-tab polling pause/resume verified in a real browser (F21: simulation only)
-[ ] Gate 3 page-by-page modernization, Batches A-F (implemented; lint/tsc/build PASS, vitest 414/414, browser Light/
-    Dark at 1280/1422 px, iframe overflow audit PASS; awaiting human acceptance)
-[ ] Owner "Seven-day sales trend" overflow at 390 px (MANDATORY Gate 3 fix implemented; no overflow at 360-1366 px
-    in iframes; real 390 px viewport not available - awaiting human acceptance)
-[ ] Theme first-paint flash visual check
-[ ] Real mobile and tablet viewport verification; page-level Light/Dark/System consistency
+Maintenance Phase 4 - complete UI/UX modernization: COMPLETED 2026-12-25 (application-side scope; Gates 1-5 accepted;
+no production-readiness claim; record: implementation-plan.txt MAINTENANCE PHASE 4)
+[x] Gate 3 page-by-page modernization, Batches A-F (lint/tsc/build PASS, vitest 414/414, browser Light/Dark at
+    1280/1422 px, iframe overflow audit PASS; human acceptance 2026-12-25 within the verified scope)
+[x] Gate 4 comprehensive verification (2026-12-25: suites, browser workflows, billing/receipt, image removal, iframe
+    responsive/theme/a11y scans, strict CSP 0 app violations; human acceptance 2026-12-25 within the verified scope)
 Maintenance Phase 5 - database permission hardening and deferred security findings:
 [ ] S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required)
 [ ] S-F16-1 (UPDATE on payments)
@@ -953,6 +949,20 @@ Maintenance Phase 6 - final integration, regression, OWASP verification and rema
 [ ] Real-device testing (phones and tablets on the public HTTPS origin)
 [ ] Final browser journeys incl. kitchen "Mark Ready" in the browser and a real hidden tab
 [ ] Final human acceptance of the maintenance roadmap
+(Moved from Maintenance Phase 4 at closeout, 2026-12-25 - unverified, unchanged:)
+[ ] Responsive and accessibility polish across all role portals (TRANSFERRED from F21; MP4 iframe scans PARTIALLY
+    VERIFIED)
+[ ] Actual hidden-tab polling pause/resume in a real browser (F21: simulation only; MP4 Gate 4: BLOCKED - tooling
+    keeps background tabs visible)
+[ ] Owner "Seven-day sales trend" at a real 390 px viewport (MP4: fixed; iframe 360/390 PARTIALLY VERIFIED)
+[ ] Theme first-paint flash visual check (MP4: theme-init.js before CSS/app, strict CSP - PARTIALLY VERIFIED)
+[ ] Real mobile and tablet viewports and real 1440/1920 px; page-level Light/Dark/System consistency
+(Added at MP4 closeout:)
+[ ] OS-level reduced-motion and rendered-contrast verification (MP4: unit tests only)
+[ ] Actual receipt print preview where feasible (MP4: window.print stubbed, print stylesheet present)
+Performance optimization - separate approval required (recommended before the final Maintenance Phase 6 regression):
+[ ] Route-level code splitting for the single 654 kB (192 kB gzip) JavaScript bundle
+[ ] On-demand carousel image loading (sign-in currently loads all five 1600 px AVIF slides, ~430 kB)
 
 ===================================================================================================
 

@@ -135,7 +135,7 @@ export function CartPage() {
             error ?? 'Open the menu by scanning the QR code on your table. Your cart is linked to that table.'
           }
           action={
-            <Link to="/menu" className="font-semibold text-brand-700 underline dark:text-brand-300">
+            <Link to="/menu" className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline dark:text-brand-300">
               Browse the menu
             </Link>
           }
@@ -154,7 +154,7 @@ export function CartPage() {
           title="Your cart is empty"
           description="Add dishes from the menu to start your order."
           action={
-            <Link to="/menu" className="font-semibold text-brand-700 underline dark:text-brand-300">
+            <Link to="/menu" className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline dark:text-brand-300">
               Browse the menu
             </Link>
           }

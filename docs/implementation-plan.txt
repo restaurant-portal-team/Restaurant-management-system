@@ -2881,8 +2881,8 @@ CLOSURE: Maintenance Phase 3 COMPLETED (application-side scope). Still open and 
 COMMIT RECOMMENDATION: feat(images): add s3 image management and staff profiles
 
 MAINTENANCE PHASE 4 | Complete UI/UX modernization and premium visual refinement (frontend only)
-STATUS: PROCESSING - 2026-12-25 (Gate 1 design proposal APPROVED by the human; Gate 2 in progress on the human-prepared
-  branch feature/ui-ux-modernization).
+STATUS: COMPLETED - 2026-12-25 (application-side scope; Gates 1-5 accepted by the human; branch
+  feature/ui-ux-modernization; not a production-readiness or security-clearance statement).
 APPROVED SCOPE (Gate 1, 2026-12-25):
   - Brand: Concept A "Cloche R" mark and Restonex wordmark (outlined SVG), Ember & Stone palette (primary #C4501A,
     dark primary #EE8A4E, warm stone neutrals, saffron accent, herb secondary); full, icon-only, horizontal and
@@ -2986,7 +2986,8 @@ GATE 3 APPROVED SCOPE (2026-12-25, human approval of the Gate 3 plan, Batches A-
   - Boundaries: frontend only; API, auth, RBAC, guards, validation, confirmations, polling, query keys,
     invalidation, idempotency, order tracking storage, S3 and CSP unchanged; no new sensitive storage or external
     runtime dependency. Test writes on restaurant_test only; cleanup cancels only eligible pending test orders.
-GATE 3 IMPLEMENTATION (2026-12-25; implemented and verified by Claude; HUMAN ACCEPTANCE PENDING):
+GATE 3 IMPLEMENTATION (2026-12-25; implemented and verified by Claude; ACCEPTED by the human 2026-12-25 within its
+  verified scope - see GATE 3 ACCEPTANCE):
   - Batch A shared components (frontend/src/components/ui): NEW stat-card, section-card (min-w-0), filter-chips
     (aria-pressed group, 32 px), search-field (labelled), icon-button (aria-label + title), live-indicator; data-table
     gained toolbar/actions slots, opaque sticky first column (from 640 px only), contained horizontal scroll with a
@@ -3025,6 +3026,99 @@ GATE 3 IMPLEMENTATION (2026-12-25; implemented and verified by Claude; HUMAN ACC
     paid test order existed; table 8900 inactive; 4 temporary accounts deactivated, sessions revoked, live sessions 0;
     test backend, frontend and harness stopped. restaurant_dev untouched; no backend, API, migration, AWS, Terraform
     or dependency change; no Git command.
+GATE 3 ACCEPTANCE (2026-12-25, human: "Maintenance Phase 4 - Gate 3 Acceptance and Gate 4 Planning"):
+  - Accepted: Batches A-F (shared components, page-by-page modernization, dead-code removal, documented responsive
+    corrections) within the verified scope above.
+  - Still open and tracked for Gate 4 (not completed by this acceptance): real-viewport responsive checks incl. the
+    Seven-day correction at a real narrow viewport, 1440/1920 px, theme first-paint flash, keyboard/focus and sticky
+    column focus, real hidden-tab polling, strict-CSP runtime on the current build, full browser workflows.
+  - Next: Gate 4 (comprehensive regression, functional, visual and accessibility verification) - plan requested;
+    execution waits for human approval.
+GATE 4 APPROVAL (2026-12-25, human: "Maintenance Phase 4 - Gate 4 Execution Approval"):
+  - D1: Claude may run db:verify-roles on restaurant_dev after an identity check and a read-only review of the
+    script; test:db on restaurant_dev is human-run; all browser writes and test:db:isolated on restaurant_test;
+    test:db:schema-check BLOCKED (Maintenance Phase 5); no database create/reset/drop or permission change.
+  - D2: investigate existing browser emulation first; otherwise iframes, classified PARTIALLY VERIFIED; real mobile
+    and tablet checks stay for Maintenance Phase 6; no repeated resize attempts.
+  - D3: full zz-mp4g4 order lifecycle (accept, stock deduction, ready, served, paid) approved on restaurant_test;
+    completed orders, payments, stock movements and audit history are kept.
+  - D4: fast-track (target 2-3 h) without reducing coverage; suites once on the final code; reuse harnesses.
+  - D5: mandatory checks as listed in the approval; live AWS stays PENDING INFRASTRUCTURE.
+  - D6: in-scope frontend defects fixed with relevant reruns; backend/database/infra/architecture defects reported
+    for approval; bundle-size warning: recommendations only.
+  - D7: one consolidated report; stop before Gate 5.
+GATE 4 PARTIAL EXECUTION (2026-12-25; interrupted by the session usage limit; Gate 4 NOT complete):
+  - Automated: frontend lint/tsc/build PASS, vitest 414/414; backend lint/tsc/build PASS, unit 967/967 (615 src +
+    352 scripts, verified engine env, ENGINE-VERIFY-PASS), e2e 370/370; prisma validate PASS; db:verify-roles
+    (restaurant_dev, read-only) 24/24; test:db:isolated (restaurant_test) 136/137 - FAIL f09-menu D1: expects no
+    imageUrl in publicMenu (stale since MP3 added imageUrl; backend test defect, reported for approval, not fixed).
+  - Browser (strict-CSP production build, restaurant_test, fake S3): owner login, ingredient, stock in/waste,
+    history, category/dish/recipe/menu toggle, dish photo, avatar, logo, table create, QR PNG, copy link, staff
+    create, activation, activation replay rejected, customer cart/order, duplicate submit = 1 order, XSS text-only,
+    owner cancel, dialog trap/Escape/focus restore, kitchen/waiter RBAC 403, cross-account cache, accept (double
+    click, one deduction -1250 g), low-stock alert, Mark Ready, Mark Served - PASS. CSP: 1 report, from a test-only
+    blob fetch. Hidden-tab polling BLOCKED (tooling keeps background tabs visible). Real >1422 px BLOCKED.
+  - NOT RUN yet: billing/payment/receipt, responsive/theme/flash scans, carousel/contrast/reduced motion,
+    performance analysis, logo removal. Cleanup done: zz fixtures deactivated/archived (ingredient archive 409
+    because stock>0 is the expected rule), sessions 0, services stopped; order #1722 SERVED/UNPAID kept.
+GATE 4 RESUMED AND EXECUTED (2026-12-25, human: "Gate 4 Resume and Targeted Correction Approval"; awaiting human
+  acceptance):
+  - F09 test-only correction (approved): test/db-isolated/f09-menu.db-spec.ts public-menu expectation now includes
+    imageUrl: null (contract GET /api/v1/menu imageUrl: string | null, MenuService.publicMenu; exact toEqual kept).
+    F09 7/7; test:db:isolated 20 files 137/137 PASS. Approved engine path (%LOCALAPPDATA%\PrismaEngineVerified\...)
+    ENGINE-VERIFY-PASS for future runs; the earlier alternative copy is conditionally accepted for its recorded run.
+  - Final counts: frontend 414/414 (39 files, rerun once after the link fix below); backend unit 967/967 (615 app +
+    352 scripts); e2e 370/370; isolated 137/137; verify-roles 24/24; lint/tsc/build PASS; test:db (restaurant_dev)
+    human-run PENDING; schema-check BLOCKED (Maintenance Phase 5).
+  - Billing (real UI, strict CSP): order #1722 SERVED/UNPAID; discount above total and missing reason rejected;
+    Rs 50 discount with reason; confirm step; double-clicked confirm -> 1 payment row (CASH, 2250 - 50 = 2200),
+    PAID; Print receipt calls window.print (stubbed), print stylesheet present.
+  - Staff edit, deactivate and reactivate with confirmations; avatar, logo and dish photo removal with inline
+    confirmation; logo removed via UI (branding logoUrl null). PASS.
+  - Iframe scans (PARTIALLY VERIFIED, not real devices): 11 owner pages x 360/390/768/1024/1280 Light and 7 pages x
+    360/1280 Dark/System: no document overflow, no unnamed control, no enabled control without pointer, no disabled
+    pointer. Owner compact controls are 32 px (>= WCAG 2.2 AA 24 px, below 44 px by design). Guest/auth 360/390
+    Light/Dark: clean except the 17 px "Browse the menu" empty-state links -> FIXED (inline-flex min-h-11;
+    cart-page.tsx x2, my-orders-page.tsx), now 44 px. Carousel dots 20x24 with 6 px gaps (spacing exception).
+  - Real browser (1422 px): 40 Tab stops all with a focus ring; dialog trap/Escape/restore; sticky first column does
+    not cover focused actions (iframe 768). Carousel: Pause/Play, slide buttons, aria-current, aria-live off while
+    playing/polite when paused, hover pause, autoplay resumes. Reduced motion and contrast: unit tests only
+    (auth-root, shells, contrast.test) - no OS emulation available.
+  - Performance: one 654 kB JS chunk (192 kB gzip), no route splitting; login loads all five 1600 px AVIF slides
+    (~430 kB; stacked slides defeat loading=lazy); 2 woff2 fonts. Recommendations only: route-level React.lazy per
+    portal, mount non-current slides on demand. No change made.
+  - Retained fixtures: paid #1722, cancelled #1723, their stock movements and audit; zz-mp4g4 ingredient (stock > 0,
+    archive refused by rule); deactivated afd64d owner keeps an avatar_key (object only existed in the fake S3).
+    All zz-mp4g4 accounts inactive, live sessions 0, tables inactive, services stopped.
+GATE 4 ACCEPTANCE AND GATE 5 CLOSEOUT (2026-12-25, human: "Gate 4 Acceptance and Gate 5 Final Closeout Approval"):
+  - Gate 4 formally accepted within its verified scope. Gate 5 = documentation and closeout only (no tests rerun, no
+    code, dependency, database or infrastructure change).
+  - Human-run restaurant_dev verification (owner, 2026-12-25): ENGINE-VERIFY-PASS (windows x64 sha256 e6c4bb89...ea4a,
+    engine commit d1b3f377...b6b8); npm run test:db as restaurant_app: 4/4 files, 53/53 tests (F02 Gate C 37,
+    migration history 5, F03 sessions 7, F05 staff 4); fingerprints of 17 application tables unchanged; rollback and
+    full-range Unicode verified; order sequence 213 -> 235 (expected non-transactional sequence use). PASS.
+  - Final reconciliation: frontend 414 + backend app unit 615 + backend scripts 352 + e2e 370 + isolated DB 137 +
+    verify-roles checks 24 + human test:db 53 = 1,965 / 1,965 passing tests and checks (a sum of suites and checks,
+    not 1,965 unique test cases; not a production security certification).
+  - Delivered (frontend only): Restonex brand (Cloche R mark, outlined wordmark, favicon) and Ember & Stone OKLCH design
+    system; self-hosted Inter/Fraunces and same-origin auth photography; accessible sign-in carousel; compact
+    responsive layouts and collapsible navigation; Owner, Kitchen, Waiter and Customer portals modernized; shared
+    components (StatCard, SectionCard, FilterChips, SearchField, IconButton, LiveIndicator, Textarea, DataTable
+    toolbar/sticky column); dead placeholder pages removed.
+  - Defects found and corrected: Seven-day trend overflow; sr-only overflow escape in tables; sticky column wider than
+    phones; customer category nav under the wrapped header; duplicate table caption; invalid text-brand class; guest
+    nav 40 px and Refresh 36 px targets; "Browse the menu" 17 px links (Gate 4). F09 test-only correction (imageUrl:
+    null) with the exact toEqual allowlist preserved.
+  - No backend business logic, database migration, permission or infrastructure change in Maintenance Phase 4.
+  - Retained test-environment limitations (not removed by direct database writes): zz-mp4g4 ingredient (stock > 0,
+    archive refused by rule); inactive afd64d owner account avatar_key; completed orders, payments, movements and audit.
+  - Outstanding: Maintenance Phase 5 - fresh schema-check, deferred permission hardening (S-F06-1, S-F07-1, S-F09-1,
+    S-F16-1) and F02 follow-ups. Maintenance Phase 6 - real mobile/tablet and 1440/1920 px, real hidden-tab polling,
+    theme first-paint flash, OS reduced motion, rendered contrast and remaining accessibility, receipt print preview,
+    final regression and security assessment. Infrastructure - live AWS S3 and real signature enforcement. Separate
+    approval - route-level code splitting (654 kB bundle) and on-demand carousel images; recommended before the
+    final Maintenance Phase 6 regression.
+  - Tracker: Maintenance Phase 4 COMPLETED; roadmap 4/6 phases, 9/29 tasks verified (open MP4 items moved to Phase 6).
 
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules

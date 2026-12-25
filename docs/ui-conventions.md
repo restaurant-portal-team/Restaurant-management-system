@@ -44,6 +44,9 @@ Until a section exists, its page shows `ComingSoonPage` ("Coming in F0x") — **
 | `DataTable` | Semantic `<table>` with a visible `<caption>`, `scope="col"` headers, horizontal scroll on small screens; pass `empty` to render an `EmptyState` instead of an empty table. |
 | `Dialog` | Native `<dialog>` with `showModal()`; title is the accessible name, `description` the accessible description; `placement="left"` for drawers. Use for confirmations of destructive actions. |
 | `EmptyState`, `ErrorState`, `LoadingState`, `Skeleton` | Standard states; `ErrorState` uses `role="alert"`, `LoadingState` uses `role="status"`. |
+| `StatCard`, `SectionCard` | KPI tile and titled section (Maintenance Phase 4). |
+| `FilterChips`, `SearchField` | `aria-pressed` filter group; search input with an sr-only label. |
+| `IconButton`, `LiveIndicator` | Icon-only button with `aria-label` and `title`; motion-safe live dot. |
 | `StatusBadge`, `Spinner`, `Icon` | `Icon` is a small inline SVG set (decision U4, no dependency), always decorative (`aria-hidden`); pair it with text or an `aria-label`. |
 
 ## Theme and accessibility
@@ -51,7 +54,8 @@ Until a section exists, its page shows `ComingSoonPage` ("Coming in F0x") — **
 - Colours are OKLCH tokens in `frontend/src/styles/index.css`. The theme follows the system light/dark preference (decision U3). Status colours (`success`, `warning`, `danger`) are themed per mode.
 - `frontend/src/styles/contrast.test.ts` enforces WCAG AA (4.5:1) for body, muted, accent, active-navigation, danger and status-badge text in both themes. Run it after changing any colour.
 - Accent text uses `text-brand-700 dark:text-brand-300` (not `brand-600`, which fails AA as small text).
-- Interactive targets are at least 44 px high (`min-h-11` / `size-11`); every page has a **Skip to content** link to `#main`; focus is always visible.
+- Interactive targets are at least 44 px high (`min-h-11` / `size-11`) on Customer, Kitchen and Waiter screens; compact
+  Owner controls may be 32 px (`size="sm"`, above WCAG 2.2 AA 24 px, Maintenance Phase 4); every page has a **Skip to content** link to `#main`; focus is always visible.
 - Motion: `animate-fade-up` for entering content, `animate-slide-in-left` for the drawer. A global `prefers-reduced-motion` rule disables animations and transitions; components also add `motion-reduce:` variants.
 - Never use `dangerouslySetInnerHTML` (blocked by ESLint).
 
