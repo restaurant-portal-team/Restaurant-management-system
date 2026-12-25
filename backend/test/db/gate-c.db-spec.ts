@@ -41,6 +41,9 @@ const APP_TABLES = [
   'inventory_movements',
   'payments',
   'stock_alerts',
+  'image_uploads',
+  'image_cleanup',
+  'restaurant_settings',
 ] as const;
 
 const MIGRATION_SQL = readFileSync(
@@ -279,13 +282,19 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
       // Gate E (human-executed 2026-11-16): inventory_movements is append-only for the runtime role (no UPDATE/DELETE);
       // payments cannot be deleted by the runtime role (UPDATE retained for future corrections/voids).
       // F05 S6 (human-executed): staff accounts and setup tokens are never hard-deleted by the runtime role.
-      const restricted: Partial<Record<(typeof APP_TABLES)[number], { upd: boolean; del: boolean }>> = {
+      const restricted: Partial<Record<(typeof APP_TABLES)[number], { ins?: boolean; upd: boolean; del: boolean }>> = {
         users: { upd: true, del: false },
         staff_setup_tokens: { upd: true, del: false },
         inventory_movements: { upd: false, del: false },
         payments: { upd: true, del: false },
         // F17 (human REVOKE at Gate 2): alerts are resolved, never deleted (notification_outbox dropped in Maintenance Phase 2).
         stock_alerts: { upd: true, del: false },
+        // Maintenance Phase 3 (REVOKE inside migration 20261225130000, decision D6): upload and cleanup records are
+        // never deleted by the runtime role (retention only through purge_image_records()); the settings singleton
+        // can be neither inserted nor deleted.
+        image_uploads: { upd: true, del: false },
+        image_cleanup: { upd: true, del: false },
+        restaurant_settings: { ins: false, upd: true, del: false },
       };
       for (const table of APP_TABLES) {
         const result = await client.query<Record<string, boolean | string>>(
@@ -301,7 +310,7 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
         expect(result.rows[0], table).toEqual({
           owner: 'restaurant_migrator',
           sel: true,
-          ins: true,
+          ins: restricted[table]?.ins ?? true,
           upd: restricted[table]?.upd ?? true,
           del: restricted[table]?.del ?? true,
           trunc: false,
@@ -320,6 +329,22 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
           WHERE n.nspname = 'public' AND c.relkind = 'S'`,
       );
       expect(result.rows).toEqual([{ owner: 'restaurant_migrator', usage: true, sel: true, upd: false }]);
+    });
+
+    it('Maintenance Phase 3: purge_image_records() is SECURITY DEFINER, owned by the migrator, executable by restaurant_app and not by PUBLIC; one settings row', async () => {
+      const fn = await client.query<Record<string, boolean | string>>(
+        `SELECT pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS secdef, p.pronargs::text AS args,
+                has_function_privilege(p.oid, 'EXECUTE') AS exec,
+                has_function_privilege('public', p.oid, 'EXECUTE') AS public_exec,
+                array_to_string(p.proconfig, ';') AS config
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = 'public' AND p.proname = 'purge_image_records'`,
+      );
+      expect(fn.rows).toEqual([
+        { owner: 'restaurant_migrator', secdef: true, args: '0', exec: true, public_exec: false, config: 'search_path=pg_catalog, public' },
+      ]);
+      const settings = await client.query<{ n: string }>('SELECT count(*)::text AS n FROM restaurant_settings');
+      expect(settings.rows[0]?.n).toBe('1');
     });
 
     it('denies CREATE on schema public and on the database', async () => {

@@ -62,7 +62,7 @@ describe('reviewed CHECK constraint contract vs approved migrations (offline)', 
   it('lists unique constraint names', () => {
     const names = CHECK_CONSTRAINTS.map((c) => c.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toHaveLength(52);
+    expect(names).toHaveLength(70);
   });
 
   it.each(CHECK_CONSTRAINTS.map((c) => [c.name, c] as const))(

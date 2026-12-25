@@ -26,6 +26,9 @@ import {
   useUpdateCategory,
   useUpdateMenuItem,
 } from '../features/menu/use-menu';
+import { DishThumbnail } from '../features/images/dish-thumbnail';
+import { ImageUploadPanel } from '../features/images/image-upload-panel';
+import { useMyProfile } from '../features/images/use-images';
 import { ApiError } from '../lib/api-client';
 import { cn } from '../lib/cn';
 import { RecipeDialog } from './recipe-dialog';
@@ -55,6 +58,7 @@ type DialogState =
   | { kind: 'item'; item: MenuItem | null }
   | { kind: 'archive'; item: MenuItem; archive: boolean }
   | { kind: 'recipe'; item: MenuItem }
+  | { kind: 'photo'; item: MenuItem }
   | null;
 
 /** F09 Owner menu management. Data comes from /api/v1/menu/categories and /api/v1/menu-items (OWNER only). */
@@ -73,6 +77,7 @@ export function MenuPage() {
   const categoryFilterId = useId();
 
   const allCategories = categories.data ?? [];
+  const imageUploadsEnabled = useMyProfile().data?.imageUploadsEnabled ?? false;
   const query = normalizeNameInput(search).toLowerCase();
   const scoped = (items.data ?? []).filter(
     (i) => (!categoryFilter || i.categoryId === categoryFilter) && (!query || i.name.toLowerCase().includes(query)),
@@ -84,6 +89,8 @@ export function MenuPage() {
   const close = () => {
     setDialog(null);
   };
+  /** The dish's image from the latest list (refreshed after an upload), not the snapshot the dialog opened with. */
+  const currentImage = (item: MenuItem) => (items.data ?? []).find((i) => i.id === item.id)?.imageUrl ?? null;
   const done = (message: string) => {
     setDialog(null);
     setNotice(message);
@@ -131,12 +138,16 @@ export function MenuPage() {
       header: 'Dish',
       cell: (i) => (
         <div className="flex min-w-52 items-center gap-3">
-          <span
-            className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface-sunken text-ink-muted"
-            aria-hidden="true"
-          >
-            <Icon name="menuBook" className="size-5" />
-          </span>
+          {i.imageUrl ? (
+            <DishThumbnail url={i.imageUrl} className="size-11" />
+          ) : (
+            <span
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface-sunken text-ink-muted"
+              aria-hidden="true"
+            >
+              <Icon name="menuBook" className="size-5" />
+            </span>
+          )}
           <div className="min-w-0">
             <p className="font-medium">{i.name}</p>
             {i.description ? <p className="line-clamp-1 text-xs text-ink-muted">{i.description}</p> : null}
@@ -219,6 +230,18 @@ export function MenuPage() {
           >
             <Icon name="list" className="size-4" />
             <span className="hidden sm:inline">Recipe</span>
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-11"
+            aria-label={`Photo for ${i.name}`}
+            onClick={() => {
+              setNotice(null);
+              setDialog({ kind: 'photo', item: i });
+            }}
+          >
+            <Icon name="image" className="size-4" />
+            <span className="hidden sm:inline">Photo</span>
           </Button>
           <Button
             variant="ghost"
@@ -484,6 +507,26 @@ export function MenuPage() {
             );
           }}
         />
+      ) : null}
+      {dialog?.kind === 'photo' ? (
+        <Dialog
+          open
+          onClose={close}
+          title={`Photo for ${dialog.item.name}`}
+          description="Customers see this photo on the menu; kitchen and waiter tickets show a small thumbnail."
+        >
+          <ImageUploadPanel
+            target={{ kind: 'dish', menuItemId: dialog.item.id }}
+            hasImage={currentImage(dialog.item) !== null}
+            enabled={imageUploadsEnabled}
+            label="dish photo"
+            hint="JPG, PNG or WebP, up to 5 MB. Large photos are resized to 1600 px; location data is removed."
+          >
+            {(preview) => (
+              <DishThumbnail url={preview ?? currentImage(dialog.item)} className="size-28 rounded-2xl sm:size-32" />
+            )}
+          </ImageUploadPanel>
+        </Dialog>
       ) : null}
       {dialog?.kind === 'archive' ? (
         <ArchiveDialog

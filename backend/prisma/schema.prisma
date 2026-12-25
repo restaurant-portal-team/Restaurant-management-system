@@ -102,23 +102,54 @@ enum StockAlertResolution {
   @@map("stock_alert_resolution")
 }
 
+/// Maintenance Phase 3: which image an upload or a stored key belongs to.
+enum ImageKind {
+  DISH
+  AVATAR
+  LOGO
+
+  @@map("image_kind")
+}
+
+/// Maintenance Phase 3: upload lifecycle (PENDING -> PROCESSING -> CONFIRMED | REJECTED | EXPIRED).
+enum ImageUploadStatus {
+  PENDING
+  PROCESSING
+  CONFIRMED
+  REJECTED
+  EXPIRED
+
+  @@map("image_upload_status")
+}
+
+/// Maintenance Phase 3: the two externally provisioned buckets (names come from configuration only).
+enum ImageBucket {
+  PUBLIC
+  PRIVATE
+
+  @@map("image_bucket")
+}
+
 // ─── Staff & identity ───────────────────────────────────────────────────────
 
 /// Staff account (owner, kitchen staff, waiter).
 model User {
-  id            String    @id @default(uuid(7)) @db.Uuid
-  fullName      String    @map("full_name") @db.VarChar(120)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  fullName        String    @map("full_name") @db.VarChar(120)
   /// Stored lower-cased and trimmed (DB CHECK).
-  email         String    @unique @db.VarChar(254)
+  email           String    @unique @db.VarChar(254)
   /// Argon2id hash. NULL until the staff member completes the one-time setup (requirements §9).
-  passwordHash  String?   @map("password_hash") @db.VarChar(255)
-  role          StaffRole
-  isActive      Boolean   @default(false) @map("is_active")
-  activatedAt   DateTime? @map("activated_at") @db.Timestamptz(6)
-  deactivatedAt DateTime? @map("deactivated_at") @db.Timestamptz(6)
-  createdById   String?   @map("created_by_id") @db.Uuid
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  passwordHash    String?   @map("password_hash") @db.VarChar(255)
+  role            StaffRole
+  isActive        Boolean   @default(false) @map("is_active")
+  activatedAt     DateTime? @map("activated_at") @db.Timestamptz(6)
+  deactivatedAt   DateTime? @map("deactivated_at") @db.Timestamptz(6)
+  createdById     String?   @map("created_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Maintenance Phase 3: private-bucket object key of the profile picture (avatars/<id>/<uuid>.webp, DB CHECK).
+  avatarKey       String?   @map("avatar_key") @db.VarChar(200)
+  avatarUpdatedAt DateTime? @map("avatar_updated_at") @db.Timestamptz(6)
 
   createdBy          User?               @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdUsers       User[]              @relation("UserCreatedBy")
@@ -131,6 +162,7 @@ model User {
   inventoryMovements InventoryMovement[]
   recordedPayments   Payment[]
   readStockAlerts    StockAlert[]
+  imageUploads       ImageUpload[]
 
   @@index([role, isActive])
   @@index([createdById])
@@ -210,20 +242,24 @@ model MenuCategory {
 }
 
 model MenuItem {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  categoryId  String   @map("category_id") @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  categoryId     String    @map("category_id") @db.Uuid
   /// Display name, normalised by the application (trim, collapse spaces, no control characters).
-  name        String   @db.VarChar(120)
+  name           String    @db.VarChar(120)
   /// Case-insensitive key = lower(btrim(name) COLLATE "pg_c_utf8") (DB CHECK); unique within a category.
-  nameKey     String   @map("name_key") @db.VarChar(120)
-  description String?  @db.VarChar(500)
-  price       Decimal  @db.Decimal(10, 2)
-  imageUrl    String?  @map("image_url") @db.VarChar(500)
+  nameKey        String    @map("name_key") @db.VarChar(120)
+  description    String?   @db.VarChar(500)
+  price          Decimal   @db.Decimal(10, 2)
+  /// Legacy, unused column (kept; never written or returned). Images use imageKey (Maintenance Phase 3).
+  imageUrl       String?   @map("image_url") @db.VarChar(500)
   /// Defaults to false: a dish without a recipe must not be published for ordering (requirements §7).
-  isAvailable Boolean  @default(false) @map("is_available")
-  isArchived  Boolean  @default(false) @map("is_archived")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  isAvailable    Boolean   @default(false) @map("is_available")
+  isArchived     Boolean   @default(false) @map("is_archived")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Maintenance Phase 3: public-bucket object key (dishes/<id>/<uuid>.webp, DB CHECK); the URL is built from config.
+  imageKey       String?   @map("image_key") @db.VarChar(200)
+  imageUpdatedAt DateTime? @map("image_updated_at") @db.Timestamptz(6)
 
   category          MenuCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   recipeIngredients RecipeIngredient[]
@@ -437,4 +473,67 @@ model Payment {
   @@index([recordedById])
   @@index([paidAt])
   @@map("payments")
+}
+
+// ─── Images (Maintenance Phase 3) ───────────────────────────────────────────
+
+/// One browser upload: intent -> direct S3 POST to staging -> confirm (verified, re-encoded, promoted).
+/// Object keys are generated by the server only; the runtime role has no DELETE (retention: purge_image_records()).
+model ImageUpload {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  kind          ImageKind
+  /// Menu item id (DISH) or user id (AVATAR); NULL for the restaurant LOGO (DB CHECK).
+  targetId      String?           @map("target_id") @db.Uuid
+  requestedById String            @map("requested_by_id") @db.Uuid
+  /// staging/<dish|avatar|logo>/<id> in the private bucket (DB CHECK).
+  stagingKey    String            @unique @map("staging_key") @db.VarChar(200)
+  /// The target's image key when the upload was authorised: the compare-and-set base for the final swap.
+  baseKey       String?           @map("base_key") @db.VarChar(200)
+  finalKey      String?           @map("final_key") @db.VarChar(200)
+  status        ImageUploadStatus @default(PENDING)
+  attempts      Int               @default(0)
+  /// Processing lease (fencing token): only the holder may record results; an expired lease can be taken over.
+  leaseToken    String?           @map("lease_token") @db.Uuid
+  leaseUntil    DateTime?         @map("lease_until") @db.Timestamptz(6)
+  outcomeCode   String?           @map("outcome_code") @db.VarChar(64)
+  /// End of the presigned upload window.
+  expiresAt     DateTime          @map("expires_at") @db.Timestamptz(6)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt   DateTime?         @map("completed_at") @db.Timestamptz(6)
+
+  requestedBy User @relation(fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([requestedById, status])
+  @@index([status, expiresAt])
+  @@map("image_uploads")
+}
+
+/// Objects waiting for deletion (staging objects, replaced or rejected images). Several rows may be outstanding at
+/// once; a row is closed (done_at) only after S3 confirmed the delete or the key turned out to be referenced.
+model ImageCleanup {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  bucket     ImageBucket
+  objectKey  String      @map("object_key") @db.VarChar(200)
+  reason     String      @db.VarChar(32)
+  notBefore  DateTime    @default(now()) @map("not_before") @db.Timestamptz(6)
+  attempts   Int         @default(0)
+  leaseToken String?     @map("lease_token") @db.Uuid
+  leaseUntil DateTime?   @map("lease_until") @db.Timestamptz(6)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  doneAt     DateTime?   @map("done_at") @db.Timestamptz(6)
+
+  @@index([doneAt, notBefore])
+  @@index([objectKey])
+  @@map("image_cleanup")
+}
+
+/// Singleton (id = 1, DB CHECK; row created by the migration; the runtime role cannot INSERT or DELETE).
+model RestaurantSettings {
+  id            Int       @id @default(1) @db.SmallInt
+  /// Public-bucket object key of the logo (branding/logo/<uuid>.webp, DB CHECK).
+  logoKey       String?   @map("logo_key") @db.VarChar(200)
+  logoUpdatedAt DateTime? @map("logo_updated_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("restaurant_settings")
 }

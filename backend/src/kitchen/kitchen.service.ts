@@ -1,6 +1,7 @@
-import { ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromThousandths } from '../ingredients/quantity.js';
+import { ImageUploadsService } from '../images/image-uploads.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { syncStockAlerts } from '../stock-alerts/stock-alert-sync.js';
 import { isTransientDbError } from '../tables/tables.service.js';
@@ -15,6 +16,7 @@ import {
   quantityText,
   type StartPreparingResult,
   toKitchenOrderView,
+  type ImageUrlOf,
 } from './kitchen.types.js';
 
 export const ORDER_NOT_FOUND_MESSAGE = 'Order not found.';
@@ -92,7 +94,14 @@ class Outcome extends Error {
 export class KitchenService {
   private readonly logger = new Logger('Kitchen');
 
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly imageUrl: ImageUrlOf;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() images?: ImageUploadsService,
+  ) {
+    this.imageUrl = (key) => images?.publicUrl(key) ?? null;
+  }
 
   async queue(status: KitchenQueueStatus = 'PENDING'): Promise<{ orders: KitchenOrderView[] }> {
     const rows = await this.prisma.order.findMany({
@@ -101,7 +110,7 @@ export class KitchenService {
       take: KITCHEN_QUEUE_LIMIT,
       select: KITCHEN_ORDER_SELECT,
     });
-    return { orders: (rows as KitchenOrderRow[]).map(toKitchenOrderView) };
+    return { orders: (rows as KitchenOrderRow[]).map((row) => toKitchenOrderView(row, this.imageUrl)) };
   }
 
   async startPreparing(orderId: string, actorId: string, requestId?: string): Promise<StartPreparingResult> {
@@ -118,7 +127,7 @@ export class KitchenService {
       } else throw error;
     }
     const row = await this.prisma.order.findUniqueOrThrow({ where: { id }, select: KITCHEN_ORDER_SELECT });
-    return { order: toKitchenOrderView(row), replayed };
+    return { order: toKitchenOrderView(row, this.imageUrl), replayed };
   }
 
   /** F13: PREPARING -> READY. Stock was already deducted at acceptance and is not touched here. */
@@ -133,7 +142,7 @@ export class KitchenService {
       else throw error;
     }
     const row = await this.prisma.order.findUniqueOrThrow({ where: { id }, select: KITCHEN_ORDER_SELECT });
-    return { order: toKitchenOrderView(row), replayed };
+    return { order: toKitchenOrderView(row, this.imageUrl), replayed };
   }
 
   private async readyInTransaction(tx: Tx, id: string, actorId: string, requestId?: string): Promise<void> {

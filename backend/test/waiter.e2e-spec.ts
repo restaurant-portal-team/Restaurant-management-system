@@ -163,7 +163,7 @@ describe('F14 waiter (e2e)', () => {
           orderNumber,
           status: 'READY',
           table: { number: 4, label: 'Patio' },
-          items: [{ name: 'Pizza', quantity: 2, instructions: NOTE }],
+          items: [{ name: 'Pizza', quantity: 2, instructions: NOTE, imageUrl: null }],
           readyAt: '2026-12-22T12:10:00.000Z',
         },
       ],

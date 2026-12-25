@@ -78,9 +78,10 @@ credentials).
 
 ## 4. API
 
-49 implemented routes under `/api/v1` (`docs/endpoints.txt`, verified against the controllers in F21). Public routes:
-`GET /health`, `POST /auth/login`, `POST /auth/logout`, `POST /staff/setup-password`, `GET /menu`, `POST /orders`,
-`POST /orders/verify-table`, `POST /orders/track`. Every other route requires a staff session and is role-restricted on
+60 implemented routes under `/api/v1` (`docs/endpoints.txt`; 49 verified against the controllers in F21, 11 image routes
+added in Maintenance Phase 3). Public routes: `GET /health`, `POST /auth/login`, `POST /auth/logout`,
+`POST /staff/setup-password`, `GET /menu`, `POST /orders`, `POST /orders/verify-table`, `POST /orders/track`,
+`GET /branding`. Every other route requires a staff session and is role-restricted on
 the server. Contracts, validation and error codes: `docs/api-endpoints.txt`.
 
 ## 5. Security controls (implemented)
@@ -98,6 +99,10 @@ the server. Contracts, validation and error codes: `docs/api-endpoints.txt`.
   request ids, no stack traces; per-user frontend caches cleared on sign-out (gcTime 0 for dashboards).
 - Headers: Helmet (CSP on the API, nosniff, frame protection), `x-powered-by` off. The frontend loads only same-origin
   scripts (`/theme-init.js` and the bundle; no inline script).
+- Images (Maintenance Phase 3): presigned POST into a private staging prefix (exact key, 5 MB, 5 minutes); server-side
+  verification and WebP re-encoding of the downloaded bytes; `/me` routes always target the session user; dish and
+  logo routes Owner-only; compare-and-set swaps, fenced processing leases, per-user pending limit; no DELETE grant on
+  `image_uploads` / `image_cleanup` (retention via a SECURITY DEFINER purge function); private URLs never cached.
 - Logging: security-relevant events (failed logins, forbidden requests, rejected transitions, administrative actions)
   logged with actor and request id; no passwords, tokens or cookies in logs.
 
@@ -110,7 +115,9 @@ PHASE 21.
 
 - **Order cancellation** covers PENDING orders only (F21 D3). There is no refund: a paid order cannot be cancelled, and an
   order the kitchen has accepted cannot be cancelled in the app.
-- **No images**: dish images, restaurant logo and staff profile images are not implemented (S3 image management phase).
+- **Images (Maintenance Phase 3)**: live AWS is PENDING INFRASTRUCTURE (`docs/s3-integration-contract.md`); verified with
+  a loopback fake S3 only. A presigned avatar URL stays usable until it expires (5 minutes) even after a change.
+  Kitchen/waiter thumbnails load the published dish image (max 1600 px, lazy) - no separate thumbnail size.
 - **Business reporting/export** (former report-generator Lambda) is not implemented; the requirement remains open.
 - **Payments**: cash only, one payment per order, no reversal in the app.
 - **Real-time**: polling (10 s lists, 30 s dashboards and alerts), no push.
@@ -131,7 +138,7 @@ PHASE 21.
 | - | ---- | ------- |
 | 1 | Dependency security remediation | **COMPLETED 2026-12-25**: cross-spawn 7.1.2, minimatch 11.0.12 and brace-expansion 5.0.13 are outside every published advisory range; audits 0 (backend, frontend, lambda); no change needed |
 | 2 | Lambda/SQS/SES removal | **COMPLETED 2026-12-25**: code, dependency and `notification_outbox` removed; restaurant_test and restaurant_dev migrated (human: verify-roles 24/24, test:db 52/52); F17 closed as dashboard-only. AWS infrastructure cleanup remains human-owned. Scope: permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS publishers/consumers/DLQ, SES code, e-mail-only DynamoDB deduplication, outbox relay and retries, related dependencies, env vars, scripts, tests and docs) while preserving dashboard low-stock alerts, S3 requirements, migrations and audit records; schema removal needs separate approval; F17 AWS Gate 5 superseded |
-| 3 | S3 image management | restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download; RBAC; validation; replace/delete; non-Lambda optimization; staging, verification and promotion; least-privilege AWS access |
+| 3 | S3 image management | **COMPLETED 2026-12-25 (application-side scope)**: verified locally (fake S3, restaurant_test); restaurant_dev migrated by the owner (verify-roles 24/24, test:db 53/53); live AWS **PENDING INFRASTRUCTURE** (Terraform, human-owned; `docs/s3-integration-contract.md` section 11). Scope: restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download; RBAC; validation; replace/delete; non-Lambda optimization; staging, verification and promotion; least-privilege AWS access |
 | 4 | UI/UX modernization | website-wide design pass including the F20 outstanding items and page-level Light/Dark/System checks |
 | 5 | Database permission hardening and deferred security | S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required), S-F16-1 (UPDATE on payments); F02 S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure, fresh schema-check, backup and restore verification |
 | 6 | Final integration, regression and security verification | full suites including `test:db`, deployment CSP, real devices, actual hidden-tab and browser "Mark Ready" checks, OWASP Top 10 / API Top 10 regression, remaining acceptance checks |

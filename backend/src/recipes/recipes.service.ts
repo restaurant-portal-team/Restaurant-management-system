@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { AuthenticatedStaff } from '../auth/auth.types.js';
@@ -15,6 +16,7 @@ import {
   toThousandths,
 } from '../ingredients/quantity.js';
 import { ITEM_SELECT, type MenuItemView, toMenuItemView } from '../menu/menu.types.js';
+import { ImageUploadsService } from '../images/image-uploads.service.js';
 import { ITEM_NOT_FOUND_MESSAGE } from '../menu/menu.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isTransientDbError } from '../tables/tables.service.js';
@@ -100,7 +102,10 @@ function sameRecipe(current: { ingredientId: string; quantityPerDish: unknown }[
 export class RecipesService {
   private readonly logger = new Logger('Recipes');
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly images?: ImageUploadsService,
+  ) {}
 
   async getRecipe(menuItemId: string): Promise<RecipeView> {
     const dish = await this.prisma.menuItem.findUnique({ where: { id: menuItemId }, select: { id: true } });
@@ -167,7 +172,7 @@ export class RecipesService {
         }
         const rows = await tx.recipeIngredient.findMany({ where: { menuItemId }, select: RECIPE_LINE_SELECT });
         const item = await tx.menuItem.findUniqueOrThrow({ where: { id: menuItemId }, select: ITEM_SELECT });
-        return { recipe: toRecipeView(menuItemId, rows), item: toMenuItemView(item), takenOffMenu, changed };
+        return { recipe: toRecipeView(menuItemId, rows), item: toMenuItemView(item, this.images?.publicUrl(item.imageKey) ?? null), takenOffMenu, changed };
       }, TX_OPTIONS);
       if (result.changed || result.takenOffMenu) {
         this.logger.log(

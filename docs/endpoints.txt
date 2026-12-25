@@ -47,3 +47,14 @@ POST /api/v1/inventory/low-stock/read
 GET /api/v1/dashboard/owner
 GET /api/v1/dashboard/kitchen
 GET /api/v1/dashboard/waiter
+GET /api/v1/me/profile
+POST /api/v1/me/avatar/uploads
+POST /api/v1/me/avatar/uploads/:uploadId/confirm
+DELETE /api/v1/me/avatar
+POST /api/v1/menu-items/:id/image/uploads
+POST /api/v1/menu-items/:id/image/uploads/:uploadId/confirm
+DELETE /api/v1/menu-items/:id/image
+POST /api/v1/settings/logo/uploads
+POST /api/v1/settings/logo/uploads/:uploadId/confirm
+DELETE /api/v1/settings/logo
+GET /api/v1/branding

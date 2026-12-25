@@ -6,7 +6,8 @@ export interface KitchenOrderView {
   orderNumber: number;
   status: 'PENDING' | 'PREPARING' | 'READY' | 'SERVED' | 'CANCELLED';
   table: { number: number; label: string | null };
-  items: { name: string; quantity: number; instructions: string | null }[];
+  /** imageUrl (Maintenance Phase 3): published dish image for a lazy thumbnail, or null. */
+  items: { name: string; quantity: number; instructions: string | null; imageUrl: string | null }[];
   createdAt: string;
   acceptedAt: string | null;
   readyAt: string | null;
@@ -39,7 +40,10 @@ export const KITCHEN_ORDER_SELECT = {
   acceptedAt: true,
   readyAt: true,
   table: { select: { number: true, label: true } },
-  items: { select: { nameSnapshot: true, quantity: true, instructions: true, createdAt: true } },
+  // Maintenance Phase 3 (D5): the dish's CURRENT image for a compact thumbnail; the name stays the order-time snapshot.
+  items: {
+    select: { nameSnapshot: true, quantity: true, instructions: true, createdAt: true, menuItem: { select: { imageKey: true } } },
+  },
 } as const;
 
 export interface KitchenOrderRow {
@@ -50,13 +54,28 @@ export interface KitchenOrderRow {
   acceptedAt: Date | null;
   readyAt: Date | null;
   table: { number: number; label: string | null };
-  items: { nameSnapshot: string; quantity: number; instructions: string | null; createdAt: Date }[];
+  items: {
+    nameSnapshot: string;
+    quantity: number;
+    instructions: string | null;
+    createdAt: Date;
+    menuItem?: { imageKey: string | null } | null;
+  }[];
 }
 
-export function toKitchenOrderView(row: KitchenOrderRow): KitchenOrderView {
+/** Builds a dish image URL from a stored key (null when absent or image management is disabled). */
+export type ImageUrlOf = (key: string | null | undefined) => string | null;
+const noImages: ImageUrlOf = () => null;
+
+export function toKitchenOrderView(row: KitchenOrderRow, imageUrl: ImageUrlOf = noImages): KitchenOrderView {
   const items = [...row.items]
     .sort((a, b) => a.nameSnapshot.localeCompare(b.nameSnapshot) || a.createdAt.getTime() - b.createdAt.getTime())
-    .map((item) => ({ name: item.nameSnapshot, quantity: item.quantity, instructions: item.instructions }));
+    .map((item) => ({
+      name: item.nameSnapshot,
+      quantity: item.quantity,
+      instructions: item.instructions,
+      imageUrl: imageUrl(item.menuItem?.imageKey),
+    }));
   return {
     id: row.id,
     orderNumber: row.orderNumber,

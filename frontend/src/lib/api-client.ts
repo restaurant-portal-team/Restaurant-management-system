@@ -26,7 +26,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
  * Returns undefined for 204 No Content.
  */
 async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   body: unknown,
   options: RequestOptions,
@@ -93,6 +93,11 @@ export function apiPatch<T>(path: string, body: unknown, options: RequestOptions
 /** JSON PUT (full replacement, e.g. a dish recipe - F10). */
 export function apiPut<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
   return request<T>('PUT', path, body, options);
+}
+
+/** DELETE without a body (Maintenance Phase 3: image removal, 204 No Content). */
+export function apiDelete<T = undefined>(path: string, options: RequestOptions = {}): Promise<T> {
+  return request<T>('DELETE', path, undefined, options);
 }
 
 function extractMessage(body: unknown): string | null {

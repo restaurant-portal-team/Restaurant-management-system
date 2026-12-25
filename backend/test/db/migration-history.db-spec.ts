@@ -19,6 +19,7 @@ const MIGRATIONS = [
   '20261210120000_f08_stock_version_idempotency',
   '20261224120000_f17_stock_alerts_outbox',
   '20261225120000_mp2_drop_notification_outbox',
+  '20261225130000_mp3_image_management',
 ] as const;
 
 /**

@@ -1,4 +1,5 @@
 import { ApiError, apiGet, apiPost } from '../../lib/api-client';
+import { parseImageUrl } from '../images/image-url';
 
 /** F11 limits (decision D3) - the server enforces them again. */
 export const MAX_ORDER_LINES = 20;
@@ -15,6 +16,8 @@ export interface PublicDish {
   description: string | null;
   /** Canonical "N.dd". */
   price: string;
+  /** Maintenance Phase 3: published dish image, or null. */
+  imageUrl?: string | null;
 }
 
 export interface PublicCategory {
@@ -68,7 +71,7 @@ function parseDish(value: unknown): PublicDish {
   if (!isString(id) || !isString(name) || !isNullableString(description) || !isString(price) || !MONEY.test(price)) {
     throw unexpected();
   }
-  return { id, name, description, price };
+  return { id, name, description, price, imageUrl: parseImageUrl(value['imageUrl']) };
 }
 
 function parseCategory(value: unknown): PublicCategory {

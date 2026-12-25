@@ -1,4 +1,5 @@
 import { ApiError, apiGet, apiPost } from '../../lib/api-client';
+import { parseImageUrl } from '../images/image-url';
 
 /** Decision D6: the ready list is polled every 10 seconds while the tab is visible. */
 export const WAITER_POLL_MS = 10_000;
@@ -9,7 +10,8 @@ export interface WaiterOrder {
   orderNumber: number;
   status: 'READY' | 'SERVED';
   table: { number: number; label: string | null };
-  items: { name: string; quantity: number; instructions: string | null }[];
+  /** imageUrl (Maintenance Phase 3, D5): the dish's current published image for a thumbnail, or null. */
+  items: { name: string; quantity: number; instructions: string | null; imageUrl?: string | null }[];
   readyAt: string;
 }
 
@@ -27,7 +29,7 @@ function parseItem(value: unknown): WaiterOrder['items'][number] {
   if (!isRecord(value)) throw invalid();
   const { name, quantity, instructions } = value;
   if (typeof name !== 'string' || typeof quantity !== 'number' || !isNullableString(instructions)) throw invalid();
-  return { name, quantity, instructions };
+  return { name, quantity, instructions, imageUrl: parseImageUrl(value['imageUrl']) };
 }
 
 /** Strict allowlist parser: unknown fields are dropped, wrong types are rejected. */

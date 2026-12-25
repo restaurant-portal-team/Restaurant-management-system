@@ -1087,6 +1087,99 @@ NOTES / CHANGE HISTORY: 2026-12-25 created in F20 (Gate 2); Gate 3 live PASS (co
         PASS and human final acceptance. Outstanding: hidden-tab pause browser check inconclusive (unit-tested).
         Future performance option (not implemented): a ready_at index (separate migration approval).
 
+MAINTENANCE PHASE 3 - S3 IMAGE MANAGEMENT AND STAFF PROFILES (approved 2026-12-25; application side verified locally
+with a loopback fake S3; live AWS PENDING INFRASTRUCTURE; infrastructure contract: docs/s3-integration-contract.md)
+SHARED RULES (all eleven endpoints below):
+- STATUS: IMPLEMENTED (offline unit/e2e, restaurant_test real PostgreSQL 17/17, browser with fake S3 PASS 2026-12-25);
+  restaurant_dev migration 20261225130000_mp3_image_management is a HUMAN step (not applied by Claude).
+- Upload flow: POST .../uploads (intent) -> browser POST multipart to the returned presigned URL (private bucket,
+  staging/{kind}/{uploadId}, policy: exact key, content-length-range 1..5242880, 5 minutes) -> POST
+  .../uploads/:uploadId/confirm. The server reads the staged bytes (range-capped), accepts only JPEG/PNG/WebP by magic
+  bytes, rejects animation, >40 MP or >8000 px, re-encodes to WebP without metadata (dish 1600 px, avatar 512x512,
+  logo 1024 px), writes a new immutable key and swaps the database reference with compare-and-set. The old object is
+  deleted later by the replica-safe sweeper, never while referenced.
+- Intent response 201: {uploadId: uuid, upload: {url, fields: {...}}, maxBytes: 5242880, expiresAt: UTC ISO}.
+- Limits: at most 5 unfinished uploads per user (429, serialized with a row lock); upload intents throttled 10 per
+  minute per client (429); confirm at most 3 processing attempts; 60 s processing lease with fencing (a crashed
+  attempt can be retried after the lease).
+- Errors: 400 (malformed uuid); 401; 403 (role or Origin/CSRF); 404 (unknown upload, or an upload of another user,
+  kind or target - no IDOR); 409 (image changed concurrently or a live processing lease); 410 (upload window expired);
+  422 (not uploaded yet - retryable; or rejected: unsupported format, animated, too large, dimensions, malformed -
+  terminal); 429; 503 (image management disabled or storage unavailable; 5xx bodies are generic).
+- Caching: every route below is Cache-Control: no-store except GET /branding (no-cache). Signed URLs are never logged;
+  audit lines: image_upload_authorized / image_uploaded / image_replaced / image_rejected / image_removed with actor,
+  target and request id.
+- Disabled mode (S3_IMAGE_MANAGEMENT_ENABLED=false): no S3 client; uploads/removals 503; image URLs null.
+- Backend: backend/src/images/ (images.controller.ts, image-uploads.service.ts, image-processor.ts,
+  image-cleanup.sweeper.ts, s3-object-storage.ts). Frontend: features/images/ (images-api.ts, use-images.ts,
+  image-upload-panel.tsx, avatar.tsx, dish-thumbnail.tsx).
+- Tests: src/images/*.spec.ts (processor 12, S3 adapter 4), test/images.e2e-spec.ts (23),
+  test/db-isolated/mp3-images.db-spec.ts (17), frontend features/images/images.test.tsx (19).
+
+FEATURE ID: MP3 (D2)
+METHOD + PATH: GET /api/v1/me/profile
+STATUS: IMPLEMENTED (see shared rules)
+AUTH / ROLES: session; OWNER, KITCHEN_STAFF, WAITER - always the session user (no id in the path).
+SUCCESS RESPONSE: 200 {profile: {id, fullName, email, role, avatar: {url, expiresAt} | null}, imageUploadsEnabled}.
+        avatar.url is a presigned GET valid 5 minutes (usable until expiry even after a change). no-store.
+FRONTEND CONSUMER: use-images.ts useMyProfile (key includes the user id; refresh every 4 minutes) -> AccountMenu
+        header avatar, ProfilePage (/owner/settings, /kitchen/profile, /waiter/profile), owner menu photo dialog.
+
+FEATURE ID: MP3 (D2)
+METHOD + PATH: POST /api/v1/me/avatar/uploads
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER, KITCHEN_STAFF, WAITER (own picture only). Body ignored. 201 intent.
+FRONTEND CONSUMER: images-api.ts uploadImage({kind: 'avatar'}) from ImageUploadPanel on My Profile.
+
+FEATURE ID: MP3 (D2)
+METHOD + PATH: POST /api/v1/me/avatar/uploads/:uploadId/confirm
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER, KITCHEN_STAFF, WAITER; the upload must belong to the session user.
+SUCCESS RESPONSE: 200 {avatar: {url, expiresAt} | null}; idempotent (a retry after success returns the same image).
+
+FEATURE ID: MP3 (D2)
+METHOD + PATH: DELETE /api/v1/me/avatar
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER, KITCHEN_STAFF, WAITER (own picture). 204, idempotent; object deleted later
+        by the sweeper. FRONTEND CONSUMER: ImageUploadPanel Remove (inline confirmation).
+
+FEATURE ID: MP3 (dish images)
+METHOD + PATH: POST /api/v1/menu-items/:id/image/uploads
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER only. :id uuid of a non-archived dish (404 otherwise). 201 intent.
+FRONTEND CONSUMER: routes/menu-page.tsx "Photo" dialog (ImageUploadPanel target dish).
+
+FEATURE ID: MP3 (dish images)
+METHOD + PATH: POST /api/v1/menu-items/:id/image/uploads/:uploadId/confirm
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER only. 200 {image: {url, expiresAt: null}} (public URL).
+
+FEATURE ID: MP3 (dish images)
+METHOD + PATH: DELETE /api/v1/menu-items/:id/image
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER only. 204, idempotent. menu_items.image_url (legacy column) is untouched.
+
+FEATURE ID: MP3 (D1 logo)
+METHOD + PATH: POST /api/v1/settings/logo/uploads
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER only. 201 intent. FRONTEND CONSUMER: /owner/settings "Restaurant logo".
+
+FEATURE ID: MP3 (D1 logo)
+METHOD + PATH: POST /api/v1/settings/logo/uploads/:uploadId/confirm
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER only. 200 {logo: {url, expiresAt: null}} (public URL).
+
+FEATURE ID: MP3 (D1 logo)
+METHOD + PATH: DELETE /api/v1/settings/logo
+STATUS: IMPLEMENTED. AUTH / ROLES: OWNER only. 204, idempotent (headers fall back to the Restonex mark).
+
+FEATURE ID: MP3 (D1 logo)
+METHOD + PATH: GET /api/v1/branding
+STATUS: IMPLEMENTED. AUTH / ROLES: Public (no session, sets no cookie); throttle 60 per minute.
+SUCCESS RESPONSE: 200 {logoUrl: string | null}; Cache-Control: no-cache. Only the published logo URL.
+FRONTEND CONSUMER: layouts/brand.tsx (customer and staff headers; broken or missing logo -> Restonex mark),
+        ProfilePage logo preview.
+
+MAINTENANCE PHASE 3 ADDITIVE RESPONSE FIELDS (existing endpoints; no field removed or renamed)
+- GET/POST/PATCH /api/v1/menu-items and PUT /api/v1/menu-items/:id/recipe (item): imageUrl: string | null.
+- GET /api/v1/menu (public dishes): imageUrl: string | null (published dish image).
+- GET /api/v1/kitchen/orders, start-preparing, mark-ready, GET /api/v1/waiter/ready-orders, mark-served: each item
+  gets imageUrl: string | null - the dish's CURRENT image for a thumbnail (D5); names stay the order-time snapshot.
+- GET /api/v1/staff (OWNER): avatar: {url, expiresAt} | null - short-lived private URL, view only (D3).
+- Frontend parsers accept only absolute http(s) URLs without credentials (features/images/image-url.ts).
+
 GLOBAL API CONVENTIONS (F01)
 - Error body for all non-health errors: {"statusCode","error","message","requestId","timestamp"}; 5xx always returns
   a generic message; no stack traces, SQL, paths or config values are ever returned.
@@ -1148,6 +1241,17 @@ F17  POST   /api/v1/inventory/low-stock/read    IMPLEMENTED (historical PASS 202
 F18  GET    /api/v1/dashboard/owner             IMPLEMENTED (F18 COMPLETED 2026-12-25; Gates 1-3 PASS)
 F19  GET    /api/v1/dashboard/kitchen           IMPLEMENTED (F19 COMPLETED 2026-12-25; Gates 2-4 PASS)
 F20  GET    /api/v1/dashboard/waiter            IMPLEMENTED (F20 COMPLETED 2026-12-25; Gates 2-4 PASS)
+MP3  GET    /api/v1/me/profile IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  POST   /api/v1/me/avatar/uploads IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  POST   /api/v1/me/avatar/uploads/:uploadId/confirm IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  DELETE /api/v1/me/avatar IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  POST   /api/v1/menu-items/:id/image/uploads IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  POST   /api/v1/menu-items/:id/image/uploads/:uploadId/confirm IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  DELETE /api/v1/menu-items/:id/image IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  POST   /api/v1/settings/logo/uploads IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  POST   /api/v1/settings/logo/uploads/:uploadId/confirm IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  DELETE /api/v1/settings/logo IMPLEMENTED (local + fake S3; live AWS PENDING)
+MP3  GET    /api/v1/branding IMPLEMENTED (local + fake S3; live AWS PENDING)
 
 OPEN CONTRACT DECISIONS
 - [RESOLVED F01] /api/v1 prefix confirmed. Naming conventions per feature.

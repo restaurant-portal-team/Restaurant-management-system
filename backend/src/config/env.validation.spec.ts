@@ -178,4 +178,86 @@ describe('validateEnv', () => {
       }
     });
   });
+
+  describe('S3 image management (Maintenance Phase 3)', () => {
+    const enabled = {
+      ...validRaw,
+      S3_IMAGE_MANAGEMENT_ENABLED: 'true',
+      AWS_REGION: 'eu-west-1',
+      S3_PUBLIC_BUCKET_NAME: 'rmp-public-images',
+      S3_PRIVATE_BUCKET_NAME: 'rmp-private-images',
+    };
+
+    it('is disabled by default and then needs no AWS variable', () => {
+      expect(validateEnv(validRaw).IMAGES).toEqual({
+        enabled: false,
+        region: '',
+        publicBucket: '',
+        privateBucket: '',
+        testEndpoint: null,
+      });
+      expect(validateEnv({ ...validRaw, S3_IMAGE_MANAGEMENT_ENABLED: 'false', AWS_REGION: 'not a region' }).IMAGES.enabled).toBe(false);
+    });
+
+    it('accepts a complete enabled configuration (no credentials are read)', () => {
+      expect(validateEnv(enabled).IMAGES).toEqual({
+        enabled: true,
+        region: 'eu-west-1',
+        publicBucket: 'rmp-public-images',
+        privateBucket: 'rmp-private-images',
+        testEndpoint: null,
+      });
+      expect(validateEnv({ ...enabled, NODE_ENV: 'production', CORS_ORIGIN: 'https://app.example.test', PUBLIC_WEB_ORIGIN: 'https://app.example.test' }).IMAGES.enabled).toBe(true);
+    });
+
+    it('requires region and both buckets when enabled', () => {
+      const message = errorMessage({ ...validRaw, S3_IMAGE_MANAGEMENT_ENABLED: 'true' });
+      expect(message).toContain('AWS_REGION is required');
+      expect(message).toContain('S3_PUBLIC_BUCKET_NAME is required');
+      expect(message).toContain('S3_PRIVATE_BUCKET_NAME is required');
+    });
+
+    it('rejects identical bucket names', () => {
+      expect(errorMessage({ ...enabled, S3_PRIVATE_BUCKET_NAME: 'rmp-public-images' })).toContain('must be different buckets');
+    });
+
+    it.each(['Upper', 'ab', 'with.dot', 'with_underscore', '-leading', 'trailing-', 'a--b', 'xn--abc', 'x'.repeat(64)])(
+      'rejects an invalid bucket name: %s (without echoing it)',
+      (name) => {
+        const message = errorMessage({ ...enabled, S3_PUBLIC_BUCKET_NAME: name });
+        expect(message).toContain('S3_PUBLIC_BUCKET_NAME is required');
+        expect(message).not.toContain(name);
+      },
+    );
+
+    it.each(['EU-WEST-1', 'europe', 'eu-west', 'https://s3.amazonaws.com'])('rejects an invalid region: %s', (region) => {
+      expect(errorMessage({ ...enabled, AWS_REGION: region })).toContain('AWS_REGION is required');
+    });
+
+    it('rejects a non-boolean flag', () => {
+      expect(errorMessage({ ...validRaw, S3_IMAGE_MANAGEMENT_ENABLED: 'yes' })).toContain('S3_IMAGE_MANAGEMENT_ENABLED must be true or false');
+    });
+
+    it('accepts the test harness endpoint only together with its flag, outside production, on loopback http', () => {
+      const harness = { ...enabled, S3_TEST_HARNESS_ENABLED: 'true', S3_TEST_ENDPOINT_URL: 'http://127.0.0.1:4599' };
+      expect(validateEnv(harness).IMAGES.testEndpoint).toBe('http://127.0.0.1:4599');
+      expect(errorMessage({ ...enabled, S3_TEST_ENDPOINT_URL: 'http://127.0.0.1:4599' })).toContain('requires S3_TEST_HARNESS_ENABLED');
+      expect(errorMessage({ ...enabled, S3_TEST_HARNESS_ENABLED: 'true' })).toContain('requires S3_TEST_HARNESS_ENABLED');
+      for (const endpoint of ['https://127.0.0.1:4599', 'http://s3.amazonaws.com', 'http://10.0.0.5:4599', 'http://127.0.0.1:4599/path']) {
+        expect(errorMessage({ ...harness, S3_TEST_ENDPOINT_URL: endpoint })).toContain('must be a bare http:// loopback origin');
+      }
+    });
+
+    it('rejects the test harness in production', () => {
+      const message = errorMessage({
+        ...enabled,
+        NODE_ENV: 'production',
+        CORS_ORIGIN: 'https://app.example.test',
+        PUBLIC_WEB_ORIGIN: 'https://app.example.test',
+        S3_TEST_HARNESS_ENABLED: 'true',
+        S3_TEST_ENDPOINT_URL: 'http://127.0.0.1:4599',
+      });
+      expect(message).toContain('rejected in production');
+    });
+  });
 });

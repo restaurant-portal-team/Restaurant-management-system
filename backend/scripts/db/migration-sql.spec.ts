@@ -11,6 +11,9 @@
  * - DROP is forbidden everywhere, with TWO narrowly scoped, human-approved exceptions: (Q1b) the remediation
  *   migration may DROP + re-ADD exactly three named CHECK constraints; (Maintenance Phase 2, 2026-12-25) the outbox
  *   removal migration may drop exactly the notification_outbox foreign key, table and enum, without CASCADE.
+ * - Privilege statements, INSERT and functions are forbidden everywhere, with ONE human-approved exception
+ *   (Maintenance Phase 3, decision D6, 2026-12-25): the image management migration may contain exactly the singleton
+ *   restaurant_settings INSERT, the purge_image_records() retention function and the listed GRANT/REVOKE statements.
  *
  * The offline drift diff runs Prisma ONLY through the approved SM-01 execution pattern (same as
  * check-contract.spec.ts): the contained, approved patched local CLI (prismaEntryPoint), a schema engine verified
@@ -59,8 +62,25 @@ const MP2_ALLOWED_DROPS = [
   'DROP TYPE "notification_outbox_status" RESTRICT;',
 ] as const;
 
+/** Maintenance Phase 3 (human-approved 2026-12-25, decision D6): additive image tables, singleton, retention, privileges. */
+const MP3_MIGRATION = '20261225130000_mp3_image_management';
+const MP3_ALLOWED_PRIVILEGED = [
+  'INSERT INTO "restaurant_settings" ("id") VALUES (1)',
+  'REVOKE ALL ON FUNCTION "purge_image_records"() FROM PUBLIC',
+  'GRANT EXECUTE ON FUNCTION "purge_image_records"() TO restaurant_app',
+  'REVOKE DELETE ON TABLE "image_uploads", "image_cleanup" FROM restaurant_app',
+  'REVOKE INSERT, DELETE ON TABLE "restaurant_settings" FROM restaurant_app',
+] as const;
+/** The single approved function statement (whole CREATE FUNCTION ... $purge$ body $purge$). */
+const MP3_FUNCTION = /^CREATE FUNCTION "purge_image_records"\(\) RETURNS integer LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS \$purge\$.*\$purge\$$/;
+
 /** Removes the approved DROP CONSTRAINT clauses (remediation migration only) before forbidden-statement scans. */
 function withoutApprovedDrops(folder: string, code: string): string {
+  if (folder === MP3_MIGRATION) {
+    return sqlStatements(code)
+      .filter((s) => !(MP3_ALLOWED_PRIVILEGED as readonly string[]).includes(s) && !MP3_FUNCTION.test(s))
+      .join(';\n');
+  }
   if (folder === MP2_MIGRATION) return MP2_ALLOWED_DROPS.reduce((result, drop) => result.replace(drop, ''), code);
   if (folder !== REMEDIATION_MIGRATION) return code;
   let result = code;
@@ -446,8 +466,8 @@ describe('Prisma migrations (offline)', () => {
     const code = stripComments(sql);
     const statements = sqlStatements(sql);
 
-    it('exists and is followed only by the Maintenance Phase 2 outbox removal', () => {
-      expect(migrationFolders().slice(-2)).toEqual([F17_MIGRATION, MP2_MIGRATION]);
+    it('exists and is followed only by the Maintenance Phase 2 removal and the Maintenance Phase 3 additions', () => {
+      expect(migrationFolders().slice(-3)).toEqual([F17_MIGRATION, MP2_MIGRATION, MP3_MIGRATION]);
     });
 
     it('is additive only: three enums, two tables, five indexes and ALTER TABLE on the two new tables only', () => {
@@ -481,8 +501,8 @@ describe('Prisma migrations (offline)', () => {
     const sql = readMigration(MP2_MIGRATION);
     const statements = sqlStatements(sql);
 
-    it('exists and sorts last', () => {
-      expect(migrationFolders().at(-1)).toBe(MP2_MIGRATION);
+    it('exists and is followed only by the Maintenance Phase 3 additive migration', () => {
+      expect(migrationFolders().slice(-2)).toEqual([MP2_MIGRATION, MP3_MIGRATION]);
     });
 
     it('drops exactly the outbox foreign key, table and enum, with RESTRICT and never CASCADE', () => {
@@ -492,6 +512,62 @@ describe('Prisma migrations (offline)', () => {
       expect(stripComments(sql)).not.toMatch(/stock_alerts"?\s*(DROP|RESTRICT)/i);
       const other = statements.filter((s) => !/^(BEGIN|COMMIT|SET LOCAL )/.test(s) && !/\bDROP\b/i.test(s));
       expect(other).toEqual([]);
+    });
+  });
+
+  describe('Maintenance Phase 3 image management migration (approved 2026-12-25, decision D6)', () => {
+    const sql = readMigration(MP3_MIGRATION);
+    const statements = sqlStatements(sql);
+
+    it('exists and sorts last', () => {
+      expect(migrationFolders().at(-1)).toBe(MP3_MIGRATION);
+    });
+
+    it('is additive only: enums, three tables, four columns, indexes, constraints, the singleton row, one function, privileges', () => {
+      const other = statements.filter(
+        (s) =>
+          !/^(BEGIN|COMMIT|SET LOCAL |CREATE TYPE "image_(kind|upload_status|bucket)" |CREATE TABLE "(image_uploads|image_cleanup|restaurant_settings)" |CREATE (UNIQUE )?INDEX "(image_uploads|image_cleanup)_|ALTER TABLE "(image_uploads|image_cleanup|restaurant_settings)" ADD CONSTRAINT )/.test(s) &&
+          !/^ALTER TABLE "(users|menu_items)" ADD (COLUMN "(avatar_key|avatar_updated_at|image_key|image_updated_at)" [A-Z0-9()]+(, ADD COLUMN "(avatar_key|avatar_updated_at|image_key|image_updated_at)" [A-Z0-9()]+)*|CONSTRAINT "(users_avatar_key|menu_items_image_key)_format_chk" CHECK .*)$/.test(s) &&
+          !(MP3_ALLOWED_PRIVILEGED as readonly string[]).includes(s) &&
+          !MP3_FUNCTION.test(s),
+      );
+      expect(other).toEqual([]);
+      expect(statements.filter((s) => s.startsWith('CREATE TYPE '))).toHaveLength(3);
+      expect(statements.filter((s) => s.startsWith('CREATE TABLE '))).toHaveLength(3);
+      expect(statements.filter((s) => MP3_FUNCTION.test(s))).toHaveLength(1);
+      for (const allowed of MP3_ALLOWED_PRIVILEGED) expect(statements.filter((s) => s === allowed), allowed).toHaveLength(1);
+      expect(stripComments(sql)).not.toMatch(/\b(DROP|TRUNCATE|CASCADE|ALTER\s+ROLE|CREATE\s+ROLE)\b/i);
+    });
+
+    it('grants nothing but EXECUTE on the purge function, and only to restaurant_app; revokes it from PUBLIC first', () => {
+      const grants = statements.filter((s) => s.startsWith('GRANT '));
+      expect(grants).toEqual(['GRANT EXECUTE ON FUNCTION "purge_image_records"() TO restaurant_app']);
+      expect(statements.indexOf('REVOKE ALL ON FUNCTION "purge_image_records"() FROM PUBLIC')).toBeLessThan(
+        statements.indexOf(grants[0] ?? ''),
+      );
+    });
+
+    it('purge function is SECURITY DEFINER with a fixed search_path, takes no parameters and deletes only finished, old rows', () => {
+      const fn = statements.find((s) => MP3_FUNCTION.test(s)) ?? '';
+      expect(fn).toContain("status IN ('CONFIRMED', 'REJECTED', 'EXPIRED') AND completed_at < now() - interval '30 days'");
+      expect(fn).toContain("done_at < now() - interval '30 days'");
+      expect(fn.match(/LIMIT 1000/g)).toHaveLength(2);
+      expect(fn.match(/DELETE FROM public\.image_(uploads|cleanup)/g)).toHaveLength(2);
+      expect(fn).not.toMatch(/DELETE FROM (?!public\.image_(uploads|cleanup)\b)/);
+    });
+
+    it('stores object keys only: every key column is a bounded VARCHAR with a format CHECK, no bytea or URL column', () => {
+      expect(stripComments(sql)).not.toMatch(/\bBYTEA\b|"[a-z_]*url[a-z_]*"/i);
+      for (const name of [
+        'users_avatar_key_format_chk',
+        'menu_items_image_key_format_chk',
+        'image_uploads_final_key_format_chk',
+        'image_cleanup_object_key_format_chk',
+        'restaurant_settings_logo_key_format_chk',
+        'restaurant_settings_singleton_chk',
+      ]) {
+        expect(sql).toContain(`ADD CONSTRAINT "${name}"`);
+      }
     });
   });
 

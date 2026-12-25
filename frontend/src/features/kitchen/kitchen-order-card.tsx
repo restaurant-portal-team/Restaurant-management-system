@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../../components/ui/icon';
 import { Spinner } from '../../components/ui/spinner';
 import { StatusBadge, type StatusTone } from '../../components/ui/status-badge';
 import { cn } from '../../lib/cn';
+import { DishThumbnail } from '../images/dish-thumbnail';
 import { type KitchenOrder, kitchenTableName, waitingText } from './kitchen-api';
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
@@ -69,8 +70,10 @@ export function KitchenOrderCard({
         <ul aria-label={`Dishes in order #${String(order.orderNumber)}`} className="flex-1 space-y-2">
           {order.items.map((item, index) => (
             <li key={`${item.name}-${String(index)}`} className="rounded-xl bg-surface-sunken px-3 py-2">
-              <p className="flex items-baseline gap-2">
+              <p className="flex items-center gap-2">
                 <span className="min-w-8 font-display text-lg font-semibold text-brand">{item.quantity}×</span>
+                {/* Maintenance Phase 3 (D5): compact, lazy thumbnail only when the dish has a published image. */}
+                {item.imageUrl ? <DishThumbnail url={item.imageUrl} className="size-9 rounded-lg" /> : null}
                 <span className="font-medium">{item.name}</span>
               </p>
               {item.instructions !== null && (

@@ -146,7 +146,7 @@ describe('F12 kitchen (e2e)', () => {
           orderNumber,
           status: 'PENDING',
           table: { number: 4, label: 'Patio' },
-          items: [{ name: 'Pizza', quantity: 2, instructions: '<script>alert(1)</script> no onion' }],
+          items: [{ name: 'Pizza', quantity: 2, instructions: '<script>alert(1)</script> no onion', imageUrl: null }],
           createdAt: expect.any(String) as unknown,
           acceptedAt: null,
           readyAt: null,

@@ -37,6 +37,9 @@
     "seed:demo": "node dist/seed/demo-seed.main.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1197.0",
+    "@aws-sdk/s3-presigned-post": "3.1197.0",
+    "@aws-sdk/s3-request-presigner": "3.1197.0",
     "@nestjs/common": "^12.5.0",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.5.0",
@@ -51,7 +54,8 @@
     "helmet": "^8.3.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
