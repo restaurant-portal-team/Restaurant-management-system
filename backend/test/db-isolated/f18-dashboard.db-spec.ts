@@ -232,10 +232,9 @@ describe('F18 owner dashboard (restaurant_app @ restaurant_test)', () => {
     const chartSum = after.salesChart.days.find((d) => d.date === today)?.paidSales;
     expect(chartSum).toBe(f1.paidSales.current);
 
-    // Top dishes: this run's dish A (renamed) is one row with its latest name; dish B, same old name, is another row.
-    const mine = after.topDishes.filter((d) => d.name.startsWith(`${RUN} `));
-    expect(mine.find((d) => d.quantity === 1901)).toMatchObject({ name: `${RUN} Karahi Special`, grossSales: '950.50' });
-    // The whole top five equals an independent calculation from the rows (retained rows of earlier runs included).
+    // Top dishes. The whole top five equals an independent calculation from the paid cohort rows (retained rows of
+    // earlier runs included); this run's dishes are checked at their independently calculated rank, which may be below
+    // five when earlier same-day runs tie (SM-TIME-01 Gate E: no assumption that new fixtures reach the top five).
     const items = await prisma.orderItem.findMany({
       where: {
         order: {
@@ -257,11 +256,18 @@ describe('F18 owner dashboard (restaurant_app @ restaurant_test)', () => {
       if (newer) g.latest = item;
       groups.set(item.menuItemId, g);
     }
-    const expectedTop = [...groups.entries()]
+    const ranking = [...groups.entries()]
       .sort(([ia, a], [ib, b]) => b.quantity - a.quantity || (b.gross > a.gross ? 1 : b.gross < a.gross ? -1 : 0) || (ia < ib ? -1 : 1))
-      .slice(0, 5)
-      .map(([, g], i) => ({ rank: i + 1, name: g.latest.nameSnapshot, quantity: g.quantity, grossSales: text(g.gross) }));
+      .map(([id, g], i) => ({ id, rank: i + 1, name: g.latest.nameSnapshot, quantity: g.quantity, grossSales: text(g.gross) }));
+    const expectedTop = ranking.slice(0, 5).map((r) => ({ rank: r.rank, name: r.name, quantity: r.quantity, grossSales: r.grossSales }));
     expect(after.topDishes).toEqual(expectedTop);
+    // This run's dish A (renamed) is one group with its latest name; dish B, same old name, is another group.
+    const dishA = ranking.find((r) => r.id === dishes[0]);
+    expect(dishA).toMatchObject({ name: `${RUN} Karahi Special`, quantity: 1901, grossSales: '950.50' });
+    const shownA = after.topDishes.find((d) => d.name === `${RUN} Karahi Special`);
+    if ((dishA?.rank ?? 99) <= 5) expect(shownA).toEqual({ rank: dishA?.rank, name: dishA?.name, quantity: 1901, grossSales: '950.50' });
+    else expect(shownA).toBeUndefined(); // ranked below five by quantity, gross or the menu item id tie-break
+    report(`F18 TOP DISHES this run's dish A rank ${String(dishA?.rank)} of ${String(ranking.length)} (top five exact)`);
     expect(groups.get(dishes[1] ?? '')).toMatchObject({ quantity: 503, gross: 83_333n });
     expect(groups.get(dishes[1] ?? '')?.latest.nameSnapshot).toBe(`${RUN} Karahi`);
 

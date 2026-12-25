@@ -14,7 +14,6 @@ import {
   sqlCount,
   sqlMoneyToCents,
 } from './dashboard-math.js';
-import { businessDayOf, formatPlainDate } from './business-time.js';
 import { PeriodError, type ResolvedPeriod, type ReportWindow, resolvePeriod } from './dashboard-periods.js';
 import { type OwnerDashboard, RECENT_ORDERS_LIMIT, TOP_DISHES_LIMIT } from './dashboard.types.js';
 import type { OwnerDashboardQuery } from './dto/dashboard-query.dto.js';
@@ -57,8 +56,8 @@ interface OrderCountRow {
   prev_cancelled: string;
 }
 interface ChartRow {
-  /** Whole hours since the chart start. */
-  hour: string;
+  /** Business date (YYYY-MM-DD) of the payments in BUSINESS_TIMEZONE, computed by PostgreSQL. */
+  day: string;
   sales: string;
 }
 interface DishRow {
@@ -246,30 +245,29 @@ export class DashboardService {
   }
 
   /**
-   * Paid sales per whole hour since the chart start (at most 92 x 24 + 1 rows). The hour is the difference between two
-   * values that reach PostgreSQL the same way (the column and a bound parameter), so it is independent of the database
-   * session time zone; the business day of each hour is then decided here, in BUSINESS_TIMEZONE. (Gate 2 finding: the
-   * Prisma driver adapter sends instants without an offset, so "paid_at AT TIME ZONE" grouping in SQL would be shifted
-   * by the session zone offset.)
+   * Paid sales per business date: PostgreSQL converts each stored instant to BUSINESS_TIMEZONE (bound parameter) and
+   * groups by the local date, exact for every zone including non-whole-hour offsets and DST. Requires UTC database
+   * sessions and correctly stored instants (SM-TIME-01: enforced on connect; historical rows corrected). The window
+   * bounds stay inclusive start / exclusive end; at most 92 rows.
    */
   private chart(tx: Tx, { chart }: ResolvedPeriod): Promise<ChartRow[]> {
     return tx.$queryRaw<ChartRow[]>`
-      SELECT floor(extract(epoch FROM (pay.paid_at - ${chart.start}::timestamptz)) / 3600)::bigint::text AS hour,
+      SELECT to_char((pay.paid_at AT TIME ZONE ${this.timeZone}::text)::date, 'YYYY-MM-DD') AS day,
              SUM(pay.total_amount)::text AS sales
         FROM payments pay
         JOIN orders o ON o.id = pay.order_id
        WHERE o.payment_status = 'PAID' AND o.status <> 'CANCELLED'
          AND pay.paid_at >= ${chart.start} AND pay.paid_at < ${chart.end}
-       GROUP BY 1`;
+       GROUP BY 1
+       ORDER BY 1`;
   }
 
-  /** Sums the hourly rows into business days; days without sales stay absent (filled with 0 by the caller). */
+  /** Business-date rows to a map; a date outside the chart window is refused (never guessed or dropped). */
   private chartDays({ chart }: ResolvedPeriod, rows: ChartRow[]): Map<string, bigint> {
     const byDay = new Map<string, bigint>();
     for (const row of rows) {
-      const instant = new Date(chart.start.getTime() + sqlCount(row.hour) * 3_600_000);
-      const day = formatPlainDate(businessDayOf(instant, this.timeZone));
-      byDay.set(day, (byDay.get(day) ?? 0n) + sqlMoneyToCents(row.sales));
+      if (!chart.days.includes(row.day)) throw new Error('Unexpected aggregate value');
+      byDay.set(row.day, (byDay.get(row.day) ?? 0n) + sqlMoneyToCents(row.sales));
     }
     return byDay;
   }

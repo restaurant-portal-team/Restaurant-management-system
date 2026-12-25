@@ -4,7 +4,8 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-25 (F18 COMPLETED - human final acceptance after Gates 1-3 PASS; SM-TIME-01 registered,
+Last Updated: 2026-12-25 (SM-TIME-01 COMPLETED - final human acceptance after Gate G, 8/8;
+  F18 COMPLETED - human final acceptance after Gates 1-3 PASS; SM-TIME-01 registered,
   PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
   local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
   F17 AWS Gate 5 PENDING)
@@ -43,7 +44,7 @@ OVERALL PROGRESS
   and final security scans PASS (Gitleaks staged, unpushed history and staged snapshot: zero detected leaks);
   merge commit 4f121e4 and GitHub push COMPLETED by the owner (owner-confirmed 2026-12-25); PENDING: AWS Gate 5
   human-owned (see F17 CONTROLLED MERGE).
-- Production deployment blocker: SM-TIME-01 (UTC timestamp integrity) must be completed first.
+- Production deployment blocker SM-TIME-01 (UTC timestamp integrity): COMPLETED 2026-12-25 (cleared).
 - Current Blockers: none for F06 (COMPLETED 2026-12-03). Both developers must add
   PUBLIC_WEB_ORIGIN to backend/.env (F06). Pending security tasks: S-F06-1 (DELETE on restaurant_tables),
   S-F07-1 (DELETE on ingredients), S-F09-1 (DELETE on menu_categories and menu_items; DELETE on recipe_ingredients
@@ -937,17 +938,77 @@ Not executed: online npm audit (no disclosure approval; zero vulnerabilities not
 
 SECURITY MAINTENANCE SM-TIME-01 - UTC Timestamp Integrity Remediation (registered 2026-12-25; details:
 docs/implementation-plan.txt, SECURITY MAINTENANCE RECORD SM-TIME-01)
-Status: PENDING - not approved for implementation; REQUIRED before production deployment
-SM-TIME-01 progress: 0 / 8
-[ ] Remediation proposal approved by the human
-[ ] Timestamp column inventory by origin (Prisma-generated vs database-generated)
-[ ] Historical data assessment (no blanket five-hour correction)
-[ ] Application PostgreSQL sessions use UTC; stored values are correct UTC instants
-[ ] Area checks: authentication expiry, payment reporting, inventory history, order tracking, outbox scheduling,
-    Lambda notifications, audit logs
-[ ] F18 verified with mixed timestamp origins and business-day boundaries (BUSINESS_TIMEZONE Asia/Karachi)
-[ ] Decision on keeping the F18 hour-bucket chart grouping
-[ ] Completion approved by the human after verification
+Status: COMPLETED - 2026-12-25 (final human acceptance after Gate G; Phase A, Gates B-G accepted; production
+deployment blocker cleared)
+SM-TIME-01 progress: 8 / 8
+[x] Remediation proposal approved by the human (gated: Phase A accepted, Gates B and C approved and accepted, Gate D
+    split into D1/D2/D3 with D1 approved 2026-12-25)
+[x] Timestamp column inventory by origin (Phase A 2026-12-25: adapter source confirmed; Prisma vs database-generated)
+[x] Historical data assessment (Phase A, read-only, UUIDv7 evidence: test 1,010/1,010 rows -5 h; dev 33 of 34 -5 h,
+    1 database-generated owner row aligned; no blanket correction)
+[x] Application PostgreSQL sessions use UTC; stored values are correct UTC instants (Gate B 2026-12-25: UTC startup
+    option + fail-closed startup, on-connect and readiness checks implemented for runtime, scripts and test clients;
+    lint/typecheck/build 0, unit 793/797 (4 known engine tests need the owner run), e2e 318/318; live proof pending
+    Gate C; historical correction not approved). Gate B FULLY PASS (owner 2026-12-25: ENGINE-VERIFY-PASS, unit 797/797,
+    e2e 318/318). Gate C PASS (Claude 2026-12-25, restaurant_test, smtime-gate-c.db-spec.ts 7/7): 10 distinct UTC
+    pooled connections, reuse, cleanup, reconnect and fresh pool UTC; stored instants exact for JS, Prisma-default,
+    database now() and bound-parameter paths; real Prisma refusal recognised, startup refused, readiness 503;
+    fingerprint unchanged. Remains open until historical data is corrected (Gate D/F).
+    Gate C ACCEPTED (human 2026-12-25). Gate D1 done (Claude 2026-12-25): scripts/db/smtime/* (matrix, read-only
+    generator, guards, integrity, apply/rollback and D2 tools prepared, not executed); read-only manifest of
+    restaurant_test: 1,972 values to correct, 84 excluded (72 revoked-session values, 12 shifted new Date(0) outbox
+    values), content SHA-256 6b284f7b2eef... (deterministic); offline tests 22/22, lint and typecheck 0. No database
+    write. D2 (backup, rehearsal) and D3 (correction) pending approval.
+    Gate D1 ACCEPTED; Gate D2 done (Claude 2026-12-25): backup 124,196 bytes SHA-256 e783a08f... verified; rehearsal
+    database (human-created, marker/owner/locale/access verified) restored, restore-compare PASS; rehearsal manifest =
+    approved manifest; dry run, correction (1,972 values / 944 rows), no-op re-run, rollback (exact restoration,
+    fingerprint = baseline), no-op, restore-compare PASS, re-apply, no-op: all PASS on the rehearsal database only;
+    84 excluded values, 6/25/25 ordering anomalies, notification statuses and deliverable set unchanged;
+    restaurant_test unchanged (fingerprint = baseline). restore-compare.ts query fix; smtime tests 22/22. D3 pending.
+    Gate D2 ACCEPTED; Gate D3 done (Claude 2026-12-25): fresh backup SHA-256 e139cfb0..., fresh manifest content =
+    approved 6b284f7b...; restaurant_test corrected (1,972 values, 944 rows, 13 tables; one transaction; re-run no-op);
+    fingerprint = corrected rehearsal, restore-compare PASS, 0 corrections remaining; 84 historical exceptions kept
+    (72 revoked-session values, 12 epoch outbox values); notification and credential sets unchanged. Gate C 7/7;
+    isolated suite 95/96 (F18 top-dish assertion: retained same-day fixtures tie - test assumption, fix proposed for
+    Gate E). New credential safeguard in apply. restaurant_dev not corrected (Gate F). Gate E pending approval.
+    Gate D3 ACCEPTED; Gate E done (Claude 2026-12-25): see the items below; unit 820/824 (4 engine tests need the
+    owner run with PRISMA_SCHEMA_ENGINE_BINARY), e2e 318/318, isolated 103/103, lint/typecheck/build 0.
+    Remains open until restaurant_dev is corrected (Gate F).
+    Gate E ACCEPTED (owner 2026-12-25: ENGINE-VERIFY-PASS, unit 824/824, e2e 318/318, isolated 103/103, total
+    1,245/1,245, lint/typecheck/build PASS). Gate F1 done (Claude 2026-12-25): dev opt-in target path + OID-bound
+    manifests (smtime tests 29/29); restaurant_dev backup SHA-256 6a46e457...; dev manifest content f36e1cda...
+    (42 CORRECT, 1 ALIGNED owner, 37 EXCLUDED; deterministic); no credential or notification reactivation risk;
+    restaurant_dev and restaurant_test unchanged. F2 (rehearsal) and F3 (correction) pending approval.
+    Gate F1 ACCEPTED; Gate F2 done (Claude 2026-12-25): manifest format 2 adds per-column rules L (same-transaction
+    related UUIDv7, 1 s) and B (enforced lifecycle bracket); 15 of 17 candidates proven (orders 6, ingredients 4,
+    recipe 2, alerts 3), menu item 2 stay excluded; format 1 matrix unchanged (D3/F1 manifests still verify);
+    smtime tests 33/33. Rehearsal (OID 92248, verified empty/marker/ACL) restored, restore-compare PASS; revised dev
+    manifest 1dabe98d... = rehearsal (57 CORRECT, 1 ALIGNED, 22 EXCLUDED); dry run, correction, no-op, rollback
+    (baseline fingerprint), no-op, restore-compare PASS, re-apply, no-op all PASS; payment 1,100.00, stock, links,
+    alert resolved, deliverable set, credentials 0, owner/session values unchanged. restaurant_dev and restaurant_test
+    unchanged. Remains open until F3 corrects restaurant_dev.
+    Gate F2 ACCEPTED; Gate F3 done (Claude 2026-12-25 03:52 UTC): fresh backup SHA-256 48fc4ae2...; fresh manifest
+    content = approved 1dabe98d...; dry run, one-transaction correction of 57 values (26 rows, 13 tables), no-op
+    re-run PASS; fingerprint d243f631d245366e = rehearsal; payment 1,100.00, stock, links, alert, deliverable set,
+    credentials 0, owner/session/menu item values and ordering anomalies unchanged; 0 values left to correct;
+    22 documented exceptions remain; restaurant_test unchanged. Item closed: both databases corrected and verified.
+    Gate F3 ACCEPTED; Gate G verification (Claude 2026-12-25): ENGINE-VERIFY-PASS; lint/typecheck/build 0; unit
+    833/833, e2e 318/318, isolated 103/103 (1,254/1,254); restaurant_dev read-only: UTC session, lifecycle, F18
+    business day and inventory timestamps = UUIDv7; restaurant_test 0 values to correct after the suites.
+[x] Area checks: authentication expiry, payment reporting, inventory history, order tracking, outbox scheduling,
+    Lambda notifications, audit logs (Gate E 2026-12-25, smtime-gate-e.db-spec.ts 7/7 rollback-only: setup token
+    and session boundaries exact through the real services; relay 24 h boundary, leases, retries, exhaustion, dedup,
+    terminal states with a stub; F08 history and order/payment instants = database epochs; tracking: no time-based
+    expiry (finding, report only); frontend/Lambda formatting reviewed, single conversion; safeguard live regression)
+[x] F18 verified with mixed timestamp origins and business-day boundaries (BUSINESS_TIMEZONE Asia/Karachi) (Gate C
+    Karachi boundaries; Gate E: 7 zones incl. +05:30/+05:45 and DST days, 44 fixtures through the real service;
+    F18 isolated test PASS with the independent top-five ranking; sixth-rank regression)
+[x] Decision on keeping the F18 hour-bucket chart grouping (human Gate E approval 2026-12-25: replaced by PostgreSQL
+    (paid_at AT TIME ZONE BUSINESS_TIMEZONE)::date grouping; API contract unchanged)
+[x] Completion approved by the human after verification (2026-12-25: Gate G ACCEPTED, final acceptance
+    APPROVED; ENGINE-VERIFY-PASS, lint/typecheck/build PASS, unit 833/833, e2e 318/318, isolated 103/103, total
+    1,254/1,254; both databases corrected and verified; no remaining eligible corrections; documented exceptions,
+    S-F06-1/S-F07-1/S-F09-1/S-F16-1 and F17 AWS Gate 5 preserved; backups, manifests, rehearsal databases kept)
 
 F07 + SECURITY MAINTENANCE MERGE RECONCILIATION (2026-12-11; details: docs/implementation-plan.txt, same heading)
 [x] QR test conflict resolved: incoming approved quiet-zone optimisation kept; SM-03 15_000 ms timeout superseded and

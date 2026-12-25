@@ -20,6 +20,7 @@ import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { UpdateIngredientDto } from '../../src/ingredients/dto/ingredients.dto.js';
 import type { IngredientsService } from '../../src/ingredients/ingredients.service.js';
 import { MAX_INGREDIENTS } from '../../src/ingredients/ingredients.types.js';
+import { utcPoolConfig } from '../../src/prisma/utc-session.js';
 import { runtimeUrl } from '../db/db-helpers.ts';
 
 export const ISOLATED_DATABASE = 'restaurant_test';
@@ -32,12 +33,13 @@ export function isolatedUrl(): string {
 
 export async function connectIsolated(): Promise<PrismaClient> {
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({
-      connectionString: isolatedUrl(),
-      application_name: 'f05-isolated-concurrency',
-      max: 12,
-      connectionTimeoutMillis: 5_000,
-    }),
+    adapter: new PrismaPg(
+      utcPoolConfig(isolatedUrl(), {
+        application_name: 'f05-isolated-concurrency',
+        max: 12,
+        connectionTimeoutMillis: 5_000,
+      }),
+    ),
   });
   let who: { role: string; db: string }[];
   try {

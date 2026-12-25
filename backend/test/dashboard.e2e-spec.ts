@@ -47,7 +47,7 @@ function kindOf(sql: string): string {
   if (sql.includes('FROM ingredients')) return 'stock';
   if (sql.includes('cur_sales')) return 'financial';
   if (sql.includes('cur_orders')) return 'orders';
-  if (sql.includes('AS hour')) return 'chart';
+  if (sql.includes('AS day')) return 'chart';
   return 'dishes';
 }
 

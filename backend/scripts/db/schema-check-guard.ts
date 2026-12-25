@@ -18,6 +18,7 @@
  * Violation messages contain only check names and database/role names, never URLs, passwords or row data.
  */
 import pg from 'pg';
+import { UTC_SESSION_OPTIONS } from '../../src/prisma/utc-session.ts';
 import type { DatabaseIdentity } from './identity.ts';
 import { SCHEMA_CHECK_DATABASE, SCHEMA_CHECK_ROLE, type SchemaCheckTarget } from './schema-check-env.ts';
 
@@ -205,6 +206,7 @@ export function createSchemaCheckClient(
     application_name: applicationName,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 60_000,
+    options: UTC_SESSION_OPTIONS,
   });
 }
 

@@ -15,6 +15,7 @@
  *   rely on the LEVEL 1 static guard in prisma.config.ts.
  */
 import pg from 'pg';
+import { utcSessionConfig } from '../../src/prisma/utc-session.ts';
 
 export interface DatabaseIdentity {
   database: string;
@@ -41,7 +42,7 @@ interface IdentityRow {
 
 export function createClient(connectionString: string): pg.Client {
   return new pg.Client({
-    connectionString,
+    ...utcSessionConfig(connectionString),
     connectionTimeoutMillis: 5_000,
     application_name: 'restaurant-portal-db-check',
   });

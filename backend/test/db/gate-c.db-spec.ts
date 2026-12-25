@@ -24,6 +24,7 @@ import { APPLICATION_TABLES, CHECK_CONSTRAINTS } from '../contracts/check-constr
 import { normalizeName } from '../../src/common/name-normalization.js';
 import { PG_SIMPLE_LOWER_PAIRS } from '../../src/common/unicode/pg-simple-lower.generated.js';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
+import { utcPoolConfig } from '../../src/prisma/utc-session.js';
 import { connectRuntime, failureOf, inRollback, runtimeUrl, tryQuery } from './db-helpers.ts';
 
 const APP_TABLES = [
@@ -662,7 +663,7 @@ describe('F02 Gate C — rollback-only behavioral tests (restaurant_app @ restau
 
   describe('UUID v7 through the Prisma application workflow (rolled back)', () => {
     it('Prisma Client generates RFC 9562 version-7 ids and the interactive transaction rolls back', async () => {
-      const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: runtimeUrl() }) });
+      const prisma = new PrismaClient({ adapter: new PrismaPg(utcPoolConfig(runtimeUrl())) });
       class Rollback extends Error {}
       const created: string[] = [];
       try {

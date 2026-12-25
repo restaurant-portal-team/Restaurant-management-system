@@ -47,7 +47,7 @@ function createFakePrisma(users: FakeUser[]) {
   return {
     users,
     sessions,
-    $queryRaw: vi.fn().mockResolvedValue([]),
+    $queryRaw: vi.fn().mockResolvedValue([{ tz: 'UTC' }]),
     $disconnect: vi.fn(),
     user: {
       findUnique: vi.fn(({ where }: { where: { email: string } }) =>
