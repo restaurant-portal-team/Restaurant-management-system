@@ -3481,6 +3481,195 @@ GATE 5 (approved 2026-12-25; IN PROGRESS):
     restaurant_mp5_rollback and restaurant_schema_check are disposable (dropping them is the human's decision);
     PostgreSQL upgrade documented only; no production-readiness claim. Next: Maintenance Phase 6 (separate approval).
 
+MAINTENANCE PHASE 6 | Final integration, performance and security (branch maintenance/final-integration-security)
+STATUS: COMPLETED - 2026-12-26 (application-side scope; Gates 1-6 completed; infrastructure items PENDING).
+START STATE (human-reported): MP1-MP5 committed, merged and pushed; main HEAD ef94092; MP5 final commit 3662d2b;
+  Gitleaks PASS; working tree clean.
+GATE 1 (accepted 2026-12-25): 17 open roadmap tasks classified - application-side now 10 (code splitting, carousel,
+  full suites incl. test:db, OWASP/API regression, browser journeys incl. Mark Ready, real hidden tab, 390 px sales
+  trend, theme first paint, 1440/1920 and Light/Dark/System, responsive/a11y polish); human-assisted 2 (OS reduced
+  motion and rendered contrast; receipt print preview); infrastructure 3 (live AWS, deployment CSP, real devices on the
+  public HTTPS origin); business scope 1 (reporting); human acceptance 1 (final roadmap acceptance).
+  Decisions: D1 route-level lazy loading, no new dependency; D2 on-demand carousel images (reduced motion: first image
+  only until manual navigation); D3 restaurant_test backup preparation only, destructive refresh needs separate
+  approval; D4 Claude runs test:db on restaurant_dev after identity/rollback checks with before/after fingerprints;
+  D5 genuine human browser checks consolidated at the end of Gate 5; D6 human runs Gitleaks; D7 infrastructure tasks
+  and business reporting stay explicitly PENDING.
+GATE 2 PERFORMANCE (executed 2026-12-25; frontend only, no backend, dependency or CSP change):
+  Code splitting: React.lazy + Suspense inside the route elements (not the route "lazy" property, which would fetch a
+    portal before RequireAuth decides); chunks owner, kitchen, waiter, customer, staff-shell, guest-shell; auth pages,
+    RootLayout, NotFound and RequireAuth stay in the entry. Every top-level route has errorElement RouteErrorPage:
+    a failed chunk shows "This page could not be loaded" + Reload / Back to start; other errors a generic message; no
+    error text, file name or URL is rendered.
+  Carousel: only slides already shown render an image, plus the next slide while autoplay runs (crossfade never shows
+    an empty frame); a finished preload is kept; reduced motion (no autoplay) loads only the first image until manual
+    navigation; failure fallback to the gradient unchanged; autoplay timer re-armed per shown slide (no state update
+    inside an updater), hidden tab still skips ticks; 6 s interval verified in the browser (5.0 s / 11.0 s marks).
+  Measurements (production build, vite 8): BEFORE one JS file index 654.18 kB (gzip 192.54 kB), CSS 78.27 kB; sign-in
+    loaded all 5 slide images (~430 kB, MP4 evidence). AFTER entry index 265.95 kB (gzip 82.76 kB) + shared vendor chunk
+    139.15 kB (gzip 45.63 kB, modulepreloaded: router/query) = 405.1 kB (gzip 128.4 kB) on sign-in (-38% raw, -33%
+    gzip); owner 146.23 kB (gzip 41.25), customer 25.28, waiter 17.45, kitchen 9.88, staff-shell 8.93, guest-shell 2.01
+    kB plus small shared chunks; CSS 77.73 kB + owner 0.57 kB.
+  Browser (Chrome, production build served by vite preview on 5173, backend start:prod on restaurant_dev, read-only
+    GETs only, no sign-in): /login JS = theme-init, index, shared chunk only (406 kB decoded), 2 images (current + next,
+    247 kB) vs 5; transfer 475 kB; signed-out /owner/menu -> /login with no portal or shell chunk; /menu (guest) loads
+    guest-shell + customer + 2 small shared chunks only, 0 carousel images; all requests 200; 0 console errors; chunk
+    failure simulated (customer chunk temporarily renamed in dist, restored) -> reload prompt, no leak, Reload recovers.
+  Tests: frontend vitest 40 files 417/417 PASS twice (414 + 3 new route-error tests); lint PASS; typecheck PASS; build
+    PASS. Test adaptations (no assertion removed or weakened): setup warms the portal modules once per file and sets
+    asyncUtilTimeout 3 s (waiting time only); shells and guest my-orders use findBy for the lazily rendered page; the
+    carousel image test now asserts the on-demand set exactly (2 images, then 1 after a failure, then slides 4-5 after
+    manual navigation) and the reduced-motion test asserts exactly 1 image; order-views fixture times carry a 1 s margin.
+  Files: NEW frontend/src/app/lazy-portals.ts, src/app/portals/{owner,kitchen,waiter,customer}.ts,
+    src/routes/route-error-page.tsx, src/routes/chunk-error.ts, src/routes/route-error-page.test.tsx; MODIFIED
+    src/app/router.tsx, src/features/auth/auth-showcase.tsx, src/test/setup.ts, src/layouts/shells.test.tsx,
+    src/routes/auth-root.test.tsx, src/routes/order-views-pages.test.tsx.
+  Not verified in Gate 2: signed-in portal chunks in a real browser (no sign-in performed; covered by the 417 unit
+    tests through the real router) - part of the Gate 3 browser journeys; OS reduced-motion in a real browser (Gate 5).
+GATE 3 FINAL INTEGRATION AND REGRESSION (executed 2026-12-25; no application code changed in Gate 3):
+  restaurant_test backup (guarded db:test:backup) PASS: restaurant_test-2026-12-25T18-27-59-983Z.dump, sha256
+    d7a6ac14...7af56f, 18 TABLE DATA, 34 ACL. Destructive refresh approved separately and executed by the human
+    (backup hash and 0 connections checked by the human); after it: owner restaurant_migrator, marker
+    rmp:isolated-test, every table empty; guard PASS; db:migrate:deploy:test 8/8 applied, status up to date;
+    privilege contract PASS (19 relations, 1 function, exact match).
+  Suites: backend lint, typecheck, build PASS; unit 1026/1026 (55 files); e2e 370/370 (19 files); test:db on
+    restaurant_dev (rollback-only, D4) 54/54 with 17/17 application tables unchanged (before/after fingerprints);
+    isolated 167/167 (21 files, fresh database); capacity 3/3 (run last, after the browser journeys); frontend reused
+    from Gate 2 (417/417, lint, typecheck, build; no frontend change since). Reused: MP5 migration reproducibility,
+    rollback rehearsal, restore check and schema-check 11/11 (no migration or schema change in MP6).
+  Browser (Chrome; production build compiled with VITE_API_BASE_URL=:3100 into a job-temp folder, served by vite
+    preview :5180; isolated backend :3100 on restaurant_test with the identity check; loopback fake S3 :9310, AWS_*
+    stripped; MP6 harness = copy of the approved MP4 relay pattern: 4 zz-mp6 accounts with memory-only random
+    passwords, single-use grants; no password, cookie or signed URL printed or stored):
+    Customer QR: menu via table link (token removed from the address bar), order #191 (2 x Rs 450 = Rs 900 computed by
+      the server) and #192; only guest-shell + customer chunks loaded.
+    Kitchen: sign-in loads staff-shell + kitchen chunks only; /owner/staff deep link -> /kitchen, owner chunk not
+      fetched, GET /staff 403; accept #191 -> stock 5 -> 3, one deduction movement, LOW_STOCK alert raised; same-cook
+      replay 200 idempotent with stock unchanged (exactly once); kitchen cancel 403, mark-served 403; Mark Ready in the
+      browser -> "Order #191 is ready to serve"; escaped note text from a suite fixture rendered as text (no HTML).
+    Waiter: sign-out -> /auth/me 401; waiter sign-in shows no kitchen data, GET /kitchen/orders 403; serve through the
+      confirmation dialog; replay 200 idempotent; payment 403, cancel 403, billing 403; /owner/billing -> /waiter.
+    Owner: fresh page sign-in loads owner chunk, no kitchen/waiter/customer portal chunk; bill Rs 900, cash payment
+      with confirmation -> SERVED/PAID, replay 200 with exactly 1 payment row; cancel of the served order 409; owner
+      cancels pending #192 with a reason -> CANCELLED, stock unchanged (3); Low Stock Alerts lists the fixture
+      "3 pcs left, minimum 4 pcs"; dish photo upload (JPEG) -> private staging -> public WebP, image_key set.
+    Carousel: first-slide photos hidden in the test build copy -> gradient fallback, 0 broken images, next slide loads,
+      opacity 0.7 s crossfade; files restored. 0 console errors across the journeys.
+  Cleanup: dish image removed (204), table inactive, dish archived, category inactive, fixture ingredient archive 409
+    (still referenced by its recipe - known MP3 limitation), 4 accounts deactivated, 0 live sessions; orders #191
+    SERVED/PAID and #192 CANCELLED retained with their movements and audit; services stopped, ports
+    3100/5180/9310/53534/53535 free; logs scanned (only the route name setup-password matched; no secret).
+  Not verified in Gate 3: real hidden-tab polling pause (tooling keeps tabs visible; carried to Gate 5); real
+    devices, deployment CSP, live AWS (infrastructure, D7); OS reduced motion and print preview (Gate 5).
+GATE 4 SECURITY VERIFICATION (executed 2026-12-25; editions: OWASP Top 10:2025 and OWASP API Security Top 10:2023;
+  no application code changed; no production security clearance claimed):
+  Additional checks (gap-closing only): npm audit backend and frontend (prod and all) 0 vulnerabilities; F21 anonymous
+    regression re-run on the isolated backend (restaurant_test, :3100) 77/77 PASS - 51 protected routes 401 for
+    anonymous callers, public contract, Origin/CSRF 403, CORS allowlist, helmet headers, no X-Powered-By, request id,
+    unknown-field 400, safe malformed-JSON and error shape, oversized body refused, SQLi-like input 4xx without detail,
+    login rate limit 429 (first run 76/77: the F21 script did not list the MP3 public route GET /branding;
+    contract says public, response is only {logoUrl:null}; script copy corrected, app unchanged); strict CSP
+    (script-src/style-src 'self', connect-src :3100) with the lazy production build: sign-in, signed-out /owner/staff
+    -> /login, guest /menu lazily loading guest-shell + customer: 0 CSP reports; frontend bundle: 0 source maps, no
+    secret/credential patterns, no dangerouslySetInnerHTML/eval; backend log scan 0 secret matches, login_failed logged
+    without the email, denied requests logged with request id.
+  Coverage matrix (category | controls | evidence | result):
+    A01 Broken Access Control + API1 BOLA + API5 BFLA | server RBAC deny-by-default, ownership checks, redirects |
+      51 anonymous 401; Gate 3 cross-role 403 (kitchen/waiter on staff, billing, payment, cancel, serve), deep links
+      redirect without fetching foreign portal chunks; 51 ownership/cross-user test cases in the suites | PASS
+    A02 Security Misconfiguration + API8 | helmet, CORS allowlist, strict CSP, no debug output | anon 77/77, CSP 0
+      reports | PASS locally; deployment CSP PENDING INFRASTRUCTURE
+    A03 Software Supply Chain Failures | lockfiles, patched Prisma (SM-01), engine hash verification | npm audit 0/0,
+      ENGINE-VERIFY-PASS (Gate 3) | PASS
+    A04 Cryptographic Failures | Argon2id passwords, 256-bit random session tokens stored as SHA-256, HttpOnly
+      SameSite=Strict cookie (Secure in production) | code + unit tests | PASS (HTTPS: PENDING INFRASTRUCTURE)
+    A05 Injection (SQL, XSS) | Prisma parameterized queries, DTO validation, React escaping | SQLi-like inputs 4xx,
+      escaped note rendered as text (Gate 3), no unsafe HTML APIs | PASS
+    A06 Insecure Design + API6 sensitive business flows | backend prices/totals, legal transitions, transactional
+      deduction exactly once, idempotent replays, payment unique per order | Gate 3 (Rs 900 server total, 1 payment
+      row, stock 5 -> 3 once, cancel after acceptance 409), isolated 167 | PASS
+    A07 Authentication Failures + API2 | rate limit, expiry, revocation, logout, deactivation | 429 live; logout ->
+      /auth/me 401 and deactivation -> 0 live sessions (Gate 3); expiry/revocation test cases | PASS
+    A08 Software or Data Integrity Failures | immutable audit/movements/payments, migration guards | MP5 privilege
+      contract exact (Gate 3) + dev verify-roles 23/23, migration target guards | PASS
+    A09 Security Logging and Alerting Failures | security events with request id, no secrets | log scans | PASS
+      (central alerting/monitoring: PENDING INFRASTRUCTURE)
+    A10 Mishandling of Exceptional Conditions | central filter, safe error shape, chunk-failure page | anon checks,
+      Gate 2 chunk-failure test (no leak) | PASS
+    API3 BOPLA / mass assignment | whitelist + forbidNonWhitelisted, response DTOs | unknown/forged fields 400, public
+      menu without internal fields | PASS
+    API4 Unrestricted Resource Consumption | body limit, throttles, pagination, upload limits | 413/400, 429, capacity
+      3/3 | PASS
+    API7 SSRF | no user-supplied URL fetching; S3 keys server-generated | code review | NOT APPLICABLE (no such flow)
+    API9 Improper Inventory Management | docs/endpoints.txt drives the route sweep | 51 + 8 public routes matched |
+      PASS
+    API10 Unsafe Consumption of APIs | only S3 (bytes verified and re-encoded) | MP3 harness evidence + Gate 3 upload |
+      PASS locally; live AWS PENDING INFRASTRUCTURE
+    S3 (local harness) | presigned POST policy, private signed GET expiry, cleanup | MP3 evidence reused (no S3 code
+      change since), Gate 3 dish upload -> private staging -> public WebP, removal 204 | PASS locally
+    Lazy routes | portal code only after RequireAuth, chunks are public static UI only (no data or secrets), errors
+      without detail | Gates 2-4 | PASS
+  Findings: none requiring a fix. Residual: deployment CSP/HTTPS/real devices/live AWS/central alerting PENDING
+    INFRASTRUCTURE; restaurant_test capacity exhausted (refresh needs approval); authenticated CSP pass on the lazy
+    build not repeated (no new accounts while capacity is exhausted; dynamic-import mechanism verified via guest chunks).
+GATE 5 UI AND BROWSER ACCEPTANCE (executed 2026-12-26; human checks pending):
+  Data approach: no new business records (restaurant_test capacity exhausted); accounts-only copy of the approved relay
+    harness - 4 temporary zz-mp6g5 accounts, read-only browsing of existing orders/bills, deactivated afterwards (4
+    deactivated, 0 live sessions); no reactivation, fixture change, refresh or restaurant_dev write.
+  Setup: lazy production build (VITE_API_BASE_URL=:3100) served by the F21 strict-CSP test server copy; test-only
+    relaxations, recorded: connect-src adds the loopback relay 127.0.0.1:53534 (sign-in aid) and frame-ancestors
+    'self' (same-origin iframes for widths). The Chrome window cannot be resized on this machine (Chrome kept
+    1296x688), so widths were checked in same-origin iframes (real media queries; PARTIALLY VERIFIED per MP4 D2).
+  Results: signed-in owner/kitchen/waiter lazy portal chunks under strict CSP - 0 script/style/connect violations.
+    Responsive 360/390/768/1024/1440/1920: owner 11 routes (66), kitchen 6 (36), waiter 5 (30), public 7 incl.
+    sign-in, setup link, menu, cart, my orders, 404 (42) = 174 checks, 0 horizontal overflow, every page has an h1,
+    0 unlabelled visible controls (2 hidden aria-hidden file inputs behind labelled buttons excluded). Owner
+    Seven-day Sales Trend at 390 px: card inside the viewport, 7 day labels visible, document overflow 0.
+    Rendered contrast (computed colour vs composited background, WCAG AA 4.5:1, 3:1 large text) in Light and Dark at
+    1440 px: owner 22, kitchen 12, waiter 10, public 14 page-themes. DEFECT FOUND AND FIXED: Light-theme status
+    badges (text on their own 12% tint) fell below 4.5:1 (danger "Out of stock" measured 4.28; computed success /
+    warning / danger / info down to 4.28 / 3.99 / 3.97 / 4.25 on surface-sunken). Fix: Light tokens --success,
+    --warning, --danger, --info darkened in OKLCH lightness only (hue/chroma unchanged; Dark unchanged) to >= 4.60:1
+    on surface, raised and sunken; white text on these colours improves to ~6.3:1. After the fix: 0 failures on all
+    58 page-themes. Themes: data-theme applied for Light and Dark on every page; System resolved to the OS scheme
+    (dark on this machine). Keyboard: bill dialog opened with Enter, focus moved inside, 6 x Tab stayed inside with a
+    visible focus outline, Escape closed it and returned focus to the opener. Console errors 0; failed requests 0
+    (apart from expected signed-out /auth/me 401).
+  Finding for deployment (PENDING INFRASTRUCTURE): strict CSP img-src must allow the public and private S3 bucket
+    origins - the F21-era test CSP blocked 15 private staff-avatar signed GETs (fake S3 origin) on /owner/staff.
+  NOT VERIFIED (human or infrastructure): real hidden-tab polling pause (tooling keeps tabs visible); OS reduced
+    motion (setting off on this machine; changing OS settings is the human's); receipt print preview (native print
+    dialog blocks automation); visual first-paint flash (structurally ordered: blocking theme-init.js before CSS and
+    module); real-window 390/1440/1920 widths; System theme with a light OS.
+  Tests after the fix: frontend vitest 417/417, lint, typecheck, build PASS.
+  Files: MODIFIED frontend/src/styles/index.css (4 light-theme status tokens).
+GATE 5 HUMAN ACCEPTANCE (human-reported 2026-12-26, recorded separately from the automated evidence above): all eight
+  manual checks PASS - real hidden-tab polling pause and resume; Windows "Animation effects" Off (reduced motion);
+  receipt print preview; theme first-paint (no flash); System theme with a Light OS; required viewports (390 px browser
+  viewport, real 1440/1920 windows); updated status-badge colours accepted; mobile/tablet layouts via browser device
+  emulation. Emulation is NOT physical-device testing: real devices on the public HTTPS origin stay PENDING
+  INFRASTRUCTURE. Gate 5 accepted by the human.
+GATE 6 CLOSEOUT (2026-12-26; documentation only - no application code, database, dependency, Git or infrastructure
+  change): Gates 1-6 COMPLETED. Roadmap reconciliation (progress-tracker.txt): 24 / 29 maintenance tasks VERIFIED
+  (82.76%); 6 / 6 maintenance phases COMPLETED (application-side scope). MP6 tasks: 10 / 13 verified (76.92%).
+  Remaining (5): live AWS integration (PENDING INFRASTRUCTURE, human-owned Terraform); deployment CSP runtime
+  verification (PENDING INFRASTRUCTURE; img-src must allow the public and private S3 bucket origins); real-device
+  testing on the public HTTPS origin (PENDING INFRASTRUCTURE); business reporting (separately approved business
+  scope); final human acceptance of the maintenance roadmap (human).
+  Consolidated evidence (MP6): tests - frontend 417/417, backend unit 1026/1026, e2e 370/370, test:db 54/54
+    (restaurant_dev, rollback-only, fingerprints unchanged), isolated 167/167, capacity 3/3, lint/typecheck/build
+    PASS; security - OWASP Top 10:2025 + API Security Top 10:2023 matrix, anonymous regression 77/77, npm audit 0/0,
+    strict CSP 0 application violations, log scans 0 secrets; performance - sign-in JS 654 kB (gzip 192.5) -> 405 kB
+    (gzip 128.4), carousel 5 -> 2 images on first view (1 under reduced motion); accessibility - 174 width checks,
+    contrast 58 page-themes after the badge-token fix, keyboard/focus PASS, 8 human checks PASS; database - fresh
+    restaurant_test migrated 8/8, privilege contract exact, MP5 dev contract/verify-roles/rollback/restore reused.
+  Limitations: restaurant_test capacity exhausted (guarded refresh needs separate approval before the next
+    fixture-producing suite); fixture ingredient zz-mp6-* stays active (still referenced by its recipe); orders #191
+    (SERVED/PAID) and #192 (CANCELLED) retained with movements and audit; no production readiness and no production
+    security clearance claimed.
+  STATUS: COMPLETED 2026-12-26 (application-side scope). Next: human Git integration and final roadmap acceptance.
+COMMIT RECOMMENDATION: docs(mp6): close final integration and security verification
+
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules
 - Files created/modified: exact paths

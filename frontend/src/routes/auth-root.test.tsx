@@ -86,26 +86,38 @@ describe('MP4: authentication at the root', () => {
     expect(screen.getByRole('button', { name: 'Show slide 1 of 5' })).toHaveAttribute('aria-current', 'true');
   });
 
-  it('every slide uses same-origin AVIF/WebP photographs with meaningful alt text; a failed photo falls back', async () => {
+  it('slides use same-origin AVIF/WebP photographs with meaningful alt text, loaded on demand; a failed photo falls back', async () => {
     mockApi(signedOut);
     const { container } = renderRoute('/');
     await screen.findByRole('heading', { level: 1, name: 'Sign in' });
-    const images = [...container.querySelectorAll<HTMLImageElement>('section[aria-roledescription="carousel"] img')];
-    expect(images).toHaveLength(AUTH_SLIDES.length);
+    const carouselImages = () => [
+      ...container.querySelectorAll<HTMLImageElement>('section[aria-roledescription="carousel"] img'),
+    ];
+    // MP6 (D2): only the first slide and, while the slideshow plays, the next one have an image element.
+    const images = carouselImages();
+    expect(images).toHaveLength(2);
     for (const source of container.querySelectorAll('section[aria-roledescription="carousel"] source')) {
       for (const candidate of (source.getAttribute('srcset') ?? '').split(',')) {
         expect(candidate.trim()).toMatch(/^\/[^/]/);
       }
     }
-    expect(images.map((image) => image.alt)).toEqual(AUTH_SLIDES.map((slide) => slide.alt));
+    expect(images.map((image) => image.alt)).toEqual(AUTH_SLIDES.slice(0, 2).map((slide) => slide.alt));
     expect(images[0]).toHaveAttribute('loading', 'eager');
     expect(images[1]).toHaveAttribute('loading', 'lazy');
 
     const first = images[0];
     if (!first) throw new Error('no slide image');
     fireEvent.error(first);
-    expect(container.querySelectorAll('section[aria-roledescription="carousel"] img')).toHaveLength(AUTH_SLIDES.length - 1);
+    expect(carouselImages().map((image) => image.alt)).toEqual([AUTH_SLIDES[1]?.alt]);
     expect(screen.getByText(AUTH_SLIDES[0]?.caption ?? '')).toBeInTheDocument();
+
+    // Manual navigation requests that slide's photograph and, while playing, its successor (a preload that never
+    // finished loading - jsdom fires no load event - is not kept); every alt is meaningful.
+    fireEvent.click(screen.getByRole('button', { name: 'Show slide 4 of 5' }));
+    expect(carouselImages().map((image) => image.alt)).toEqual(
+      [AUTH_SLIDES[3], AUTH_SLIDES[4]].map((slide) => slide?.alt),
+    );
+    for (const slide of AUTH_SLIDES) expect(slide.alt.length).toBeGreaterThan(10);
   });
 
   it('prefers-reduced-motion: no autoplay until the visitor presses Play', async () => {
@@ -119,12 +131,15 @@ describe('MP4: authentication at the root', () => {
     })) as unknown as typeof window.matchMedia;
     try {
       mockApi(signedOut);
-      renderRoute('/');
+      const renderedAuth = renderRoute('/');
+      const { container } = renderedAuth;
       await screen.findByRole('heading', { level: 1, name: 'Sign in' });
       act(() => {
         vi.advanceTimersByTime(18000);
       });
       expect(screen.getByText(AUTH_SLIDES[0]?.caption ?? '')).toBeInTheDocument();
+      // MP6 (D2): without autoplay only the first photograph is requested.
+      expect(container.querySelectorAll('section[aria-roledescription="carousel"] img')).toHaveLength(1);
       fireEvent.click(screen.getByRole('button', { name: 'Play slideshow' }));
       act(() => {
         vi.advanceTimersByTime(6000);

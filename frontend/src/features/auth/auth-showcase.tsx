@@ -16,6 +16,10 @@ interface AuthShowcaseProps {
  * Automatic photo carousel for the authentication page (WAI-ARIA carousel pattern): crossfade every 6 s, paused
  * on hover, keyboard focus, an explicit Pause control and prefers-reduced-motion. Photos are same-origin; a slide
  * whose image fails falls back to its gradient. Purely decorative for the sign-in task, so it never takes focus first.
+ *
+ * Maintenance Phase 6 (D2): images load on demand. Only slides already shown get their image, plus the next slide
+ * while the slideshow plays (so the crossfade never reveals an empty frame). Under reduced motion (no autoplay) only
+ * the first image loads until the visitor navigates manually.
  */
 export function AuthShowcase({ slides, className }: AuthShowcaseProps) {
   const reducedMotion = useReducedMotion();
@@ -25,22 +29,37 @@ export function AuthShowcase({ slides, className }: AuthShowcaseProps) {
   const [hovering, setHovering] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
+  /** Slide positions whose image may render (shown at least once, or fully loaded as a preload). */
+  const [requested, setRequested] = useState<ReadonlySet<number>>(() => new Set([0]));
   const liveId = useId();
 
   const count = slides.length;
   const wantsPlay = mode === 'playing' || (mode === 'auto' && !reducedMotion);
   const playing = count > 1 && wantsPlay && !hovering && !focusWithin;
 
+  const show = (position: number) => {
+    setIndex(position);
+    setRequested((previous) => (previous.has(position) ? previous : new Set(previous).add(position)));
+  };
+  const keep = (position: number) => {
+    setRequested((previous) => (previous.has(position) ? previous : new Set(previous).add(position)));
+  };
+
   useEffect(() => {
     if (!playing) return undefined;
+    const next = (index + 1) % count;
+    // Re-armed for every shown slide; a hidden tab skips the tick instead of advancing.
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') setIndex((current) => (current + 1) % count);
+      if (document.visibilityState !== 'visible') return;
+      setIndex(next);
+      setRequested((previous) => (previous.has(next) ? previous : new Set(previous).add(next)));
     }, INTERVAL_MS);
     return () => {
       window.clearInterval(timer);
     };
-  }, [playing, count]);
+  }, [playing, count, index]);
 
+  const preload = playing ? (index + 1) % count : -1;
   const current = slides[index] ?? slides[0];
   if (!current) return null;
 
@@ -64,7 +83,8 @@ export function AuthShowcase({ slides, className }: AuthShowcaseProps) {
     >
       {slides.map((slide, position) => {
         const active = position === index;
-        const showImage = slide.image !== undefined && !failed.has(slide.id);
+        const showImage =
+          slide.image !== undefined && !failed.has(slide.id) && (requested.has(position) || position === preload);
         return (
           <div
             key={slide.id}
@@ -95,6 +115,9 @@ export function AuthShowcase({ slides, className }: AuthShowcaseProps) {
                   alt={slide.alt}
                   loading={position === 0 ? 'eager' : 'lazy'}
                   fetchPriority={position === 0 ? 'high' : 'low'}
+                  onLoad={() => {
+                    keep(position);
+                  }}
                   decoding="async"
                   width={1600}
                   height={2000}
@@ -144,7 +167,7 @@ export function AuthShowcase({ slides, className }: AuthShowcaseProps) {
                   aria-current={position === index ? 'true' : undefined}
                   aria-controls={liveId}
                   onClick={() => {
-                    setIndex(position);
+                    show(position);
                   }}
                   className="group grid h-6 place-items-center px-0.5"
                 >

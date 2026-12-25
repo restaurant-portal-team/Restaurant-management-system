@@ -12,7 +12,9 @@ const WAITER = { id: 'u-waiter', fullName: 'Sana Ali', email: 'waiter@example.co
 const NOTE = '<img src=x onerror=alert(1)>';
 const TOKEN_A = 'A'.repeat(43);
 const TOKEN_B = 'B'.repeat(43);
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+// The page clock is read at mount, a few milliseconds before a fixture is built (lazy route chunks, MP6), so each
+// fixture carries a 1 s margin: whole-minute ages render exactly whether the page floors or rounds.
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 1_000).toISOString();
 type Fetch = ReturnType<typeof mockApi>;
 const urlOf = (input: RequestInfo | URL) => (input instanceof Request ? input.url : input.toString());
 const orderCalls = (calls: Fetch) =>
@@ -253,10 +255,10 @@ describe('Guest My Orders (F15)', () => {
       .filter(([url]) => urlOf(url).endsWith('/orders/track'))
       .map(([, init]) => JSON.parse(init?.body as string) as { trackingTokens: string[] });
 
-  it('without orders on this phone: empty state and no request', () => {
+  it('without orders on this phone: empty state and no request', async () => {
     const calls = mockApi({});
     open('/my-orders');
-    expect(screen.getByText('No orders on this phone')).toBeInTheDocument();
+    expect(await screen.findByText('No orders on this phone')).toBeInTheDocument();
     // Maintenance Phase 3: the header may read the public branding (logo); nothing else is requested.
     expect(calls.mock.calls.every(([url]) => (url instanceof Request ? url.url : url.toString()).endsWith('/api/v1/branding'))).toBe(true);
   });

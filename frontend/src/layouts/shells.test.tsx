@@ -42,7 +42,7 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
         'aria-current',
         'page',
       );
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Welcome, /);
+      expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/^Welcome, /);
       expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
     },
   );
