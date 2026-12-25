@@ -5,6 +5,9 @@ import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createQueryClient } from './app/query-client';
 import { routes } from './app/router';
 import { initTheme } from './lib/theme';
+// Maintenance Phase 4: self-hosted variable fonts (OFL-1.1), bundled by Vite - no external font requests.
+import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/fraunces/wght.css';
 import './styles/index.css';
 
 const rootElement = document.getElementById('root');

@@ -1,74 +1,138 @@
-import { useState } from "react";
-import { Link } from "react-router";
-import { useBranding } from "../features/images/use-images";
-import { cn } from "../lib/cn";
+import { type ReactNode, useId, useState } from 'react';
+import { Link } from 'react-router';
+import { useBranding } from '../features/images/use-images';
+import { cn } from '../lib/cn';
 
-/** The Restonex mark (fallback whenever no restaurant logo is published or it fails to load). */
+/** Cloche R geometry (Maintenance Phase 4, Concept A): an R whose bowl is a serving dome, resting on a plate line. */
+const R_PATH = 'M16 33.5V20a8 8 0 0 1 16 0v1.5a6 6 0 0 1-6 6H16M25.5 27.5 32 34';
+
+/**
+ * The Restonex platform mark. Always the platform identity - never replaced by the Owner's restaurant logo
+ * (that one is shown separately by RestaurantLogo).
+ */
 export function BrandMark({ className }: { className?: string }) {
+  const gradient = useId();
   return (
-    <span
-      className={cn(
-        "grid size-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm",
-        className,
-      )}
-    >
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" className={cn('size-8 shrink-0', className)}>
+      <defs>
+        <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" className="[stop-color:var(--color-brand-500)] dark:[stop-color:var(--color-brand-300)]" />
+          <stop offset="1" className="[stop-color:var(--color-brand-700)] dark:[stop-color:var(--color-brand-400)]" />
+        </linearGradient>
+      </defs>
+      <rect width="48" height="48" rx="13" fill={`url(#${gradient})`} />
+      <g className="text-white dark:text-[#1a1816]">
+        <circle cx="24" cy="9.4" r="1.9" fill="currentColor" />
         <path
-          d="M7 3v8a2 2 0 0 0 2 2v8M5 3v5m4-5v5M17 21V3c-2 1.5-3 4-3 7s1 4 3 4"
+          d={R_PATH}
+          fill="none"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-      </svg>
+      </g>
+      <path
+        d="M11 37.5h26"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        className="stroke-brand-100 dark:stroke-brand-800"
+      />
+    </svg>
+  );
+}
+
+/** The Restonex wordmark (self-hosted Fraunces); "nex" carries the Ember accent. */
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'font-serif text-[1.0625rem] leading-none font-semibold tracking-[-0.02em] text-ink [font-optical-sizing:auto]',
+        className,
+      )}
+    >
+      Resto<span className="text-brand-600 dark:text-brand-400">nex</span>
     </span>
   );
 }
 
-/** Logo + product name, linking to the given home path. */
+/** Platform brand: mark + wordmark (+ optional subtitle), linking to the given home path. */
 export function Brand({
-  to = "/",
-  subtitle = "Next-generation restaurant system",
+  to = '/',
+  subtitle,
   compact = false,
+  collapsed = false,
 }: {
   to?: string;
   subtitle?: string;
-  /** F20: logo only below sm (narrow staff headers that also hold the theme control). */
+  /** F20: mark only below sm (narrow staff headers that also hold the theme control). */
   compact?: boolean;
+  /** Collapsed desktop sidebar: mark only at every size. */
+  collapsed?: boolean;
 }) {
-  // Maintenance Phase 3 (decision D1): the published restaurant logo, with the Restonex mark as fallback.
+  return (
+    <Link
+      to={to}
+      aria-label={collapsed ? 'Restonex home' : undefined}
+      className="group flex min-w-0 items-center gap-2.5 rounded-lg"
+    >
+      <BrandMark className="transition-transform duration-300 ease-out group-hover:-rotate-3 motion-reduce:transition-none motion-reduce:group-hover:rotate-0" />
+      {/* Compact: the link keeps its accessible name while only the mark is shown. */}
+      {compact ? <span className="sr-only sm:hidden">Restonex</span> : null}
+      {collapsed ? null : (
+        <span className={compact ? 'hidden min-w-0 sm:block' : 'min-w-0'}>
+          <Wordmark className="block" />
+          {subtitle ? (
+            <span className="mt-1 block truncate text-[0.6875rem] leading-tight text-ink-muted">{subtitle}</span>
+          ) : null}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/**
+ * The Owner-uploaded restaurant logo (Maintenance Phase 3, decision D1), kept separate from the platform brand.
+ * Renders nothing when no logo is published or the image fails to load (unless a fallback is given).
+ */
+export function RestaurantLogo({
+  className,
+  fallback = null,
+  to,
+}: {
+  className?: string;
+  fallback?: ReactNode;
+  /** When given, the logo links there (its alt text names the link). */
+  to?: string;
+}) {
   const branding = useBranding();
   const logoUrl = branding.data?.logoUrl ?? null;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showLogo = logoUrl !== null && logoUrl !== failedUrl;
-  return (
-    <Link to={to} className="group flex min-w-0 items-center gap-3 rounded-lg">
-      {showLogo ? (
-        <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-raised ring-1 ring-line">
-          <img
-            src={logoUrl}
-            alt=""
-            className="size-full object-contain"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => {
-              setFailedUrl(logoUrl);
-            }}
-          />
-        </span>
-      ) : (
-        <BrandMark className="transition-transform duration-300 ease-out group-hover:-rotate-6 motion-reduce:transition-none motion-reduce:group-hover:rotate-0" />
+  if (logoUrl === null || logoUrl === failedUrl) return <>{fallback}</>;
+  const logo = (
+    <span
+      className={cn(
+        'grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-raised ring-1 ring-line',
+        className,
       )}
-      {/* Compact: the link keeps its accessible name while only the logo is shown. */}
-      {compact ? <span className="sr-only sm:hidden">Restonex</span> : null}
-      <span className={compact ? "hidden min-w-0 sm:block" : "min-w-0"}>
-        <span className="block font-display text-base leading-tight font-semibold tracking-tight">
-          Restonex
-        </span>
-        <span className="block truncate text-xs leading-tight text-ink-muted">
-          {subtitle}
-        </span>
-      </span>
+    >
+      <img
+        src={logoUrl}
+        alt="Restaurant logo"
+        className="size-full object-contain"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => {
+          setFailedUrl(logoUrl);
+        }}
+      />
+    </span>
+  );
+  return to === undefined ? (
+    logo
+  ) : (
+    <Link to={to} className="rounded-lg">
+      {logo}
     </Link>
   );
 }

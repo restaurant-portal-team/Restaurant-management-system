@@ -51,13 +51,13 @@ export function NotificationBell() {
           setOpenedAt(open ? null : pathname);
           if (!open) void counts.refetch();
         }}
-        className="relative grid size-11 place-items-center rounded-xl text-ink transition-colors hover:bg-surface-sunken"
+        className="relative grid size-9 place-items-center rounded-lg text-ink transition-colors hover:bg-surface-sunken"
       >
         <Icon name="bell" />
         {unread > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute top-0.5 right-0.5 min-w-5 rounded-full bg-brand-700 px-1 text-center text-[0.6875rem] leading-5 font-semibold text-white tabular-nums"
+            className="absolute -top-0.5 -right-0.5 min-w-[1.125rem] rounded-full bg-brand-600 px-1 text-center text-[0.625rem] leading-[1.125rem] font-semibold text-white tabular-nums ring-2 ring-surface"
           >
             {unread > 99 ? '99+' : unread}
           </span>

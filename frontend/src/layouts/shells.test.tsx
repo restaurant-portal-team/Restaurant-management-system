@@ -73,8 +73,10 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
     const link = compactNames[0]?.closest('a');
     expect(link).toHaveAttribute('href', '/waiter');
     expect(link).toHaveAccessibleName(/^Restonex/);
-    const subtitle = within(link as HTMLElement).getByText('Next-generation restaurant system');
-    expect(subtitle.closest('span.hidden')).not.toBeNull();
+    // MP4: the visible wordmark is hidden below sm; only the mark (plus the sr-only name) shows there.
+    const wordmark = (link as HTMLElement).querySelector('span.hidden');
+    expect(wordmark).not.toBeNull();
+    expect(wordmark).toHaveTextContent('Restonex');
   });
 
   it('F20: /waiter/tables now shows the not-found page instead of a placeholder', async () => {

@@ -20,11 +20,11 @@ export function StatusBadge({ tone, children }: StatusBadgeProps) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold tracking-wide',
+        'inline-flex h-[1.375rem] items-center gap-1.5 rounded-full px-2 text-[0.6875rem] font-semibold whitespace-nowrap',
         tones[tone].badge,
       )}
     >
-      <span className={cn('size-2 rounded-full', tones[tone].dot)} aria-hidden="true" />
+      <span className={cn('size-1.5 rounded-full', tones[tone].dot)} aria-hidden="true" />
       {children}
     </span>
   );

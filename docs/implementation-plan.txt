@@ -2880,6 +2880,100 @@ CLOSURE: Maintenance Phase 3 COMPLETED (application-side scope). Still open and 
   test:db:schema-check stays in Maintenance Phase 5. KNOWN LIMITATIONS above are unchanged.
 COMMIT RECOMMENDATION: feat(images): add s3 image management and staff profiles
 
+MAINTENANCE PHASE 4 | Complete UI/UX modernization and premium visual refinement (frontend only)
+STATUS: PROCESSING - 2026-12-25 (Gate 1 design proposal APPROVED by the human; Gate 2 in progress on the human-prepared
+  branch feature/ui-ux-modernization).
+APPROVED SCOPE (Gate 1, 2026-12-25):
+  - Brand: Concept A "Cloche R" mark and Restonex wordmark (outlined SVG), Ember & Stone palette (primary #C4501A,
+    dark primary #EE8A4E, warm stone neutrals, saffron accent, herb secondary); full, icon-only, horizontal and
+    light/dark variants; favicon. Restonex platform mark stays separate from the Owner-uploaded S3 restaurant logo.
+  - Typography: Inter Variable (UI) and Fraunces Variable (display), self-hosted via @fontsource-variable/inter and
+    @fontsource-variable/fraunces 5.3.2 (approved dependencies; OFL-1.1; no dependencies, no install scripts; lockfile
+    integrity equals the registry; installed with --ignore-scripts --save-exact; npm audit 0).
+  - Authentication: "/" shows the auth page for guests (Sign in default) and redirects sessions to the role home;
+    tabs Sign in / Activate account; no public registration, no backend or auth change; the optional setup-link paste
+    field is NOT approved.
+  - Photography: five Unsplash/Pexels photographs, presented with source URL, photographer, license and optimized
+    size for ONE consolidated approval before any download; self-hosted; carousel with pause control, reduced motion
+    and gradient fallback.
+  - Mandatory: compact layout at 100% zoom (no CSS zoom or scaling), pointer cursor on every enabled interactive
+    control and not-allowed on disabled ones, consistent hover/focus-visible/active/loading/disabled states,
+    collapsible sidebar with accessible tooltips, measured contrast in Light and Dark, S3 image origins and presigned
+    behaviour and CSP unchanged, development text and redundant descriptions removed (validation, warnings,
+    confirmations and empty states kept).
+  - Gates: 2 foundation, brand, auth, shared components, navigation; 3 all pages; 4 regression and visual
+    verification; 5 documentation. Frontend only: no backend, schema, API, RBAC, session, polling, invalidation,
+    idempotency or S3 logic change.
+GATE 2 IMPLEMENTATION (2026-12-25; conditionally accepted by the human, see GATE 2 CLOSEOUT below):
+  - Tokens (src/styles/index.css): Ember brand scale and warm stone neutrals as OKLCH (source HEX kept in comments);
+    measured adjustments: brand-600 #C4501A -> #BD4C18 (#C4501A gave 4.39:1 on the light surface) and light success
+    #2E7D4F -> #287347 (4.31:1 on its 12 percent badge tint). Global pointer / not-allowed cursor contract,
+    focus-visible ring, compact 14 px base, reduced-motion block unchanged.
+  - Brand: src/assets/brand/ (icon, dark, mono, horizontal, horizontal-dark, stacked SVG), public/favicon.svg,
+    layouts/brand.tsx (BrandMark, Wordmark, Brand compact/collapsed, RestaurantLogo, SkipLink). Deviation: the wordmark
+    text in the SVG files is live Fraunces text with a Georgia fallback, not outlined (outlining needs an unapproved
+    tool); the in-app wordmark uses the self-hosted font.
+  - Auth: layouts/auth-layout.tsx, features/auth/auth-showcase.tsx + auth-slides.ts (WAI-ARIA carousel, 6 s
+    crossfade, pause on hover/focus/button, reduced motion = no autoplay, gradient fallback, same-origin images only),
+    routes/login-page.tsx (tabs Sign in default / Activate account info only; login logic and safe return path
+    unchanged), setup-password-page.tsx restyled (logic unchanged). "/" and /login render the auth page; the former
+    landing page (home-page.tsx, its test, features/system/use-health.ts) was removed; 404 stays in RootLayout.
+  - Navigation: staff-shell.tsx (220 px sidebar collapsing to a 64 px rail, remembered in localStorage key
+    restonex-sidebar; 52 px header; Owner restaurant logo shown separately), sidebar-nav.tsx (fixed-position tooltips,
+    aria-hidden, labels kept as sr-only text), lib/sidebar-preference.ts, lib/use-reduced-motion.ts, guest-shell.tsx
+    (restaurant logo leads, Restonex fallback), account-menu.tsx, notification-bell.tsx, root-layout.tsx (no
+    "Development build").
+  - Shared components compacted: button (sizes sm/md/lg, danger variant), card, page-header, form-field, dialog,
+    status-badge, states, theme-toggle, data-table, icon (10 icons added).
+  - Tests: npm run lint PASS; tsc -b PASS; vite build PASS (pre-existing >500 kB chunk warning); vitest 412/412 in
+    39 files (was 404: home-page tests removed with the page; added auth-root 6, sidebar-collapse 2, contrast +2;
+    updated with intent kept: shells compact-brand assertion, AccountMenu visitor test now on the public 404 page).
+  - Measured contrast (WCAG formula on the exact tokens): Light ink 16.50, muted 5.76 (sunken 5.30), danger 5.44,
+    success tint 4.89, warning tint 4.56, info 5.74; Dark ink 16.74, muted 7.23, danger 6.51, success tint 7.04,
+    warning tint 7.64, info 7.84; white on brand-600 4.99; brand-600 on light surface 4.70; brand-400 on dark 7.53.
+  - Browser (Chrome, Vite dev + isolated backend on restaurant_test, S3 disabled, zz-mp4 accounts via the approved
+    relay pattern, deactivated afterwards with 0 live sessions): auth page Light/Dark, tabs, carousel autoplay; owner
+    and waiter sign-in through the real form; sidebar collapse, tooltip and persistence; 29/29 interactive controls
+    with the correct cursor; no console errors; 390 / 768 px frames: no shell overflow, mobile drawer works.
+    Found and fixed: duplicate brand on the mobile auth banner. Recorded for Gate 3: owner "Seven-day sales trend"
+    card still overflows at 390 px (pre-existing page-level issue, already tracked). Limitation: the Chrome window
+    could not be resized on this machine; narrow widths were checked in same-origin iframes.
+GATE 2 CLOSEOUT (2026-12-25; human conditional acceptance with photo approval; final visual acceptance PENDING):
+  - Photographs: the five approved originals were downloaded (Pexels at full size; Unsplash from images.unsplash.com
+    at 3000 px, because unsplash.com answered automated downloads with a browser check that was not bypassed). sharp
+    (existing backend dependency) cropped each to 4:5 around its subject (no face in the chef photo), applied a
+    gentle common grade, stripped all metadata and wrote AVIF + WebP at 1600x2000 and 800x1000 to
+    frontend/src/assets/auth/ (CREDITS.md: photographer, source, licence, processing, original SHA-256). AVIF
+    18-168 kB; WebP 28-388 kB. Deviation: dining-room WebP 1600 is 388 kB (the detailed photo cannot compress
+    further at acceptable quality); WebP is only the fallback for browsers without AVIF.
+  - Integration: auth-slides.ts imports the assets (Vite-bundled, same origin; no runtime third-party request
+    observed in the browser, only the API origin); per-slide focus point for wide banners; first image eager, others
+    lazy; 1600x2000 intrinsic size set.
+  - Legibility measured on the real photos (canvas composite, 95th-percentile background, white text): desktop
+    brand mark >= 8.58, "nex" accent (brand-100) >= 6.28, caption >= 5.76, dots >= 11.10 after strengthening the top
+    scrim (55 -> 72 percent) and adding a corner vignette; compact screens get their own darker scrim (captions
+    >= 6.50).
+  - Browser (desktop 1920 px real viewport): autoplay advances after 6 s; 0.7 s opacity crossfade (mid-fade
+    opacity 0.74 observed); Pause holds the slide, Play resumes; dot navigation and aria-current; inactive slides
+    aria-hidden; live region polite while paused; broken image -> picture removed, gradient and caption remain; no
+    console errors; Light and Dark screenshots taken. Tablet (768) and phone (300-390) were checked in same-origin
+    iframes only (crop, banner height, no overflow): NOT full responsive verification; real-viewport and
+    real-device checks remain with Gate 4 / Maintenance Phase 6. Reduced motion is covered by a unit test (no
+    emulation available in this Chrome session).
+  - Outlined wordmark: done with existing tools only. fontTools 4.61.1 (already installed) read the self-hosted
+    Fraunces Variable WOFF2 through a temporary local brotli shim that calls Node 24's built-in zlib
+    (job-temp script, not added to the project), instanced at wght 600 with GPOS kerning. The three logo SVGs now
+    hold paths instead of <text> (8.8 kB each, was ~25 kB with raw precision) and render identically with no font
+    installed (verified with sharp/librsvg). The light "nex" fill moved to #BD4C18, matching the contrast fix.
+  - Owner-uploaded restaurant logo unchanged (RestaurantLogo, separate from the platform brand). Measured contrast
+    improvements retained.
+  - Targeted tests after integration: eslint (auth, routes, layouts) PASS; tsc -b PASS; vite build PASS; vitest
+    auth-root 8/8 (+2: same-origin photos, alt text and image-failure fallback; reduced-motion no-autoplay),
+    login-page, shells and contrast suites PASS (47/47 across 4 files). The full suite was not rerun (last full run
+    412/412 before this step; only auth files changed since).
+  - MANDATORY GATE 3 CORRECTION: owner dashboard "Seven-day sales trend" card overflows horizontally at 390 px (grid
+    item min-width) - must be fixed in Gate 3.
+
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules
 - Files created/modified: exact paths

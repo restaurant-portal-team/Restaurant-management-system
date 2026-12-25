@@ -4,26 +4,34 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
- * Design tokens (foundation only — the full design system is delivered in F04).
- * Colors use OKLCH for perceptually even light/dark themes.
+ * Restonex design system - "Ember & Stone" (Maintenance Phase 4, approved 2026-12-25).
+ * Fonts are self-hosted (@fontsource-variable, imported in main.tsx): no external runtime requests.
+ * Compactness comes from real sizes (14 px UI text, 36 px controls, 8/12 px radii), never from zoom or scaling.
  */
 @theme {
   --font-sans:
-    'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue',
-    Arial, sans-serif;
+    'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial,
+    sans-serif;
+  /* Staff headings stay in the UI face (compact, operational); the serif is reserved for brand moments. */
   --font-display:
-    'Inter Display', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    'Inter Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
 
-  --color-brand-50: oklch(97.5% 0.015 45);
-  --color-brand-100: oklch(94.5% 0.035 45);
-  --color-brand-200: oklch(88% 0.07 45);
-  --color-brand-300: oklch(80% 0.11 45);
-  --color-brand-400: oklch(71% 0.15 42);
-  --color-brand-500: oklch(64% 0.17 40);
-  --color-brand-600: oklch(56% 0.16 38);
-  --color-brand-700: oklch(47% 0.13 36);
-  --color-brand-800: oklch(38% 0.1 35);
-  --color-brand-900: oklch(30% 0.07 35);
+  /* Ember (brand). 600 is the primary action colour (white text 4.5:1+); 400 is the dark-theme accent. */
+  --color-brand-50: oklch(97.00% 0.0143 57.59); /* #fdf3ec */
+  --color-brand-100: oklch(93.11% 0.0341 55.93); /* #fbe3d3 */
+  --color-brand-200: oklch(85.25% 0.0737 53.06); /* #f6c2a2 */
+  --color-brand-300: oklch(78.69% 0.1099 51.39); /* #f2a577 */
+  --color-brand-400: oklch(72.96% 0.1431 49.92); /* #ee8a4e */
+  --color-brand-500: oklch(65.09% 0.1680 43.66); /* #e0662a */
+  --color-brand-600: oklch(55.98% 0.1577 41.52); /* #bd4c18 */
+  --color-brand-700: oklch(49.98% 0.1420 40.14); /* #a33f16 */
+  --color-brand-800: oklch(42.10% 0.1146 40.04); /* #7f3214 */
+  --color-brand-900: oklch(34.54% 0.0884 40.64); /* #5e2610 */
+  --color-brand-950: oklch(25.46% 0.0598 40.31); /* #3a170a */
+
+  --color-saffron: oklch(76.40% 0.1416 72.22); /* #e9a23b */
+  --color-herb: oklch(47.94% 0.0780 161.08); /* #2f6b4f */
 
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
@@ -31,20 +39,29 @@
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
 
   /* Status colours are themed (see :root) so text stays WCAG AA in light and dark mode. */
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-info: var(--info);
 
-  --radius-card: 1.25rem;
-  --shadow-card: 0 1px 2px oklch(20% 0.02 40 / 6%), 0 8px 24px -8px oklch(20% 0.02 40 / 12%);
+  /* Compact radii: controls 8 px (rounded-lg / rounded-xl), tiles 12 px (rounded-2xl), cards 12 px. */
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.75rem;
+  --radius-card: 0.75rem;
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 5%), 0 4px 14px -6px rgb(28 25 23 / 10%);
+  --shadow-pop: 0 2px 6px rgb(28 25 23 / 8%), 0 16px 40px -12px rgb(28 25 23 / 28%);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --animate-fade-up: fade-up 480ms var(--ease-out-soft) both;
+  --animate-fade-up: fade-up 220ms var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 160ms ease-out both;
+  --animate-scale-in: scale-in 180ms var(--ease-out-soft) both;
   --animate-pulse-dot: pulse-dot 1.8s ease-in-out infinite;
-  --animate-slide-in-left: slide-in-left 280ms var(--ease-out-soft) both;
+  --animate-slide-in-left: slide-in-left 240ms var(--ease-out-soft) both;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
 
   @keyframes slide-in-left {
     from {
@@ -58,11 +75,40 @@
   @keyframes fade-up {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(6px);
     }
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: 100% 0;
+    }
+    100% {
+      background-position: -100% 0;
     }
   }
 
@@ -80,29 +126,33 @@
 @layer base {
   :root {
     color-scheme: light;
-    --surface: oklch(98.6% 0.006 70);
-    --surface-raised: oklch(100% 0 0);
-    --surface-sunken: oklch(96% 0.01 70);
-    --ink: oklch(22% 0.02 45);
-    --ink-muted: oklch(48% 0.02 45);
-    --line: oklch(90% 0.012 60);
-    --success: oklch(50% 0.13 155);
-    --warning: oklch(50% 0.12 65);
-    --danger: oklch(52% 0.19 27);
+    --surface: oklch(97.98% 0.0045 78.30); /* #faf8f5 */
+    --surface-raised: oklch(100.00% 0.0000 0.00); /* #ffffff */
+    --surface-sunken: oklch(95.13% 0.0097 72.66); /* #f3eee8 */
+    --ink: oklch(21.61% 0.0061 56.04); /* #1c1917 */
+    --ink-muted: oklch(49.63% 0.0121 67.54); /* #67615b */
+    --line: oklch(91.25% 0.0115 71.89); /* #e7e1da */
+    --line-strong: oklch(85.53% 0.0152 70.86); /* #d6cec5 */
+    --success: oklch(49.70% 0.1021 154.23); /* #287347 */
+    --warning: oklch(53.33% 0.1160 64.51); /* #9a5c0c */
+    --danger: oklch(54.42% 0.1781 27.63); /* #c2362f */
+    --info: oklch(51.05% 0.1189 252.77); /* #2d68a8 */
   }
 
   /* Dark tokens follow <html data-theme='dark'> (set by public/theme-init.js and lib/theme.ts: Light, Dark or System). */
   :root[data-theme='dark'] {
     color-scheme: dark;
-    --surface: oklch(17% 0.012 45);
-    --surface-raised: oklch(21% 0.014 45);
-    --surface-sunken: oklch(14.5% 0.01 45);
-    --ink: oklch(95% 0.008 70);
-    --ink-muted: oklch(72% 0.015 60);
-    --line: oklch(30% 0.015 45);
-    --success: oklch(76% 0.15 155);
-    --warning: oklch(82% 0.14 80);
-    --danger: oklch(72% 0.16 25);
+    --surface: oklch(17.84% 0.0026 67.66); /* #121110 */
+    --surface-raised: oklch(21.06% 0.0050 67.55); /* #1a1816 */
+    --surface-sunken: oklch(15.51% 0.0027 67.63); /* #0d0c0b */
+    --ink: oklch(95.91% 0.0074 80.72); /* #f4f1ec */
+    --ink-muted: oklch(70.70% 0.0148 67.59); /* #a79f97 */
+    --line: oklch(28.79% 0.0093 67.45); /* #2e2a26 */
+    --line-strong: oklch(34.41% 0.0111 67.45); /* #3d3833 */
+    --success: oklch(76.14% 0.1378 154.82); /* #5fcb8a */
+    --warning: oklch(81.14% 0.1329 78.23); /* #f0b653 */
+    --danger: oklch(71.23% 0.1470 26.39); /* #f07a70 */
+    --info: oklch(74.50% 0.0993 253.21); /* #7fb0ea */
   }
 
   html {
@@ -111,13 +161,47 @@
   }
 
   body {
-    @apply bg-surface font-sans text-ink antialiased;
+    @apply bg-surface font-sans text-sm text-ink antialiased;
     min-height: 100dvh;
+    line-height: 1.45;
+    font-feature-settings: 'cv11', 'ss03';
+  }
+
+  /* Interaction contract: every enabled interactive control shows a pointer; disabled ones show not-allowed. */
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']),
+  [role='menuitem']:not([aria-disabled='true']),
+  [role='option']:not([aria-disabled='true']),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  input[type='file']:not(:disabled),
+  input[type='range']:not(:disabled),
+  input[type='color']:not(:disabled),
+  input[type='submit']:not(:disabled),
+  input[type='button']:not(:disabled),
+  input[type='reset']:not(:disabled),
+  label:has(> input[type='checkbox']:not(:disabled)),
+  label:has(> input[type='radio']:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled='true'],
+  label:has(> input:disabled) {
+    cursor: not-allowed;
   }
 
   :focus-visible {
     outline: 2px solid var(--color-brand-500);
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-brand-400) 35%, transparent);
   }
 
   /* Respect users who prefer reduced motion. */
@@ -130,5 +214,18 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+@layer components {
+  /* Loading placeholder with a soft sweep (the reduced-motion rule above stops it). */
+  .skeleton-shimmer {
+    background-image: linear-gradient(
+      90deg,
+      var(--surface-sunken) 0%,
+      color-mix(in srgb, var(--surface-sunken) 55%, var(--surface-raised)) 50%,
+      var(--surface-sunken) 100%
+    );
+    background-size: 200% 100%;
   }
 }

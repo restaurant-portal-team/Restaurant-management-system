@@ -26,8 +26,8 @@ export function RequireAuth({ roles }: RequireAuthProps) {
   if (session.isError) {
     return (
       <div role="alert" className="mx-auto max-w-md py-16 text-center">
-        <h1 className="font-display text-xl font-semibold">We could not check your session</h1>
-        <p className="mt-2 text-sm text-ink-muted">Make sure the backend is running, then refresh the page.</p>
+        <h1 className="text-lg font-semibold">We could not check your session</h1>
+        <p className="mt-1.5 text-sm text-ink-muted">Please check your connection and refresh the page.</p>
       </div>
     );
   }

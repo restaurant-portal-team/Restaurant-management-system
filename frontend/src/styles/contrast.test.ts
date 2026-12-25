@@ -118,4 +118,28 @@ describe('theme contrast (WCAG AA, 4.5:1 for normal text)', () => {
       expect(contrast(color, over(color, 0.12, raised)), status).toBeGreaterThanOrEqual(4.5);
     }
   });
+it.each([
+    ['light', light],
+    ['dark', dark],
+  ] as const)('MP4 %s theme: info text, ink on the tooltip and muted text on hover rows', (_name, t) => {
+    const raised = get(t, 'surface-raised');
+    const info = get(t, 'info');
+    expect(contrast(info, raised), 'info').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(info, over(info, 0.12, raised)), 'info tint').toBeGreaterThanOrEqual(4.5);
+    // Collapsed-sidebar tooltip: surface-coloured text on an ink background.
+    expect(contrast(get(t, 'surface'), get(t, 'ink')), 'tooltip').toBeGreaterThanOrEqual(7);
+    const hoverRow = over(get(t, 'surface-sunken'), 0.5, raised);
+    expect(contrast(get(t, 'ink-muted'), hoverRow), 'muted on hover row').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('MP4: wordmark and brand accents (brand-600 light, brand-400 dark) and the active-tab text', () => {
+    expect(contrast(get(light, 'color-brand-600'), get(light, 'surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get(light, 'color-brand-600'), get(light, 'surface-raised'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get(dark, 'color-brand-400'), get(dark, 'surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get(dark, 'color-brand-400'), get(dark, 'surface-raised'))).toBeGreaterThanOrEqual(4.5);
+    // Empty-state icon chips: brand-700 on brand-50 (light), brand-200 on brand-900/40 (dark).
+    expect(contrast(get(light, 'color-brand-700'), get(light, 'color-brand-50'))).toBeGreaterThanOrEqual(4.5);
+    const darkChip = over(get(dark, 'color-brand-900'), 0.4, get(dark, 'surface-raised'));
+    expect(contrast(get(dark, 'color-brand-200'), darkChip)).toBeGreaterThanOrEqual(4.5);
+  });
 });

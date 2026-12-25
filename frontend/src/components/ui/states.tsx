@@ -18,16 +18,16 @@ export function EmptyState({ title, description, icon = 'sparkle', action, class
   return (
     <div
       className={cn(
-        'flex animate-fade-up flex-col items-center rounded-(--radius-card) border border-dashed border-line px-6 py-14 text-center',
+        'flex animate-fade-up flex-col items-center rounded-(--radius-card) border border-dashed border-line-strong px-6 py-10 text-center',
         className,
       )}
     >
-      <span className="grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">
-        <Icon name={icon} className="size-6" />
+      <span className="grid size-10 place-items-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">
+        <Icon name={icon} className="size-5" />
       </span>
-      <h2 className="mt-4 font-display text-lg font-semibold">{title}</h2>
+      <h2 className="mt-3 text-[0.9375rem] font-semibold">{title}</h2>
       {description ? <p className="mt-1 max-w-md text-sm text-pretty text-ink-muted">{description}</p> : null}
-      {action ? <div className="mt-6">{action}</div> : null}
+      {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );
 }
@@ -51,17 +51,17 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        'flex flex-col items-center rounded-(--radius-card) border border-danger/30 bg-danger/6 px-6 py-12 text-center',
+        'flex flex-col items-center rounded-(--radius-card) border border-danger/30 bg-danger/6 px-6 py-10 text-center',
         className,
       )}
     >
-      <span className="grid size-12 place-items-center rounded-2xl bg-danger/12 text-danger">
-        <Icon name="alert" className="size-6" />
+      <span className="grid size-10 place-items-center rounded-2xl bg-danger/12 text-danger">
+        <Icon name="alert" className="size-5" />
       </span>
-      <h2 className="mt-4 font-display text-lg font-semibold">{title}</h2>
+      <h2 className="mt-3 text-[0.9375rem] font-semibold">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-pretty text-ink-muted">{message}</p>
       {onRetry ? (
-        <Button variant="secondary" className="mt-6" onClick={onRetry}>
+        <Button variant="secondary" className="mt-5" onClick={onRetry}>
           Try again
         </Button>
       ) : null}
@@ -72,7 +72,7 @@ export function ErrorState({
 /** Centered spinner with a visible label, for whole-section loading. */
 export function LoadingState({ label = 'Loading', className }: { label?: string; className?: string }) {
   return (
-    <div className={cn('flex min-h-48 flex-col items-center justify-center gap-3 text-ink-muted', className)}>
+    <div className={cn('flex min-h-40 flex-col items-center justify-center gap-2.5 text-ink-muted', className)}>
       <Spinner label={label} />
       <p aria-hidden="true" className="text-sm">
         {label}…
