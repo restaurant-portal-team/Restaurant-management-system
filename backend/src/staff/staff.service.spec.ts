@@ -117,22 +117,56 @@ describe('StaffService', () => {
     );
   });
 
-  it('completeSetup: rolls back the activation when the token was replaced in between', async () => {
+  // A concurrent replacement (regenerated link or e-mail change) expires the old link with the REPLACING request's
+  // own time. It is applied deterministically right before the claim, at a fixed offset from the claim time; the
+  // claim must refuse whether that time lies before, at or after the moment the setup request read the token.
+  it.each([
+    ['before', -60_000],
+    ['at', 0],
+    ['1 ms after', 1],
+    ['1 s after', 1_000],
+  ])('completeSetup: rolls back the activation when the token was replaced in between (%s the claim time)', async (_label, offsetMs) => {
     const { staff: view, setup } = await staff.create({ fullName: 'A', email: 'a@example.com', role: 'WAITER' }, OWNER);
     const original = db.staffSetupToken.updateMany.bind(db.staffSetupToken);
-    // Simulate a concurrent regeneration that expires the token right before the claim.
+    let replaced = false;
     db.staffSetupToken.updateMany = (args) => {
-      for (const t of db.tokens) t.expiresAt = new Date(Date.now() - 1);
+      const claimAt = (args.data as { usedAt?: Date }).usedAt;
+      if (claimAt instanceof Date && !replaced) {
+        replaced = true;
+        for (const t of db.tokens) t.expiresAt = new Date(claimAt.getTime() + offsetMs);
+      }
       return original(args);
     };
     await expect(staff.completeSetup(tokenOf(setup.url), 'a long enough password')).rejects.toBeInstanceOf(
       BadRequestException,
     );
+    expect(replaced).toBe(true);
     expect(db.users.find((u) => u.id === view.id)).toMatchObject({
       isActive: false,
       passwordHash: null,
       activatedAt: null,
     });
+    expect(db.tokens.every((t) => t.usedAt === null)).toBe(true);
+  });
+
+  it('completeSetup: refuses an expired link and a second activation with the same link', async () => {
+    const { staff: view, setup } = await staff.create({ fullName: 'A', email: 'a@example.com', role: 'WAITER' }, OWNER);
+    const token = db.tokens[0];
+    if (!token) throw new Error('no token');
+    const validUntil = token.expiresAt;
+    token.expiresAt = new Date(Date.now() - 1);
+    await expect(staff.completeSetup(tokenOf(setup.url), 'a long enough password')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(db.users.find((u) => u.id === view.id)?.isActive).toBe(false);
+    token.expiresAt = validUntil;
+    await staff.completeSetup(tokenOf(setup.url), 'a long enough password');
+    expect(db.users.find((u) => u.id === view.id)?.isActive).toBe(true);
+    const hashAfterFirst = db.users.find((u) => u.id === view.id)?.passwordHash;
+    await expect(staff.completeSetup(tokenOf(setup.url), 'another long password')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(db.users.find((u) => u.id === view.id)?.passwordHash).toBe(hashAfterFirst);
   });
 
   it('update: rejects empty updates and unknown/OWNER targets', async () => {

@@ -33,7 +33,8 @@
     "db:migrate:status": "prisma migrate status",
     "db:migrate:check-shadow": "npm run db:assert-isolation && prisma migrate diff --config prisma.shadow-check.config.ts --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
     "db:migrate:deploy": "npm run db:assert-isolation && prisma migrate deploy",
-    "auth:bootstrap-owner": "node scripts/auth/bootstrap-owner.ts"
+    "auth:bootstrap-owner": "node scripts/auth/bootstrap-owner.ts",
+    "seed:demo": "node dist/seed/demo-seed.main.js"
   },
   "dependencies": {
     "@aws-sdk/client-sqs": "3.1197.0",

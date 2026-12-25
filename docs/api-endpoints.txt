@@ -814,6 +814,45 @@ FRONTEND CONSUMER: features/orders/order-detail-dialog.tsx on /owner/orders
 TEST EVIDENCE: as above.
 NOTES / CHANGE HISTORY: 2026-12-24 created in F15. Paying an order is F16.
 
+FEATURE ID: F21 (D3 - approved 2026-12-25)
+METHOD + PATH: POST /api/v1/orders/:id/cancel
+STATUS: IMPLEMENTED - offline, isolated live (restaurant_test), authenticated API harness and browser PASS 2026-12-25.
+        No migration, permission change or dependency (uses the existing cancelled_by_id / cancelled_at / cancel_reason
+        columns and CHECK constraints). F21 itself stays PROCESSING until final human acceptance.
+AUTH / ROLES: session required (401); OWNER only - KITCHEN_STAFF and WAITER 403 (RolesGuard). Allowed Origin required
+        (403, CSRF). Throttle 30 requests per minute (429). Any active owner may cancel any PENDING order.
+REQUEST DTO / VALIDATION: :id must be a UUID (400). Body {"reason": string}; unknown fields 400. The reason is NFC-
+        normalized, trimmed and whitespace-collapsed, must then be 3-300 code points, and control characters are refused
+        (400 "Enter a reason of 3 to 300 characters without control characters."). Validation runs before any database work.
+RULES: PENDING only - not accepted, no inventory deduction, UNPAID, not cancelled. One READ COMMITTED transaction with
+        lock_timeout 3s: the order row is locked FOR UPDATE, then a conditional update (status PENDING ...) sets CANCELLED,
+        cancelled_by_id, cancelled_at (UTC), cancel_reason and version + 1. Nothing is deleted; items, price snapshots,
+        ingredient requirements and history are kept; no inventory movement and no payment is written. Kitchen acceptance
+        locks the same row, so exactly one of cancel / accept wins. IDEMPOTENCY: the same owner with the same normalized
+        reason on an already cancelled order -> 200 replayed=true with nothing changed (no new timestamp, actor, version
+        or audit line); a different reason or another owner -> 409, never overwritten.
+SUCCESS RESPONSE: 200 {"order": owner order detail (as GET /api/v1/orders/:id), "replayed": boolean}.
+        Cache-Control: no-store.
+ERROR RESPONSES: 400; 401; 403 (role or Origin); 404 "Order not found."; 409 "Order #N has already been accepted by the
+        kitchen and can no longer be cancelled." / already cancelled; 429; 503 "The order is busy. Try again in a moment."
+        (lock timeout or serialization). Error bodies never contain SQL, stack traces or the reason.
+AUDIT: order_cancelled order=<id> actor=<id> [request id] after commit; rejections log order_cancel_rejected with a reason
+        code. The cancellation reason, credentials, tokens and customer data are never logged.
+VISIBILITY: guests see only the CANCELLED status in POST /api/v1/orders/track (no actor or reason); kitchen and waiter
+        lists drop the order; billing refuses it (409); the reason and actor appear only in the owner detail.
+BACKEND CONTROLLER / SERVICE: order-views.controller.ts (OWNER) -> orders/order-cancel.service.ts; DTO
+        orders/dto/cancel-order.dto.ts
+FRONTEND CONSUMER: features/orders/cancel-order-panel.tsx inside order-detail-dialog.tsx on /owner/orders (shown only for
+        PENDING; two-step confirm with a required reason); order-views-api.ts cancelOrder, use-order-views.ts
+        useCancelOrder (refreshes orders, dashboards, billing and kitchen queries).
+TEST EVIDENCE: unit order-cancel.service.spec.ts 21/21; e2e order-cancel.e2e-spec.ts 8/8; isolated live
+        test/db-isolated/f21-order-cancel.db-spec.ts 8/8 (both race scenarios, 10 concurrent races, 8 identical concurrent
+        requests, lock timeout 503); frontend order-cancel.test.tsx 6/6; authenticated API harness 77/77 (RBAC matrix
+        49 routes / 171 cells, 5 HTTP races); browser: cancel, guest CANCELLED tracking, kitchen queue, stale 409 after
+        kitchen acceptance, keyboard, light/dark/system, strict CSP - all 2026-12-25.
+NOTES / CHANGE HISTORY: 2026-12-25 created in F21 (decision D3: PENDING-only cancellation). Refunds are out of scope:
+        paid orders cannot be cancelled.
+
 FEATURE ID: F15
 METHOD + PATH: POST /api/v1/orders/track
 STATUS: IMPLEMENTED - offline, live (restaurant_test) and browser tests PASS 2026-12-24. No migration.
@@ -1099,6 +1138,7 @@ F14  POST   /api/v1/orders/:id/mark-served      IMPLEMENTED (offline + live + br
 F15  GET    /api/v1/orders                      IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F15  GET    /api/v1/orders/:id                  IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F15  POST   /api/v1/orders/track                IMPLEMENTED (offline, live, browser PASS 2026-12-24)
+F21  POST   /api/v1/orders/:id/cancel           IMPLEMENTED (offline, live, API harness, browser PASS 2026-12-25)
 F16  GET    /api/v1/billing/orders              IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F16  GET    /api/v1/orders/:id/bill             IMPLEMENTED (offline, live, browser PASS 2026-12-24)
 F16  POST   /api/v1/orders/:id/payments         IMPLEMENTED (offline, live, browser PASS 2026-12-24)
@@ -1117,6 +1157,7 @@ OPEN CONTRACT DECISIONS
   [RESOLVED F06 2026-12-02] Table verification: per-table opaque ordering token in /menu#table=<token> (QR), hash-only
   storage, validated server-side by resolveOrderableTable inside the F11 order transaction. Guest permissions: F11.
   [IMPLEMENTED F11 2026-12-21] Guest permissions: place an order for the scanned table only; no order reads in F11.
-- Decide order cancellation and refund policies before adding endpoints.
+- [RESOLVED F21 D3 2026-12-25] Owner cancellation of PENDING orders only: POST /api/v1/orders/:id/cancel. Refunds: none
+  (paid orders cannot be cancelled).
 - [RESOLVED F05 S1/S2] Staff setup invitation: one-time link shown to the Owner, shared manually; 24 h, single-use.
 - Determine how kitchen orders are filtered by status and how paginated lists work.

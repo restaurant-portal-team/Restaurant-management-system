@@ -1,6 +1,6 @@
 /**
  * In-memory stand-in for the Prisma calls used by AuthService, SessionService and StaffService.
- * Supports exactly the query shapes those services use (equality, null, in, not, gt) and emulates
+ * Supports exactly the query shapes those services use (equality, null, equals, in, not, gt) and emulates
  * transaction rollback by restoring a snapshot when the callback throws. No database is touched.
  *
  * Concurrency and real constraint behaviour are verified separately against PostgreSQL
@@ -29,6 +29,7 @@ function matchCondition(value: unknown, condition: unknown): boolean {
   if (condition instanceof Date) return value instanceof Date && value.getTime() === condition.getTime();
   if (typeof condition === 'object') {
     const c = condition as Record<string, unknown>;
+    if ('equals' in c && !matchCondition(value, c.equals)) return false;
     if ('in' in c && !(c.in as unknown[]).includes(value)) return false;
     if ('not' in c) {
       if (c.not === null ? value === null || value === undefined : matchCondition(value, c.not)) return false;

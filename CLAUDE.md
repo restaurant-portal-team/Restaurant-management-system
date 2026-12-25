@@ -21,7 +21,7 @@ MANDATORY START OF EVERY NEW SESSION — READ-ONLY
 2. Inspect repository tree, frontend routes/components, backend modules/controllers/services/guards, Prisma schema/migrations, env examples, scripts and tests. Read all relevant source; avoid blindly dumping generated/vendor folders (node_modules, dist, .git).
 3. Verify completed features against actual code and existing test evidence; distinguish VERIFIED, UNVERIFIED and discrepancies. Do not assume plan status alone proves working behavior.
 4. Identify any PROCESSING feature first; continue it before picking a new PENDING feature, subject to human approval. Otherwise choose the earliest dependency-ready PENDING feature.
-5. Do not change any file, install packages, run migrations or execute mutating commands during inspection. Read-only commands are allowed. Ask before any command with side effects.
+5. Do not change any file, install packages, run migrations or execute mutating commands during inspection. Read-only non-Git commands are allowed (no Git command of any kind). Ask before any command with side effects.
 6. Summarize architecture, verified COMPLETED features, PROCESSING work, risks, next feature and affected files.
 
 PROTECT COMPLETED FEATURES
@@ -58,7 +58,14 @@ DOCUMENTATION AND STATUS UPDATE AFTER EACH FEATURE
 - Provide concise feature completion report, tests PASS/FAIL/NOT RUN, files changed, API changes, regression checks and blockers. Suggest next feature by NAME ONLY; do not begin it.
 
 GIT: HUMAN-ONLY, ABSOLUTE RULE
-NEVER execute git add, git add ., git commit, git push, git pull, git checkout, git switch, git merge, git rebase, git reset, git stash, git clean, git tag, or ANY git command that changes repository state/history. Do not stage files, create commits or branches, or push code. The HUMAN alone performs Git operations. Read-only git status/log/diff are allowed during inspection. After a meaningful, verified feature checkpoint, say whether it is a good time to commit and suggest exactly one SHORT, UNIQUE, PROFESSIONAL commit message (e.g. feat(kitchen): add order acceptance workflow). Never claim a commit happened.
+NEVER execute git add, git add ., git commit, git push, git pull, git checkout, git switch, git merge, git rebase, git reset, git stash, git clean, git tag, or ANY git command that changes repository state/history. Do not stage files, create commits or branches, or push code. The HUMAN alone performs Git operations. No Git command may be executed, including read-only inspection commands. After a meaningful, verified feature checkpoint, say whether it is a good time to commit and suggest exactly one SHORT, UNIQUE, PROFESSIONAL commit message (e.g. feat(kitchen): add order acceptance workflow). Never claim a commit happened.
+
+GIT REINFORCEMENT (human instruction, F21 closeout 2026-12-25; applies to every section of this file):
+- Never execute any Git command, including read-only commands (status, diff, log, show, ls-files, check-ignore).
+- Never append or chain a Git command to any other shell command.
+- All Git operations are performed exclusively by the human owner.
+- Inspect every proposed shell command for accidental Git usage before executing it. Use file-based checks (for example SHA-256 manifests) instead of Git.
+
 
 COMMUNICATION / FIRST RESPONSE FORMAT
 Use Roman Urdu for explanations to the human; English for code, file contents and API naming. Be clear, practical and concise. First response after inspection MUST contain:
@@ -656,7 +663,7 @@ Never overwrite another developer's work or completion records.
 
 If a merge conflict or contradictory progress record is detected, STOP and request human resolution.
 
-You are allowed to execute READ-ONLY Git inspection commands, including:
+You are NOT allowed to execute any Git command, including read-only inspection commands such as:
 
 - `git status`
 - `git ls-files`
@@ -664,6 +671,8 @@ You are allowed to execute READ-ONLY Git inspection commands, including:
 - `git diff`
 - `git log`
 - `git show`
+
+Use file-based checks (for example SHA-256 manifests or node scripts) instead.
 
 You are NOT authorized to execute Git-modifying commands, including:
 

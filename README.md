@@ -14,8 +14,12 @@ Single-restaurant management web app with role-specific workspaces (Owner, Kitch
 .
 ├── frontend/   React app (port 5173)
 ├── backend/    NestJS API (port 3000, prefix /api/v1) + Prisma
-└── docs/       Planning docs, progress tracker and endpoint list (Git-tracked)
+├── lambda/     F17 low-stock email consumer (removal planned; see docs/handover.md)
+└── docs/       Planning docs, progress tracker, endpoint lists and handover guide (Git-tracked)
 ```
+
+**Start here for a handover:** [`docs/handover.md`](docs/handover.md) (architecture, role workflows, security controls,
+known limitations and the remaining maintenance sequence). This README holds the setup and operating procedures.
 
 > Scope note: this repository covers application development and local testing only.
 > Containerisation, infrastructure, CI/CD and deployment are owned by the human developer.
@@ -148,6 +152,37 @@ npm run dev            # http://localhost:5173
 | `npm run test:db:schema-check` | Fresh-schema verification on the disposable `restaurant_schema_check` database only (section 6.7.2): guarded reset, real `prisma migrate deploy`, schema/CHECK/emptiness checks | **Yes — drops and rebuilds schema `public` of `restaurant_schema_check` only** |
 | `npm run unicode:generate`    | Regenerates the PostgreSQL 17 case table used for name keys (section 6.6); offline | No |
 | `npm run auth:bootstrap-owner` | Interactive: creates the first Owner account (section 7.1); refuses if one exists | **Yes — one `users` row** |
+| `npm run seed:demo -- ...` | Dev-only demo data (F21): "Demo" ingredients, categories, dishes with recipes, tables and two pending staff (section 5.1) | **Yes — only after the allowlist, identity and confirmation checks** |
+
+### 5.1 Demo seed (F21)
+
+Creates clearly identifiable demonstration data through the application's own services (same validation, row locks,
+audit log lines and `INITIAL_STOCK` inventory movements as the Owner pages): 8 "Demo" ingredients with stock, 3 "Demo"
+categories, 5 "Demo" dishes with recipes (put on the menu only after their recipe exists), tables 8101-8104 labelled
+`Demo`, and two **pending** staff accounts (`demo.kitchen@example.test`, `demo.waiter@example.test`, reserved domain).
+
+```powershell
+cd backend
+npm run build
+npm run seed:demo -- --database=restaurant_test --owner-id=<id of an ACTIVE owner> --confirm=restaurant_test
+```
+
+- **Fails closed (exit 1, nothing written):** `NODE_ENV=production`; a database outside the allowlist
+  (`restaurant_test`, `restaurant_dev`); `--confirm` not repeating the database name; a connection that is not
+  `restaurant_app` on that database; an owner id that is not an active Owner; any existing record that would have to be
+  changed (for example a non-demo table using 8101-8104, an archived demo ingredient, a demo email with another role).
+- **Idempotent:** existing demo records are skipped and never modified; running it again creates nothing. Each service call
+  commits on its own, so an interrupted run is completed by running it again (a dish left without its recipe gets the
+  recipe and is then put on the menu). A demo record that differs from the seed definition (price, category, description,
+  recipe or ingredient minimum) is refused instead of reused. Nothing is ever deleted.
+- **No credentials:** no password, token or link is created for anyone to use. Ordering links and staff setup links that
+  the services return are discarded; issue them from **Tables** (New link) and **Staff Management** (New setup link). The
+  staff accounts are activated through the normal setup-link page. Stock emails are forced off for the seed process.
+- It reads `DATABASE_URL` from `backend/.env` and replaces only the database name; it prints counts, never URLs.
+  `NODE_ENV=production` in the shell **or** in `backend/.env` refuses. Before any application code starts, a read-only
+  preflight checks the database, role and owner; only then is the seed's own minimal Nest context (`DemoSeedModule`:
+  Prisma plus the five services, no stock-alert reconciler, outbox relay, guards or controllers) created.
+- Running it against `restaurant_dev` is the developer's decision (Claude only ran it on `restaurant_test`).
 
 ### Shadow-database safety (defense-in-depth, not an absolute guarantee)
 
@@ -339,6 +374,9 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
   chain is used. An email goes to the one active Owner about two minutes after the change. With no Owner, or more than one, nothing
   is sent and an error is logged.
 - **Consumer, AWS requirements, permissions and failure handling:** `lambda/low-stock-notifier/README.md`.
+- **Planned removal:** the application-side Lambda/SQS/SES email integration is scheduled for permanent removal in a
+  separate approved maintenance task (F17 AWS Gate 5 will not be implemented). Keep `STOCK_EMAIL_ENABLED=false`; the
+  in-app alerts are not affected.
 - **Do not edit stock directly in the database.** A check at startup and every 5 minutes corrects the alerts, but it cannot
   know what happened in between and sends no email for alerts it opens.
 - **After pulling F17 (both laptops):** stop the backend and follow `docs/implementation-plan.txt`, F17, "GATE 2 PROCEDURE"
@@ -372,7 +410,72 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
 - **Refresh:** every 30 seconds while the tab is visible, and when it becomes visible again. Metric definitions:
   `docs/implementation-plan.txt`, PHASE 18.
 
-## 8. Git hygiene
+### 7.6 Inventory, menu, ordering, kitchen, serving and billing (F07-F16)
+
+Full contracts (roles, validation, responses, errors) are in `docs/api-endpoints.txt`; this is the operating summary.
+
+| Feature | Who | What the server guarantees |
+| ------- | --- | -------------------------- |
+| F07 Ingredients | Owner | Units g / ml / pcs, minimum stock, NFC names unique per key; archive instead of delete |
+| F08 Stock adjustments | Owner | `Idempotency-Key` per submission, optimistic stock version, append-only movement ledger, no negative stock |
+| F09 Menu | Owner; public menu for guests | Categories and dishes with server prices; public `GET /menu` shows only public fields (no recipes or stock) |
+| F10 Recipes | Owner | A dish can be available only with a recipe; an empty recipe takes it off the menu |
+| F11 Customer ordering | Guests with a table link | Table token verified; totals computed from database prices; per-order tracking token (hash stored) |
+| F12 Kitchen acceptance | Kitchen | PENDING -> PREPARING under a row lock; recipe stock deducted exactly once, or refused with an insufficient-stock error |
+| F13 Ready | Kitchen | PREPARING -> READY; duplicate or concurrent clicks cannot repeat it |
+| F14 Serving | Waiter | READY -> SERVED with the serving waiter recorded; a second waiter gets 409 |
+| F15 Order views | Owner, kitchen, waiter; guests via tracking tokens | Role-filtered lists and details; guests see only orders whose tokens they hold |
+| F16 Billing | Owner | Cash payment only after SERVED; one payment per order; discount and actor recorded; no edit or delete in the app |
+| F21 Cancellation | Owner | PENDING only, reason required (3-300); history kept; no stock or payment change |
+
+Staff lists refresh every 10 seconds while visible; dashboards and the stock-alert bell every 30 seconds.
+**Order cancellation (F21 D3):** in the Owner order dialog (**All Orders** -> View), shown only while the order waits for
+the kitchen; `POST /api/v1/orders/:id/cancel`. Guests then see "cancelled" when tracking; kitchen and waiter lists drop it.
+
+### 7.7 Kitchen dashboard (F19)
+
+- **Route:** `/kitchen` (Kitchen staff only; `GET /api/v1/dashboard/kitchen`). Pending, preparing and ready counts, orders
+  made ready today (business day) and the eight longest-waiting pending/preparing orders. No prices or payment data.
+
+### 7.8 Waiter dashboard (F20)
+
+- **Route:** `/waiter` (Waiters only; `GET /api/v1/dashboard/waiter`). Ready to serve, active orders (pending + preparing +
+  ready), pending, preparing, active tables (tables with an active order, not physical occupancy) and "Served by you
+  today" (always the signed-in waiter; no waiter id is accepted from the browser). The ready list serves through the F14
+  dialog and endpoint, then re-reads the figures (no optimistic counts).
+
+## 8. Theme (Light / Dark / System)
+
+- Every page has the **Colour theme** control (Light, Dark, System) in its header. System follows the operating system and
+  changes with it; Light or Dark is remembered in `localStorage` (key `restonex-theme`, the preference word only).
+- `frontend/public/theme-init.js` (a same-origin script in `<head>`, no inline script, so no CSP exception) applies the
+  theme before the app starts; `src/lib/theme.ts` keeps it in step across tabs.
+- Colours come from semantic tokens in `src/styles/index.css` (`:root` and `:root[data-theme='dark']`); Tailwind's
+  `dark:` variant follows the same attribute. Use tokens, never hard-coded colours, in new components.
+- Page-level visual consistency, first-paint flash and real-device checks are scheduled for the UI/UX modernization task.
+
+## 9. Testing procedures
+
+| Suite | Command (folder) | Database | Notes |
+| ----- | ---------------- | -------- | ----- |
+| Backend unit | `npm test` (backend) | none | Set `PRISMA_SCHEMA_ENGINE_BINARY` to the verified engine, or 4 engine safeguard tests fail |
+| Backend e2e | `npm run test:e2e` (backend) | none (mocked) | HTTP contracts, RBAC, validation, throttling |
+| Isolated live | `npm run test:db:isolated` (backend) | `restaurant_test` | Commits throw-away rows and keeps its fixtures by design; reserves tables 8999 and 9000-9999 |
+| Dev live | `npm run test:db` (backend) | `restaurant_dev` | Rollback-only, but sequence values advance; run only with approval and the backend stopped |
+| Schema check | `npm run test:db:schema-check` (backend) | `restaurant_schema_check` | Drops and rebuilds that disposable schema only |
+| Frontend | `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` (frontend) | none | React Testing Library |
+
+Browser checks use an isolated backend on `restaurant_test` with its own port and `CORS_ORIGIN`, plus a matching Vite dev
+server (`VITE_API_BASE_URL`). Use dedicated, clearly named test accounts and deactivate them afterwards.
+
+## 10. Handover, known limitations and remaining work
+
+See [`docs/handover.md`](docs/handover.md). In short: the application is **not** declared production-ready and has
+**no** final security clearance. Open items include S3 image management, dependency remediation
+(cross-spawn / minimatch), removal of the Lambda/SQS/SES integration, UI/UX modernization, database permission hardening
+(S-F06-1, S-F07-1, S-F09-1, S-F16-1 and the deferred F02 items) and the final regression and security verification.
+
+## 11. Git hygiene
 
 Git operations are performed by the developer. `.gitignore` excludes all `.env*` files except `*.example`, build output and the generated Prisma client. `docs/` (including `implementation-plan.txt`, `progress-tracker.txt` and `endpoints.txt`) and `CLAUDE.md` are Git-tracked. Verify locally with:
 

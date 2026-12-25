@@ -11,8 +11,9 @@ Last Updated: 2026-12-25 (F20 COMPLETED - final human acceptance after Gates 1-4
   PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
   local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
   F17 AWS Gate 5 PENDING)
-Current Phase: F20 COMPLETED 2026-12-25 (Gates 1-4 PASS, human final acceptance); next: F21, needs its own
-  proposal and explicit human approval. F17 PROCESSING - AWS integration pending (AWS Gate 5
+Current Phase: F21 COMPLETED 2026-12-25 (conditional final acceptance, conditions verified); F20 COMPLETED
+  2026-12-25 (Gates 1-4
+  PASS, human final acceptance). F17 PROCESSING - AWS integration pending (AWS Gate 5
   human-owned; merged and pushed by the owner; local F17 integration verification
   recorded in the F17 CONTROLLED MERGE section; historical Gates 1-4 PASS 2026-12-24 on the contributing developer's
   laptop).
@@ -23,14 +24,20 @@ Status basis: phase statuses and [x] items below are historical per-phase verifi
 LEGEND
 [x] = Implemented and verified as completed
 [ ] = Not verified as completed (pending, in progress, or insufficient evidence)
+Status words (approved F21 closeout restructuring, 2026-12-25): VERIFIED = [x] with evidence; TRANSFERRED = [ ] moved to
+  a named maintenance phase - still in project scope, never counted as verified; PENDING = [ ] still open in its own
+  phase; COMPLETED = phase status after final human acceptance.
 Evidence tags: (re-verified YYYY-MM-DD) = check re-run on that date; (historical) = recorded in Git history,
 README.md, docs/api-endpoints.txt or prior approved session records, not re-run since.
 
 OVERALL PROGRESS
-- Completed Phases: 19 / 21 (F01-F16, F18-F20)
-- In Progress: 1 (F17 - AWS integration pending)
-- Pending Phases: 1 (F21)
-- Verified Tasks: 321 / 335 = 95.82% (F01-F16 269, F17 23, F18 11, F19 9, F20 9;
+ORIGINAL IMPLEMENTATION PROGRESS (F01-F21; the maintenance roadmap below is tracked separately)
+- Completed Phases: 20 / 21 (F01-F16, F18-F21)
+- In Progress: 1 (F17 - AWS integration pending until the Lambda/SQS/SES removal phase changes its scope)
+- Pending Phases: 0
+- Task status (335 tasks): VERIFIED 330 (98.51%), TRANSFERRED 4 (F21 -> maintenance phases 4, 5, 6, 6), PENDING 1
+  (F17 completion after Gate 5)
+- Verified Tasks: 330 / 335 = 98.51% (F01-F16 269, F17 23, F18 11, F19 9, F20 9, F21 9;
   F17 Gates 1-4 items are historical evidence of the
   contributing developer's laptop; the two new F17 items are the owner-confirmed merge commit and push)
 - CURRENT INTEGRATION VERIFICATION (merged F01-F16 + SM-01/SM-02/SM-03 tree, owner-executed 2026-12-24): SUBSTANTIALLY
@@ -827,35 +834,76 @@ Outstanding (not fully browser-verified; carried into F21 acceptance, see plan):
 ---------------------------------------------------------------------------------------------------
 
 PHASE F21 - Final integration, quality and handover
-Status: PENDING
+Status: COMPLETED - 2026-12-25 (D1-D8; D3 cancellation and D6 test mechanisms verified; F05 setup-link fix verified;
+  conditional final human acceptance granted and all conditions verified 2026-12-25)
 Dependencies: All previous phases
-Progress: 0 / 13
-Note: F20 carried-forward acceptance items are listed in the plan (PHASE 21); no new checklist items added.
+Progress: 9 / 13 VERIFIED (TRANSFERRED 4, PENDING 0)
+Note: F20 carried-forward acceptance items are listed in the plan (PHASE 21); no new checklist items added. Their open
+  parts are kept in the MAINTENANCE ROADMAP below (actual hidden-tab check, deployment CSP, real devices).
 
 Database / Infrastructure:
-[ ] Dev-only demo seed data (no real credentials)
-[ ] Deferred F02 follow-ups resolved or documented as accepted limitations
+[x] Dev-only demo seed data (no real credentials) (F21 Gate 2: unit 26, restaurant_test runs 1-2 idempotent)
+[ ] Deferred F02 follow-ups resolved or documented as accepted limitations - TRANSFERRED -> Maintenance Phase 5 (D8)
 
 Frontend:
-[ ] Responsive and accessibility polish verified across all role portals
+[ ] Responsive and accessibility polish verified across all role portals - TRANSFERRED -> Maintenance Phase 4
 
 Security:
-[ ] Security regression against OWASP Top 10 and OWASP API Security Top 10
+[ ] Security regression against OWASP Top 10 and OWASP API Security Top 10 - TRANSFERRED -> Maintenance Phase 6
+    (F21 evidence so far: unauthenticated 66/66, authenticated RBAC matrix 171 cells, IDOR, CSRF, races)
 
 Testing / Verification:
-[ ] End-to-end owner, customer, kitchen and waiter journey verified
-[ ] All lint, typecheck, build and test suites pass (including test:db)
-[ ] All critical tests pass
+[x] End-to-end owner, customer, kitchen and waiter journey verified (2026-12-25: authenticated API harness 77/77 incl.
+    RBAC 171 cells; browser QR order -> cancel / accept -> serve -> payment). Classification: "Mark Ready" was verified
+    through the real KitchenService and authenticated HTTP, NOT in the browser; hidden-tab polling was simulation-
+    verified only.
+[ ] All lint, typecheck, build and test suites pass (including test:db) - TRANSFERRED -> Maintenance Phase 6 (D4)
+[x] All critical tests pass (2026-12-25: F05 setup-link race fixed and made deterministic - staff unit 17/17 x10,
+    staff+auth unit 40/40, auth+staff e2e 39/39, restaurant_test F05 concurrency 8/8 x3, mutation check; earlier F21
+    runs backend unit/e2e, frontend 385/385, cancel and isolated suites; test:db TRANSFERRED separately)
 
 Documentation:
-[ ] README setup and handover instructions complete
-[ ] Outstanding limitations documented
-[ ] Final build and test results recorded in docs/implementation-plan.txt
-[ ] docs/api-endpoints.txt and docs/endpoints.txt match the implemented API
+[x] README setup and handover instructions complete (README + docs/handover.md, updated for cancellation 2026-12-25)
+[x] Outstanding limitations documented (handover.md section 7, plan F21 KNOWN LIMITATIONS)
+[x] Final build and test results recorded in docs/implementation-plan.txt (F21 TESTS / VERIFICATION, 2026-12-25)
+[x] docs/api-endpoints.txt and docs/endpoints.txt match the implemented API (49 = 49 = 49 after
+    POST /api/v1/orders/:id/cancel, 2026-12-25)
 
 Human Approval:
-[ ] Proposal approved
-[ ] Final handover approved
+[x] Proposal approved (Gate 1 reviewed 2026-12-25, decisions D1-D8)
+[x] Final handover approved (conditional final human acceptance 2026-12-25; conditions verified the same day)
+
+MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
+own proposal and approval; no production-readiness or security-clearance claim)
+Progress: 0 / 6 phases; 0 / 20 tasks VERIFIED (all PENDING)
+
+Maintenance Phase 1 - cross-spawn and minimatch vulnerability assessment and remediation:
+[ ] Advisory verification and dependency-chain analysis (no blind npm audit fix, no unapproved overrides)
+[ ] Safe remediation and regression tests
+Maintenance Phase 2 - complete application-side Lambda, SQS and SES removal:
+[ ] Remove lambda/low-stock-notifier, the SQS client and the outbox relay; F17 AWS Gate 5 superseded (F17 scope update)
+[ ] Dashboard low-stock alerts, bell and alert page preserved and regression-tested
+Maintenance Phase 3 - S3 image management (D1):
+[ ] Restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download
+[ ] Server-side RBAC, upload validation, replace/delete, non-Lambda optimization, least-privilege AWS (human-owned infra)
+[ ] Business reporting requirement (former report-generator) kept open for a future approved design
+Maintenance Phase 4 - complete UI/UX modernization:
+[ ] Responsive and accessibility polish across all role portals (TRANSFERRED from F21)
+[ ] Actual hidden-tab polling pause/resume verified in a real browser (F21: simulation only)
+[ ] Theme first-paint flash visual check; owner "Seven-day sales trend" overflow at 390 px
+[ ] Real mobile and tablet viewport verification; page-level Light/Dark/System consistency
+Maintenance Phase 5 - database permission hardening and deferred security findings:
+[ ] S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required)
+[ ] S-F16-1 (UPDATE on payments)
+[ ] Deferred F02 follow-ups: S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure,
+    fresh schema-check, backup and restore verification (TRANSFERRED from F21)
+Maintenance Phase 6 - final integration, regression, OWASP verification and remaining acceptance checks:
+[ ] Complete lint, typecheck, build and all test suites including test:db (TRANSFERRED from F21)
+[ ] OWASP Top 10 and OWASP API Security Top 10 regression (TRANSFERRED from F21)
+[ ] Deployment CSP runtime verification (F21: local strict CSP verified for the tested build only)
+[ ] Real-device testing (phones and tablets on the public HTTPS origin)
+[ ] Final browser journeys incl. kitchen "Mark Ready" in the browser and a real hidden tab
+[ ] Final human acceptance of the maintenance roadmap
 
 ===================================================================================================
 

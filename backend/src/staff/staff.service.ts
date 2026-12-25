@@ -300,15 +300,18 @@ export class StaffService {
         });
         if (activated.count !== 1) throw new SetupRejected('account_not_pending');
 
-        // 2. Claim the token exactly once (re-evaluated after any concurrent replacement or expiry).
+        // 2. Claim the token exactly once, evaluated at claim time after the account row lock: the expiry must be
+        //    unchanged since it was read (a replacement or e-mail change sets it to the replacing request's own time,
+        //    which can be later than `now`) and still in the future. Clock-independent; any mismatch fails closed.
+        const claimedAt = new Date();
         const claimed = await tx.staffSetupToken.updateMany({
-          where: { id: token.id, usedAt: null, expiresAt: { gt: now } },
-          data: { usedAt: now },
+          where: { id: token.id, usedAt: null, expiresAt: { equals: token.expiresAt, gt: claimedAt } },
+          data: { usedAt: claimedAt },
         });
         if (claimed.count !== 1) throw new SetupRejected('token_already_used_or_replaced');
 
         // 3. No other link of this account may remain usable.
-        await this.expireOutstandingTokens(tx, token.userId, now);
+        await this.expireOutstandingTokens(tx, token.userId, claimedAt);
       });
     } catch (error: unknown) {
       if (error instanceof SetupRejected) {

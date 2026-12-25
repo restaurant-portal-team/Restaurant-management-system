@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { ErrorState, Skeleton } from '../../components/ui/states';
 import { StatusBadge } from '../../components/ui/status-badge';
 import { orderErrorMessage } from '../kitchen/kitchen-shared';
 import { formatPrice } from '../menu/money';
+import { CancelOrderPanel } from './cancel-order-panel';
 import { tableName } from './order-api';
 import { type OrderStatus, STATUS_TEXT, STATUS_TONE } from './order-status';
 import type { OwnerOrder } from './order-views-api';
@@ -18,18 +20,23 @@ const STEP: Record<OrderStatus, string> = {
   CANCELLED: 'Cancelled',
 };
 
-/** Owner-only order detail: frozen prices and who did each step. Read only; payment is F16. */
+/** Owner-only order detail: frozen prices and who did each step; F21 cancellation of PENDING orders. Payment is F16. */
 export function OrderDetailDialog({ order, onClose }: { order: OwnerOrder | null; onClose: () => void }) {
   const detail = useOrderDetail(order?.id ?? null);
   const data = detail.data;
+  // While a cancellation is being sent the dialog stays open until its outcome is known.
+  const [busy, setBusy] = useState(false);
+  const close = () => {
+    if (!busy) onClose();
+  };
   return (
     <Dialog
       open={order !== null}
-      onClose={onClose}
+      onClose={close}
       title={order === null ? '' : `Order #${String(order.orderNumber)}`}
       description={order === null ? '' : tableName(order.table)}
       footer={
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" aria-disabled={busy} onClick={close}>
           Done
         </Button>
       }
@@ -99,6 +106,13 @@ export function OrderDetailDialog({ order, onClose }: { order: OwnerOrder | null
             </ol>
             {data.cancelReason === null ? null : <p className="mt-3 text-sm">Reason: {data.cancelReason}</p>}
           </section>
+          <CancelOrderPanel
+            key={data.id}
+            orderId={data.id}
+            orderNumber={data.orderNumber}
+            pending={data.status === 'PENDING'}
+            onBusyChange={setBusy}
+          />
           {detail.isError ? (
             <p role="status" className="text-sm text-ink-muted">
               Could not refresh this order. Showing the last loaded details.
