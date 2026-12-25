@@ -38,11 +38,10 @@ function setup(rows: FakeStockState[]) {
 }
 
 describe('StockAlertReconciler', () => {
-  it('opens in-app alerts for already low ingredients, without emails, and is idempotent', async () => {
+  it('opens in-app alerts for already low ingredients and is idempotent', async () => {
     const t = setup([item(1, '0.000'), item(2, '5.000'), item(3, '100.000'), item(4, '0.000', { isArchived: true })]);
     await expect(t.reconciler.reconcile()).resolves.toBe(2);
     expect(t.db.tables.open().map((a) => a.severity)).toEqual(['OUT_OF_STOCK', 'LOW_STOCK']);
-    expect(t.db.tables.outbox).toHaveLength(0);
 
     const transactions = t.db.transactions;
     await expect(t.reconciler.reconcile()).resolves.toBe(0);
@@ -64,7 +63,7 @@ describe('StockAlertReconciler', () => {
     await expect(t.reconciler.reconcile()).resolves.toBe(1);
   });
 
-  it('resolves, escalates (with an email event) and archives after direct database changes', async () => {
+  it('resolves, escalates and archives after direct database changes', async () => {
     const rows = [item(1, '5.000'), item(2, '5.000'), item(3, '5.000')];
     const t = setup(rows);
     await t.reconciler.reconcile();
@@ -73,7 +72,7 @@ describe('StockAlertReconciler', () => {
     Object.assign(rows[2] ?? {}, { isArchived: true });
     await expect(t.reconciler.reconcile()).resolves.toBe(3);
     expect(t.db.tables.alerts.map((a) => a.resolution)).toEqual(['STOCK_RECOVERED', null, 'ARCHIVED']);
-    expect(t.db.tables.outbox.map((e) => e.severity)).toEqual(['OUT_OF_STOCK']);
+    expect(t.db.tables.alerts[1]).toMatchObject({ severity: 'OUT_OF_STOCK', version: 2, readAt: null });
   });
 
   it('works through more than one batch', async () => {

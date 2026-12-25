@@ -52,7 +52,10 @@ export async function snapshot(client: Queryable): Promise<Snapshot> {
     paymentOrderLinks: await one(`SELECT count(*)::text AS v FROM payments p JOIN orders o ON o.id = p.order_id AND o.payment_status = 'PAID'`),
     orderStatus: await one(`SELECT string_agg(s, ',' ORDER BY s) AS v FROM (SELECT status::text || '/' || payment_status::text || '=' || count(*) AS s
                               FROM orders GROUP BY status, payment_status) x`),
-    outboxStatus: await one(`SELECT string_agg(s, ',' ORDER BY s) AS v FROM (SELECT status::text || '=' || count(*) AS s FROM notification_outbox GROUP BY status) x`),
+    // notification_outbox exists only in databases and backups from before Maintenance Phase 2.
+    outboxStatus: (await hasOutbox(client))
+      ? await one(`SELECT string_agg(s, ',' ORDER BY s) AS v FROM (SELECT status::text || '=' || count(*) AS s FROM notification_outbox GROUP BY status) x`)
+      : 'ABSENT',
     alertState: await one(`SELECT string_agg(s, ',' ORDER BY s) AS v FROM (SELECT severity::text || '/' || coalesce(resolution::text, 'OPEN') || '=' || count(*) AS s
                              FROM stock_alerts GROUP BY severity, resolution) x`),
     movements: await one(`SELECT string_agg(s, ',' ORDER BY s) AS v FROM (SELECT type::text || '=' || count(*) || '/' || sum(quantity_delta)::text || '/' || sum(balance_after)::text AS s
@@ -84,8 +87,15 @@ export async function timestampDigests(client: Queryable, mapping: readonly Entr
   return out;
 }
 
-/** PENDING events the relay could deliver at the transaction's now(): available, younger than 24 h, not leased. */
+/** True while the historical notification_outbox table exists (databases and backups from before Maintenance Phase 2). */
+export async function hasOutbox(client: Queryable): Promise<boolean> {
+  const res = await client.query<{ present: boolean }>(`SELECT to_regclass('public.notification_outbox') IS NOT NULL AS present`);
+  return res.rows[0]?.present === true;
+}
+
+/** PENDING events the former relay (removed in Maintenance Phase 2) could have delivered: due, younger than 24 h, not leased. */
 export async function eligibleEvents(client: Queryable): Promise<string[]> {
+  if (!(await hasOutbox(client))) return []; // dropped in Maintenance Phase 2: nothing can become deliverable
   const res = await client.query<{ id: string }>(
     `SELECT id::text AS id FROM notification_outbox
       WHERE status = 'PENDING' AND available_at <= now() AND now() - activated_at <= interval '24 hours'

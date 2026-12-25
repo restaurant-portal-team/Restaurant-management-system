@@ -11,13 +11,13 @@
  * - Every name it creates starts with a per-run prefix "zz-f07-<run id>"; it never reads or changes other rows except
  *   the read-only count and one existing user id (order/movement actor, never modified).
  * - afterAll deletes ONLY the rows it created and tracked by exact id, after checking their ownership.
- *   inventory_movements is append-only for restaurant_app (Gate E1), and since F17 so are stock_alerts and
- *   notification_outbox (FK RESTRICT, no DELETE): every ingredient with a movement or an alert is kept and ARCHIVED
+ *   inventory_movements is append-only for restaurant_app (Gate E1), and since F17 so is stock_alerts
+ *   (FK RESTRICT, no DELETE): every ingredient with a movement or an alert is kept and ARCHIVED
  *   through IngredientsService (which resolves its alert). Per run that is 9 ingredients (cheese with its INITIAL_STOCK
- *   movement; Café Crème, same, oil, basil, sugar and the 3 burst rows with their alerts; basil also leaves 1 outbox
- *   event).
+ *   movement; Café Crème, same, oil, basil, sugar and the 3 burst rows with their alerts). The notification_outbox
+ *   table was dropped in Maintenance Phase 2.
  * - The capacity fill (F17 integration, Gate 3) is inserted directly as HEALTHY rows (stock 1, minimum 0, every second
- *   one archived, no movement): no alert, no outbox event, fully deleted afterwards. The limit itself is still tested
+ *   one archived, no movement): no alert, fully deleted afterwards. The limit itself is still tested
  *   only through 10 concurrent IngredientsService.create calls.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -258,7 +258,7 @@ describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-awa
     const toCreate = MAX_INGREDIENTS - (await prisma.ingredient.count()) - room;
     expect(toCreate).toBeGreaterThan(0);
     // Fill fixtures only bring the table to MAX - 3 (they are not what is under test): HEALTHY rows (stock 1 > 0 and
-    // >= minimum 0) without a movement, so no alert or outbox event can exist and cleanup can delete them. Every
+    // >= minimum 0) without a movement, so no alert can exist and cleanup can delete them. Every
     // second one is archived, so the service's count must include archived rows for the burst below to stop at 3.
     // Ids are generated and tracked BEFORE the insert, so cleanup knows them even if an insert fails.
     const fill = Array.from({ length: toCreate }, (_, i) => {
@@ -282,7 +282,6 @@ describe('F07 ingredients (restaurant_app @ restaurant_test, committed throw-awa
       Math.ceil(toCreate / 2),
     );
     expect(await prisma.stockAlert.count({ where: { ingredientId: { in: fillIds } } })).toBe(0);
-    expect(await prisma.notificationOutbox.count({ where: { alert: { ingredientId: { in: fillIds } } } })).toBe(0);
     const results = await Promise.allSettled(
       Array.from({ length: 10 }, (_, i) =>
         service.create({ name: `${RUN} burst ${String(i)}`, unit: 'G', minimumStock: '0' }, owner),

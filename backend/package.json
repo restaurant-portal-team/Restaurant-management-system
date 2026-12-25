@@ -37,7 +37,6 @@
     "seed:demo": "node dist/seed/demo-seed.main.js"
   },
   "dependencies": {
-    "@aws-sdk/client-sqs": "3.1197.0",
     "@nestjs/common": "^12.5.0",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.5.0",

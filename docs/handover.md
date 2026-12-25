@@ -2,8 +2,8 @@
 
 Status of this document: written during F21 (Final integration, quality and handover), 2026-12-25. It describes the
 application **as implemented** and separates it clearly from **planned** work. It is not a production-readiness
-statement and not a security clearance: the Lambda/SQS/SES removal, S3 image management,
-UI/UX modernization, database permission hardening and the final regression and security verification are still open.
+statement and not a security clearance: S3 image management, UI/UX modernization,
+database permission hardening and the final regression and security verification are still open.
 
 Authoritative records: `docs/implementation-plan.txt` (scope, decisions, verification history), `docs/progress-tracker.txt`
 (task checklist), `docs/api-endpoints.txt` (API contracts), `docs/endpoints.txt` (one line per implemented route),
@@ -17,11 +17,11 @@ Authoritative records: `docs/implementation-plan.txt` (scope, decisions, verific
 | API | NestJS 12 (ESM), global prefix `/api/v1`, port 3000 by default, bound to `127.0.0.1` (`backend/`) |
 | Data | PostgreSQL 17 via Prisma 7.10.1 (approved patched private packages) with `@prisma/adapter-pg` |
 | Roles | `restaurant_app` (runtime DML only), `restaurant_migrator` (migrations only), separate credentials files |
-| Optional AWS | F17 email outbox -> SQS -> Lambda -> SES, **off** (`STOCK_EMAIL_ENABLED=false`); removal is planned |
+| AWS | none: F17 Lambda/SQS/SES e-mail removed in Maintenance Phase 2 (alerts are dashboard only) |
 
 Backend modules (`backend/src/`): `auth` (sessions, guards, CSRF), `staff`, `tables`, `ingredients`, `inventory`,
 `menu`, `recipes`, `orders` (guest ordering, order views, tracking), `kitchen`, `waiter`, `billing`, `stock-alerts`,
-`notifications` (F17 outbox relay), `dashboard` (owner, kitchen, waiter), `health`, `prisma`, `config`, `common`, `seed`
+`dashboard` (owner, kitchen, waiter), `health`, `prisma`, `config`, `common`, `seed`
 (dev-only demo seed, F21).
 
 Frontend (`frontend/src/`): `app` (router, navigation), `layouts` (root, guest and staff shells), `routes` (pages),
@@ -64,8 +64,7 @@ frontend 5173, API 3000. Environment variables are documented in `backend/.env.e
 | `THROTTLE_TTL_MS`, `THROTTLE_LIMIT` | backend/.env | global rate limit |
 | `SESSION_ABSOLUTE_TTL_MINUTES`, `SESSION_IDLE_TIMEOUT_MINUTES` | backend/.env | session lifetime |
 | `BUSINESS_TIMEZONE` | backend/.env (optional) | business-day boundaries, default `Asia/Karachi` |
-| `STOCK_EMAIL_ENABLED` | backend/.env | keep `false` (email integration to be removed) |
-| `STOCK_EMAIL_QUEUE_URL`, `AWS_REGION` | backend/.env (only if email on) | not to be used; removal planned |
+| `STOCK_EMAIL_*`, `AWS_REGION` | none | removed (Maintenance Phase 2); delete from `backend/.env` |
 | `MIGRATION_DATABASE_URL`, `SHADOW_DATABASE_URL` | backend/.env.migrate | migrator role only; the API refuses to start if present |
 | `SCHEMA_CHECK_DATABASE_URL` | backend/.env.schema-check | disposable schema-check database only |
 | `VITE_API_BASE_URL` | frontend/.env | public API base URL (never secrets) |
@@ -131,7 +130,7 @@ PHASE 21.
 | # | Task | Content |
 | - | ---- | ------- |
 | 1 | Dependency security remediation | **COMPLETED 2026-12-25**: cross-spawn 7.1.2, minimatch 11.0.12 and brace-expansion 5.0.13 are outside every published advisory range; audits 0 (backend, frontend, lambda); no change needed |
-| 2 | Lambda/SQS/SES removal | permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS publishers/consumers/DLQ, SES code, e-mail-only DynamoDB deduplication, outbox relay and retries, related dependencies, env vars, scripts, tests and docs) while preserving dashboard low-stock alerts, S3 requirements, migrations and audit records; schema removal needs separate approval; F17 AWS Gate 5 superseded |
+| 2 | Lambda/SQS/SES removal | **COMPLETED 2026-12-25**: code, dependency and `notification_outbox` removed; restaurant_test and restaurant_dev migrated (human: verify-roles 24/24, test:db 52/52); F17 closed as dashboard-only. AWS infrastructure cleanup remains human-owned. Scope: permanently remove the application-side email integration (`lambda/low-stock-notifier`, SQS publishers/consumers/DLQ, SES code, e-mail-only DynamoDB deduplication, outbox relay and retries, related dependencies, env vars, scripts, tests and docs) while preserving dashboard low-stock alerts, S3 requirements, migrations and audit records; schema removal needs separate approval; F17 AWS Gate 5 superseded |
 | 3 | S3 image management | restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download; RBAC; validation; replace/delete; non-Lambda optimization; staging, verification and promotion; least-privilege AWS access |
 | 4 | UI/UX modernization | website-wide design pass including the F20 outstanding items and page-level Light/Dark/System checks |
 | 5 | Database permission hardening and deferred security | S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required), S-F16-1 (UPDATE on payments); F02 S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure, fresh schema-check, backup and restore verification |

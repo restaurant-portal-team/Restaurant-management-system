@@ -102,16 +102,6 @@ enum StockAlertResolution {
   @@map("stock_alert_resolution")
 }
 
-/// F17 email outbox state. SUPERSEDED and FAILED events can be reactivated; PUBLISHED is final.
-enum NotificationOutboxStatus {
-  PENDING
-  PUBLISHED
-  SUPERSEDED
-  FAILED
-
-  @@map("notification_outbox_status")
-}
-
 // ─── Staff & identity ───────────────────────────────────────────────────────
 
 /// Staff account (owner, kitchen staff, waiter).
@@ -398,7 +388,7 @@ model InventoryMovement {
   @@map("inventory_movements")
 }
 
-// ─── Low-stock alerts and email outbox (F17) ────────────────────────────────
+// ─── Low-stock alerts (F17) ──────────────────────────────────────────────
 
 /// One low-stock episode of one ingredient, written in the same transaction as the stock change that caused it.
 /// Stock and minimum are never copied here: they are always read from ingredients.
@@ -418,39 +408,12 @@ model StockAlert {
   resolvedAt        DateTime?             @map("resolved_at") @db.Timestamptz(6)
   resolution        StockAlertResolution?
 
-  ingredient Ingredient           @relation(fields: [ingredientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  readBy     User?                @relation(fields: [readById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  events     NotificationOutbox[]
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  readBy     User?      @relation(fields: [readById], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([ingredientId, openedAt])
   @@index([readById])
   @@map("stock_alerts")
-}
-
-/// Transactional outbox for business low-stock emails. The id is the durable event id used by SQS consumers for
-/// deduplication and never changes, also when the event is reactivated. No recipient address is stored.
-model NotificationOutbox {
-  id              String                   @id @default(uuid(7)) @db.Uuid
-  alertId         String                   @map("alert_id") @db.Uuid
-  severity        StockAlertSeverity
-  status          NotificationOutboxStatus @default(PENDING)
-  attempts        Int                      @default(0)
-  /// When the event was created or last reactivated; events older than the maximum age are never published.
-  activatedAt     DateTime                 @default(now()) @map("activated_at") @db.Timestamptz(6)
-  availableAt     DateTime                 @map("available_at") @db.Timestamptz(6)
-  /// Fencing token of the worker that currently owns the event; every outcome update must present it.
-  leaseToken      String?                  @map("lease_token") @db.Uuid
-  leaseUntil      DateTime?                @map("lease_until") @db.Timestamptz(6)
-  /// Machine-readable reason of the last outcome (never a message, address or name).
-  lastOutcomeCode String?                  @map("last_outcome_code") @db.VarChar(64)
-  publishedAt     DateTime?                @map("published_at") @db.Timestamptz(6)
-  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  alert StockAlert @relation(fields: [alertId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-
-  @@unique([alertId, severity])
-  @@index([status, availableAt])
-  @@map("notification_outbox")
 }
 
 // ─── Billing ────────────────────────────────────────────────────────────────

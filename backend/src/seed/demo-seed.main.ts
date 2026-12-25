@@ -10,7 +10,6 @@
  * - Refuses (exit 1, nothing written) on NODE_ENV=production, an unlisted database, a missing or mismatched
  *   --confirm, an unexpected connected database/role, an owner id that is not an active OWNER, or a conflict
  *   with existing records (see demo-seed.runner.ts).
- * - Stock emails are forced off for this process (STOCK_EMAIL_ENABLED=false).
  */
 import 'reflect-metadata';
 import { existsSync, readFileSync } from 'node:fs';
@@ -84,7 +83,6 @@ async function main(): Promise<void> {
 
   // Process environment wins over backend/.env in ConfigModule, so the context below connects to the target only.
   process.env.DATABASE_URL = targetUrl;
-  process.env.STOCK_EMAIL_ENABLED = 'false';
 
   const { DemoSeedModule } = await import('./demo-seed.module.js');
   const { PrismaService } = await import('../prisma/prisma.service.js');

@@ -8,8 +8,9 @@
  * - the Prisma-generated block matches what `prisma migrate diff --from-empty --to-schema` produces
  *   offline from the current schema (detects schema/migration drift without touching any database);
  * - the applied initial migration is byte-for-byte unchanged (checksum recorded at Gate B);
- * - DROP is forbidden everywhere, with ONE narrowly scoped, human-approved exception (Q1b): the
- *   remediation migration may DROP + re-ADD exactly three named CHECK constraints.
+ * - DROP is forbidden everywhere, with TWO narrowly scoped, human-approved exceptions: (Q1b) the remediation
+ *   migration may DROP + re-ADD exactly three named CHECK constraints; (Maintenance Phase 2, 2026-12-25) the outbox
+ *   removal migration may drop exactly the notification_outbox foreign key, table and enum, without CASCADE.
  *
  * The offline drift diff runs Prisma ONLY through the approved SM-01 execution pattern (same as
  * check-contract.spec.ts): the contained, approved patched local CLI (prismaEntryPoint), a schema engine verified
@@ -50,8 +51,17 @@ const F08_MIGRATION = '20261210120000_f08_stock_version_idempotency';
 /** F17 (human-approved 2026-12-24): additive stock_alerts and notification_outbox tables. */
 const F17_MIGRATION = '20261224120000_f17_stock_alerts_outbox';
 
+/** Maintenance Phase 2 (human-approved 2026-12-25, Decision 1 Option B): drops the obsolete e-mail outbox. */
+const MP2_MIGRATION = '20261225120000_mp2_drop_notification_outbox';
+const MP2_ALLOWED_DROPS = [
+  'ALTER TABLE "notification_outbox" DROP CONSTRAINT "notification_outbox_alert_id_fkey";',
+  'DROP TABLE "notification_outbox" RESTRICT;',
+  'DROP TYPE "notification_outbox_status" RESTRICT;',
+] as const;
+
 /** Removes the approved DROP CONSTRAINT clauses (remediation migration only) before forbidden-statement scans. */
 function withoutApprovedDrops(folder: string, code: string): string {
+  if (folder === MP2_MIGRATION) return MP2_ALLOWED_DROPS.reduce((result, drop) => result.replace(drop, ''), code);
   if (folder !== REMEDIATION_MIGRATION) return code;
   let result = code;
   for (const name of REMEDIATION_ALLOWED_DROPS) {
@@ -120,6 +130,21 @@ function foldAdditiveColumns(statements: string[]): string[] {
     i -= 1;
   }
   return result;
+}
+
+/**
+ * Removes the generated statements of tables and enums a later migration drops (Maintenance Phase 2: the
+ * notification_outbox table, its indexes and foreign key, and the notification_outbox_status enum). Only exact
+ * "DROP TABLE" / "DROP TYPE" statements count, so an unexpected drop still shows up as drift.
+ */
+function withoutDroppedObjects(statements: string[], allStatements: string[]): string[] {
+  const tables = allStatements.flatMap((s) => /^DROP TABLE "([a-z_]+)" RESTRICT$/.exec(s)?.[1] ?? []);
+  const types = allStatements.flatMap((s) => /^DROP TYPE "([a-z_]+)" RESTRICT$/.exec(s)?.[1] ?? []);
+  return statements.filter(
+    (s) =>
+      !tables.some((t) => s.startsWith(`CREATE TABLE "${t}" `) || s.includes(` ON "${t}"(`) || s.startsWith(`ALTER TABLE "${t}" `)) &&
+      !types.some((t) => s.startsWith(`CREATE TYPE "${t}" `)),
+  );
 }
 
 function generatedBlock(sql: string): string {
@@ -226,9 +251,9 @@ describe('Prisma migrations (offline)', () => {
     expect(digest).toBe(INIT_MIGRATION_SHA256);
   });
 
-  it('allows DROP CONSTRAINT in no migration other than the approved remediation', () => {
+  it('allows DROP CONSTRAINT in no migration other than the two approved exceptions', () => {
     for (const folder of migrationFolders()) {
-      if (folder === REMEDIATION_MIGRATION) continue;
+      if (folder === REMEDIATION_MIGRATION || folder === MP2_MIGRATION) continue;
       expect(stripComments(readMigration(folder)), folder).not.toMatch(/DROP\s+CONSTRAINT/i);
     }
   });
@@ -421,8 +446,8 @@ describe('Prisma migrations (offline)', () => {
     const code = stripComments(sql);
     const statements = sqlStatements(sql);
 
-    it('exists and sorts last', () => {
-      expect(migrationFolders().at(-1)).toBe(F17_MIGRATION);
+    it('exists and is followed only by the Maintenance Phase 2 outbox removal', () => {
+      expect(migrationFolders().slice(-2)).toEqual([F17_MIGRATION, MP2_MIGRATION]);
     });
 
     it('is additive only: three enums, two tables, five indexes and ALTER TABLE on the two new tables only', () => {
@@ -449,6 +474,24 @@ describe('Prisma migrations (offline)', () => {
       for (const fk of fks) expect(fk).toMatch(/ON DELETE RESTRICT ON UPDATE RESTRICT;$/);
       expect(code.match(/ADD CONSTRAINT "[a-z_]+_chk"/g)).toHaveLength(9);
       expect(code).not.toMatch(/"[a-z_]*(email|recipient|name)[a-z_]*"/);
+    });
+  });
+
+  describe('Maintenance Phase 2 outbox removal migration (approved 2026-12-25)', () => {
+    const sql = readMigration(MP2_MIGRATION);
+    const statements = sqlStatements(sql);
+
+    it('exists and sorts last', () => {
+      expect(migrationFolders().at(-1)).toBe(MP2_MIGRATION);
+    });
+
+    it('drops exactly the outbox foreign key, table and enum, with RESTRICT and never CASCADE', () => {
+      const drops = statements.filter((s) => /\bDROP\b/i.test(s));
+      expect(drops.map((s) => `${s};`)).toEqual([...MP2_ALLOWED_DROPS]);
+      expect(stripComments(sql)).not.toMatch(/\bCASCADE\b/i);
+      expect(stripComments(sql)).not.toMatch(/stock_alerts"?\s*(DROP|RESTRICT)/i);
+      const other = statements.filter((s) => !/^(BEGIN|COMMIT|SET LOCAL )/.test(s) && !/\bDROP\b/i.test(s));
+      expect(other).toEqual([]);
     });
   });
 
@@ -495,11 +538,14 @@ describe('Prisma migrations (offline)', () => {
       const fresh = await runOfflineDiff();
       // Each Prisma-generated statement must appear exactly once across the migrations (order-insensitive),
       // so drift in any migration - or a schema change without a migration - fails this test.
-      const generated = foldAdditiveColumns(
-        migrationFolders()
-          .map(readMigration)
-          .filter((sql) => sql.includes(GENERATED_START))
-          .flatMap((sql) => sqlStatements(generatedBlock(sql))),
+      const generated = withoutDroppedObjects(
+        foldAdditiveColumns(
+          migrationFolders()
+            .map(readMigration)
+            .filter((sql) => sql.includes(GENERATED_START))
+            .flatMap((sql) => sqlStatements(generatedBlock(sql))),
+        ),
+        migrationFolders().flatMap((folder) => sqlStatements(readMigration(folder))),
       );
       expect(generated.sort()).toEqual(sqlStatements(fresh).sort());
     },

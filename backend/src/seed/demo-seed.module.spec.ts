@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { MODULE_METADATA } from '@nestjs/common/constants.js';
 import { describe, expect, it } from 'vitest';
-import { OutboxRelayService } from '../notifications/outbox-relay.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { StockAlertReconciler } from '../stock-alerts/stock-alert-reconciler.js';
 import { DemoSeedModule } from './demo-seed.module.js';
@@ -10,7 +9,7 @@ const metadata = (key: string): unknown[] =>
   (Reflect.getMetadata(key, DemoSeedModule) as unknown[] | undefined) ?? [];
 
 describe('DemoSeedModule (F21 seed safety review)', () => {
-  it('contains only the five write services: no background reconciler, outbox relay, controllers or guards', () => {
+  it('contains only the five write services: no background reconciler, controllers or guards', () => {
     const providers = metadata(MODULE_METADATA.PROVIDERS).map(
       (p) => (p as { name: string }).name,
     );
@@ -24,7 +23,6 @@ describe('DemoSeedModule (F21 seed safety review)', () => {
       ].sort(),
     );
     expect(providers).not.toContain(StockAlertReconciler.name);
-    expect(providers).not.toContain(OutboxRelayService.name);
     expect(metadata(MODULE_METADATA.CONTROLLERS)).toEqual([]);
     const imports = metadata(MODULE_METADATA.IMPORTS);
     expect(imports).toContain(PrismaModule);

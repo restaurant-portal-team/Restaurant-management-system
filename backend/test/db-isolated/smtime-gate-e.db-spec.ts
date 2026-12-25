@@ -3,8 +3,8 @@
  * (approved 2026-12-25).
  *
  * restaurant_test only, as restaurant_app (connectIsolated destination guard and identity check). Every write happens
- * inside a transaction that is always rolled back; no Nest application, relay task or reconciler is started; the
- * relay publisher is a stub that fails the test if called; no AWS call; Date is faked only inside the boundary blocks.
+ * inside a transaction that is always rolled back; no Nest application or reconciler is started; Date is faked only
+ * inside the boundary blocks. The notification-relay checks were removed with the relay in Maintenance Phase 2.
  * A read-only fingerprint of every application table is compared before and after. Evidence (no credentials, no
  * record contents) goes to SMTIME_GATE_E_REPORT when set.
  */
@@ -25,8 +25,6 @@ import { parsePlainDate, startOfBusinessDay } from '../../src/dashboard/business
 import { DashboardService } from '../../src/dashboard/dashboard.service.js';
 import { Prisma } from '../../src/generated/prisma/client.js';
 import { InventoryService } from '../../src/inventory/inventory.service.js';
-import { EVENT_MAX_AGE_MS, LEASE_MS, MAX_ATTEMPTS, OutboxRelayService } from '../../src/notifications/outbox-relay.service.js';
-import type { SqsPublisher } from '../../src/notifications/sqs-publisher.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { utcSessionConfig } from '../../src/prisma/utc-session.js';
 import { hashSetupToken } from '../../src/staff/setup-token.js';
@@ -37,7 +35,7 @@ const RUN = `zz-smtime-e-${randomBytes(4).toString('hex')}`;
 const TABLES = [
   'users', 'staff_setup_tokens', 'staff_sessions', 'restaurant_tables', 'menu_categories', 'menu_items',
   'ingredients', 'recipe_ingredients', 'orders', 'order_items', 'order_ingredient_requirements',
-  'inventory_movements', 'stock_alerts', 'notification_outbox', 'payments',
+  'inventory_movements', 'stock_alerts', 'payments',
 ] as const;
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -364,139 +362,13 @@ describe('SM-TIME-01 Gate E (restaurant_app @ restaurant_test, corrected data)',
     report('  revoked and inactive-user sessions refused; stored created/expires epochs exact (UTC)');
   }, 120_000);
 
-  it('notification relay: 24 h expiry boundary, leases, retries, exhaustion, dedup and terminal states (stub only)', async () => {
-    const T = new Date('2026-12-25T12:00:00.000Z');
-    const publisher = { publish: vi.fn(() => Promise.reject(new Error('publish must not be called'))) };
-    const out = await inRollback(async (tx) => {
-      const relay = new OutboxRelayService(joined(tx), publisher as unknown as SqsPublisher, configOf({ STOCK_EMAIL_ENABLED: true, NODE_ENV: 'test' }));
-      const r = relay as unknown as {
-        claim: (token: string) => Promise<{ id: string; alert_id: string; severity: string; attempts: number; activated_at: Date } | null>;
-        review: (e: unknown, token: string) => Promise<{ kind: string; code?: string }>;
-        fail: (e: unknown, token: string, code: string) => Promise<string>;
-        finish: (id: string, token: string, outcome: Record<string, unknown>) => Promise<boolean>;
-      };
-      const [earliest] = await tx.$queryRaw<{ t: Date | null }[]>`SELECT min(available_at) AS t FROM notification_outbox WHERE status = 'PENDING'`;
-      const first = new Date(Math.min(Date.parse('1960-01-01T00:00:00Z'), (earliest?.t?.getTime() ?? Infinity) - 86_400_000));
-      const event = async (label: string, ageMs: number, leaseToken: string | null) => {
-        const name = `${RUN} ${label}`;
-        const ingredient = await tx.ingredient.create({
-          data: { name, nameKey: name.toLowerCase(), unit: 'G', stockQuantity: '5', minimumStock: '10' },
-          select: { id: true },
-        });
-        const alert = await tx.stockAlert.create({ data: { ingredientId: ingredient.id, openKey: ingredient.id, severity: 'LOW_STOCK' }, select: { id: true } });
-        const activatedAt = new Date(T.getTime() - ageMs);
-        const row = await tx.notificationOutbox.create({
-          data: {
-            alertId: alert.id, severity: 'LOW_STOCK', activatedAt, availableAt: first, attempts: 1,
-            ...(leaseToken === null ? {} : { leaseToken, leaseUntil: new Date(T.getTime() + LEASE_MS) }),
-          },
-          select: { id: true },
-        });
-        return { id: row.id, alert_id: alert.id, severity: 'LOW_STOCK', attempts: 1, activated_at: activatedAt };
-      };
-      const tok = () => crypto.randomUUID();
-      const tBefore = tok();
-      const tAt = tok();
-      const tAfter = tok();
-      const eBefore = await event('before', EVENT_MAX_AGE_MS - 1, tBefore);
-      const eAt = await event('at', EVENT_MAX_AGE_MS, tAt);
-      const eAfter = await event('after', EVENT_MAX_AGE_MS + 1, tAfter);
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(T);
-      try {
-        const expiry = {
-          before: await r.review(eBefore, tBefore),
-          at: await r.review(eAt, tAt),
-          after: await r.review(eAfter, tAfter),
-        };
-        const statuses = await tx.notificationOutbox.findMany({ where: { id: { in: [eBefore.id, eAt.id, eAfter.id] } }, select: { id: true, status: true } });
-        // Release the two live events so the scheduling checks below see only the dedicated event.
-        await tx.notificationOutbox.updateMany({ where: { id: { in: [eBefore.id, eAt.id] } }, data: { status: 'SUPERSEDED', leaseToken: null, leaseUntil: null } });
-
-        // Scheduling: claim, live lease, expired lease, retry backoff, exhaustion.
-        const sched = await event('sched', HOUR, null);
-        const a = tok();
-        const claimed = await r.claim(a);
-        const [lease] = await tx.$queryRaw<{ l: string; n: number }[]>`
-          SELECT (extract(epoch FROM lease_until) * 1000)::bigint::text AS l, attempts AS n FROM notification_outbox WHERE id = ${sched.id}::uuid`;
-        const whileLeased = await r.claim(tok());
-        vi.setSystemTime(new Date(T.getTime() + LEASE_MS)); // lease_until = now: not yet expired (strict <)
-        const atLeaseEnd = await r.claim(tok());
-        vi.setSystemTime(new Date(T.getTime() + LEASE_MS + 1));
-        const b = tok();
-        const reclaimed = await r.claim(b);
-        const staleOwner = await r.finish(sched.id, a, { status: 'PUBLISHED', publishedAt: new Date(), lastOutcomeCode: null });
-        const deferred = await r.fail({ ...sched, attempts: 1 }, b, 'GATE_E_TEST');
-        const [retry] = await tx.$queryRaw<{ a: string; s: string; lease: boolean }[]>`
-          SELECT (extract(epoch FROM available_at) * 1000)::bigint::text AS a, status::text AS s, lease_token IS NULL AS lease
-            FROM notification_outbox WHERE id = ${sched.id}::uuid`;
-        const notDue = await r.claim(tok()); // available_at in the future
-        await tx.$executeRaw`UPDATE notification_outbox SET available_at = ${first}::timestamptz WHERE id = ${sched.id}::uuid`;
-        const c = tok();
-        await r.claim(c);
-        const exhausted = await r.fail({ ...sched, attempts: MAX_ATTEMPTS }, c, 'GATE_E_TEST');
-        const [terminal] = await tx.$queryRaw<{ s: string }[]>`SELECT status::text AS s FROM notification_outbox WHERE id = ${sched.id}::uuid`;
-        const afterTerminal = await r.claim(tok());
-        const finishTerminal = await r.finish(sched.id, c, { status: 'PUBLISHED', publishedAt: new Date(), lastOutcomeCode: null });
-        // Deduplication: one event per alert and severity (unique), checked inside a savepoint.
-        await tx.$executeRaw`SAVEPOINT dedup`;
-        let dedup = 'accepted';
-        try {
-          await tx.$executeRaw`
-            INSERT INTO notification_outbox (id, alert_id, severity, activated_at, available_at)
-            VALUES (${uuidV7()}::uuid, ${sched.alert_id}::uuid, 'LOW_STOCK', ${T}::timestamptz, ${T}::timestamptz)`;
-        } catch (error: unknown) {
-          dedup = JSON.stringify(error).includes('23505') || String(error).includes('unique') ? 'unique_violation' : String(error).slice(0, 80);
-        }
-        await tx.$executeRaw`ROLLBACK TO SAVEPOINT dedup`;
-        return {
-          expiry, statuses, eAfterId: eAfter.id, claimedId: claimed?.id, schedId: sched.id, lease, whileLeased: whileLeased?.id,
-          atLeaseEnd: atLeaseEnd?.id, reclaimed: reclaimed?.id, staleOwner, deferred, retry, notDue: notDue?.id, exhausted, terminal,
-          afterTerminal: afterTerminal?.id, finishTerminal, dedup,
-        };
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-    expect(out.expiry.before.kind).not.toBe('superseded');
-    expect(out.expiry.at.kind).not.toBe('superseded'); // exactly 24 h: still deliverable (rule is age > 24 h)
-    expect(out.expiry.after).toMatchObject({ kind: 'superseded', code: 'EXPIRED' });
-    expect(out.statuses.find((s) => s.id === out.eAfterId)?.status).toBe('SUPERSEDED');
-    expect(out.claimedId).toBe(out.schedId);
-    expect(out.lease).toEqual({ l: String(T.getTime() + LEASE_MS), n: 2 });
-    expect(out.whileLeased).not.toBe(out.schedId);
-    expect(out.atLeaseEnd).not.toBe(out.schedId);
-    expect(out.reclaimed).toBe(out.schedId);
-    expect(out.staleOwner).toBe(false); // the first worker lost its lease: its outcome is not recorded
-    expect(out.deferred).toBe('deferred');
-    expect(out.retry?.s).toBe('PENDING');
-    expect(out.retry?.lease).toBe(true);
-    const delay = Number(out.retry?.a) - (T.getTime() + LEASE_MS + 1);
-    expect(delay).toBeGreaterThanOrEqual(30_000);
-    expect(delay).toBeLessThanOrEqual(60_000);
-    expect(out.notDue).not.toBe(out.schedId);
-    expect(out.exhausted).toBe('failed');
-    expect(out.terminal?.s).toBe('FAILED');
-    expect(out.afterTerminal).not.toBe(out.schedId);
-    expect(out.finishTerminal).toBe(false);
-    expect(out.dedup).toBe('unique_violation');
-    expect(publisher.publish).not.toHaveBeenCalled();
-    report(`RELAY expiry at fixed T: 24 h - 1 ms ${out.expiry.before.kind}, exactly 24 h ${out.expiry.at.kind}, 24 h + 1 ms`);
-    report('  SUPERSEDED/EXPIRED; lease = T + 60 s exact, not re-claimed at lease end, re-claimed 1 ms later; stale worker');
-    report(`  outcome refused; retry backoff ${String(delay / 1000)} s (30-60 s), not claimed before due; attempt 12 -> FAILED,`);
-    report('  never re-claimed or finished; second event for the same alert/severity -> unique violation; publish never called');
-  }, 120_000);
-
-  it('correction safeguards detect credential and notification reactivation on real rows (rolled back)', async () => {
+  it('correction safeguards detect credential reactivation on real rows; no outbox table remains (rolled back)', async () => {
     const client = new pg.Client({ ...utcSessionConfig(isolatedUrl()), application_name: 'smtime-gate-e-safeguard' });
     await client.connect();
     try {
       await client.query('BEGIN');
       const tokenId = uuidV7();
       const sessionId = uuidV7();
-      const ingredientId = uuidV7();
-      const alertId = uuidV7();
-      const eventId = uuidV7();
       await client.query(
         `INSERT INTO staff_setup_tokens (id, user_id, token_hash, created_at, expires_at)
          VALUES ($1, $2, $3, now() - interval '2 hours', now() - interval '1 minute')`,
@@ -507,35 +379,19 @@ describe('SM-TIME-01 Gate E (restaurant_app @ restaurant_test, corrected data)',
          VALUES ($1, $2, $3, now() - interval '1500 minutes', now() - interval '1500 minutes', now() + interval '1 hour')`,
         [sessionId, activeUserId, randomBytes(32).toString('hex')],
       );
-      const name = `${RUN} safeguard`;
-      await client.query(
-        `INSERT INTO ingredients (id, name, name_key, unit, stock_quantity, minimum_stock, updated_at)
-         VALUES ($1, $2, $3, 'G', 5, 10, now())`,
-        [ingredientId, name, name.toLowerCase()],
-      );
-      await client.query(`INSERT INTO stock_alerts (id, ingredient_id, open_key, severity) VALUES ($1, $2, $2, 'LOW_STOCK')`, [alertId, ingredientId]);
-      await client.query(
-        `INSERT INTO notification_outbox (id, alert_id, severity, activated_at, available_at)
-         VALUES ($1, $2, 'LOW_STOCK', now() - interval '28 hours', now() - interval '28 hours' + interval '2 minutes')`,
-        [eventId, alertId],
-      );
       const credBefore = await usableCredentials(client);
-      const eventsBefore = new Set(await eligibleEvents(client));
       // The same +5 h shift a correction applies.
       await client.query(`UPDATE staff_setup_tokens SET expires_at = expires_at + interval '5 hours' WHERE id = $1`, [tokenId]);
       await client.query(`UPDATE staff_sessions SET last_seen_at = last_seen_at + interval '5 hours' WHERE id = $1`, [sessionId]);
-      await client.query(
-        `UPDATE notification_outbox SET activated_at = activated_at + interval '5 hours', available_at = available_at + interval '5 hours' WHERE id = $1`,
-        [eventId],
-      );
       const reactivated = reactivatedCredentials(credBefore, await usableCredentials(client));
-      const newlyEligible = (await eligibleEvents(client)).filter((id) => !eventsBefore.has(id));
+      // Maintenance Phase 2 dropped notification_outbox: the notification safeguard has nothing left to protect.
+      const events = await eligibleEvents(client);
       await client.query('ROLLBACK');
       expect(credBefore.some((c) => c.includes(tokenId) || c.includes(sessionId))).toBe(false);
       expect(reactivated.map((c) => c.split('@')[0])).toEqual([`session:${sessionId}`, `token:${tokenId}`].sort());
-      expect(newlyEligible).toEqual([eventId]);
-      report('SAFEGUARD live rows (rolled back): expired setup token, idle session (1,500 min > 1,440 max idle) and a 28 h');
-      report('  event shifted +5 h -> reactivatedCredentials flags token and session, eligibility check flags the event');
+      expect(events).toEqual([]);
+      report('SAFEGUARD live rows (rolled back): expired setup token and idle session (1,500 min > 1,440 max idle) shifted');
+      report('  +5 h -> reactivatedCredentials flags token and session; notification_outbox absent -> no deliverable event');
     } finally {
       await client.end();
     }

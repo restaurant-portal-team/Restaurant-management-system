@@ -14,7 +14,6 @@ Single-restaurant management web app with role-specific workspaces (Owner, Kitch
 .
 ├── frontend/   React app (port 5173)
 ├── backend/    NestJS API (port 3000, prefix /api/v1) + Prisma
-├── lambda/     F17 low-stock email consumer (removal planned; see docs/handover.md)
 └── docs/       Planning docs, progress tracker, endpoint lists and handover guide (Git-tracked)
 ```
 
@@ -177,11 +176,11 @@ npm run seed:demo -- --database=restaurant_test --owner-id=<id of an ACTIVE owne
   recipe or ingredient minimum) is refused instead of reused. Nothing is ever deleted.
 - **No credentials:** no password, token or link is created for anyone to use. Ordering links and staff setup links that
   the services return are discarded; issue them from **Tables** (New link) and **Staff Management** (New setup link). The
-  staff accounts are activated through the normal setup-link page. Stock emails are forced off for the seed process.
+  staff accounts are activated through the normal setup-link page.
 - It reads `DATABASE_URL` from `backend/.env` and replaces only the database name; it prints counts, never URLs.
   `NODE_ENV=production` in the shell **or** in `backend/.env` refuses. Before any application code starts, a read-only
   preflight checks the database, role and owner; only then is the seed's own minimal Nest context (`DemoSeedModule`:
-  Prisma plus the five services, no stock-alert reconciler, outbox relay, guards or controllers) created.
+  Prisma plus the five services, no stock-alert reconciler, guards or controllers) created.
 - Running it against `restaurant_dev` is the developer's decision (Claude only ran it on `restaurant_test`).
 
 ### Shadow-database safety (defense-in-depth, not an absolute guarantee)
@@ -361,24 +360,19 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
 - Live verification: `npm run test:db:isolated` also runs `test/db-isolated/f06-tables-concurrency.db-spec.ts`
   (restaurant_test only; table numbers 9000-9999; deletes only the rows it created).
 
-### 7.4 Low-stock alerts and emails (F17)
+### 7.4 Low-stock alerts (F17, dashboard only)
 
 - **Status:** `0` = out of stock; `0 < stock < minimum` = low; otherwise healthy (exactly at the minimum is healthy).
 - **Bell and page (Owner only):** every stock change updates the alert in the same database transaction. An alert is unread
   when it opens and again when it gets worse (low -> out). Reading only clears the bell; the alert ends when the stock is back
   at the minimum, the minimum is lowered, or the ingredient is archived. Other devices see changes at their next poll (30 s).
-- **Emails are off by default** (`STOCK_EMAIL_ENABLED=false`): no AWS service is called and the in-app alerts work fully.
-  Events still collect in `notification_outbox`; when emails are switched on, events older than 24 hours or no longer true
-  are dropped, so there is no flood.
-- **When on**, `STOCK_EMAIL_QUEUE_URL` and `AWS_REGION` are required. Never put AWS keys in `.env`; the SDK default credential
-  chain is used. An email goes to the one active Owner about two minutes after the change. With no Owner, or more than one, nothing
-  is sent and an error is logged.
-- **Consumer, AWS requirements, permissions and failure handling:** `lambda/low-stock-notifier/README.md`.
-- **Planned removal:** the application-side Lambda/SQS/SES email integration is scheduled for permanent removal in a
-  separate approved maintenance task (F17 AWS Gate 5 will not be implemented). Keep `STOCK_EMAIL_ENABLED=false`; the
-  in-app alerts are not affected.
+- **No e-mail:** the former Lambda/SQS/SES e-mail integration was permanently removed in Maintenance Phase 2
+  (2026-12-25); the application calls no AWS service. `STOCK_EMAIL_ENABLED`, `STOCK_EMAIL_QUEUE_URL` and `AWS_REGION` are
+  no longer read and can be deleted from `backend/.env`. The `notification_outbox` table and its enum are dropped by
+  migration `20261225120000_mp2_drop_notification_outbox` (backups and rollback:
+  `docs/implementation-plan.txt`).
 - **Do not edit stock directly in the database.** A check at startup and every 5 minutes corrects the alerts, but it cannot
-  know what happened in between and sends no email for alerts it opens.
+  know what happened in between.
 - **After pulling F17 (both laptops):** stop the backend and follow `docs/implementation-plan.txt`, F17, "GATE 2 PROCEDURE"
   (exact commands, backups and checks); any failing step stops the procedure:
   1. Install only with the patched Prisma workflow of section 3 (details: `backend/tools/prisma-lock/README.md`): verify the
@@ -389,8 +383,8 @@ Security baseline: Helmet headers, explicit CORS allowlist (no `*`), global Vali
      `restaurant_test` outside the repository before any migration.
   3. Apply the migration only after explicit human approval (section 6.4; `restaurant_test` with the local CLI as written in
      the GATE 2 PROCEDURE).
-  4. Before the backend starts, run the `REVOKE DELETE` on `stock_alerts` and `notification_outbox` in both databases, check
-     it, and run `npm run test:db` and `npm run db:verify-roles`; only then start the backend.
+  4. Before the backend starts, run the `REVOKE DELETE` on `stock_alerts` (historically also on `notification_outbox`)
+     in both databases, check it, and run `npm run test:db` and `npm run db:verify-roles`; only then start the backend.
   Never use `npx prisma`, a plain `npm install`, `npm audit fix` or an automatic Prisma upgrade.
 
 ### 7.5 Owner dashboard (F18)
@@ -472,8 +466,9 @@ server (`VITE_API_BASE_URL`). Use dedicated, clearly named test accounts and dea
 
 See [`docs/handover.md`](docs/handover.md). In short: the application is **not** declared production-ready and has
 **no** final security clearance. Dependency remediation (cross-spawn / minimatch) was completed on 2026-12-25
-(Maintenance Phase 1). Open items include removal of the Lambda/SQS/SES integration, S3 image management, UI/UX
-modernization, database permission hardening
+(Maintenance Phase 1); Maintenance Phase 2 (Lambda/SQS/SES and e-mail outbox removal) was completed on 2026-12-25;
+AWS infrastructure cleanup stays with the owner. Open items
+include S3 image management, UI/UX modernization, database permission hardening
 (S-F06-1, S-F07-1, S-F09-1, S-F16-1 and the deferred F02 items) and the final regression and security verification.
 
 ## 11. Git hygiene

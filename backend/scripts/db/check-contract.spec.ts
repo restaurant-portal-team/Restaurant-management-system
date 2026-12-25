@@ -38,14 +38,22 @@ const normalized = new Map(
   ]),
 );
 
-/** CHECK constraint names left in place after applying the migrations in order (adds minus drops). */
+/**
+ * CHECK constraint names left in place after applying the migrations in order: adds minus dropped constraints minus the
+ * constraints of dropped tables (Maintenance Phase 2 dropped notification_outbox).
+ */
 function liveCheckNames(sqls: string[]): string[] {
-  const live = new Set<string>();
+  const live = new Map<string, string>(); // constraint -> table
   for (const sql of sqls) {
-    for (const m of sql.matchAll(/DROP CONSTRAINT "([a-z0-9_]+)"/g)) live.delete(m[1] ?? '');
-    for (const m of sql.matchAll(/ADD CONSTRAINT "([a-z0-9_]+)" CHECK/g)) live.add(m[1] ?? '');
+    for (const statement of sql.split(';')) {
+      for (const m of statement.matchAll(/DROP CONSTRAINT "([a-z0-9_]+)"/g)) live.delete(m[1] ?? '');
+      const dropped = /DROP TABLE "([a-z0-9_]+)"/.exec(statement)?.[1];
+      if (dropped !== undefined) for (const [name, table] of live) if (table === dropped) live.delete(name);
+      const table = /ALTER TABLE "([a-z0-9_]+)"/.exec(statement)?.[1] ?? '';
+      for (const m of statement.matchAll(/ADD CONSTRAINT "([a-z0-9_]+)" CHECK/g)) live.set(m[1] ?? '', table);
+    }
   }
-  return [...live].sort();
+  return [...live.keys()].sort();
 }
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -54,7 +62,7 @@ describe('reviewed CHECK constraint contract vs approved migrations (offline)', 
   it('lists unique constraint names', () => {
     const names = CHECK_CONSTRAINTS.map((c) => c.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toHaveLength(57);
+    expect(names).toHaveLength(52);
   });
 
   it.each(CHECK_CONSTRAINTS.map((c) => [c.name, c] as const))(
@@ -97,7 +105,11 @@ describe('APPLICATION_TABLES (offline)', () => {
     const created = folders.flatMap((folder) =>
       [...(normalized.get(folder) ?? '').matchAll(/CREATE TABLE "([a-z_]+)"/g)].map((m) => m[1] ?? ''),
     );
-    expect(created.filter((t) => t !== '_prisma_migrations').sort()).toEqual([...APPLICATION_TABLES].sort());
+    const dropped = new Set(
+      folders.flatMap((folder) => [...(normalized.get(folder) ?? '').matchAll(/DROP TABLE "([a-z_]+)"/g)].map((m) => m[1] ?? '')),
+    );
+    expect(dropped).toEqual(new Set(['notification_outbox'])); // Maintenance Phase 2
+    expect(created.filter((t) => t !== '_prisma_migrations' && !dropped.has(t)).sort()).toEqual([...APPLICATION_TABLES].sort());
   });
 
   // Requires PRISMA_SCHEMA_ENGINE_BINARY pointing to the verified engine: a missing, invalid or unsupported

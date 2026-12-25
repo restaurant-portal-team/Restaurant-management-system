@@ -1,6 +1,6 @@
 /**
  * F17 low-stock alert e2e: the real AppModule (throttling, Origin/CSRF, session auth, RBAC, ValidationPipe, exception
- * filter) with in-memory fakes. No database, AWS account or credentials are needed. The e2e global throttle allows 5
+ * filter) with in-memory fakes. No database or credentials are needed. The e2e global throttle allows 5
  * requests per route per test, so cases are split.
  */
 import { type INestApplication, Logger } from '@nestjs/common';
@@ -64,7 +64,6 @@ describe('F17 low-stock alerts (e2e)', () => {
     const combined = Object.assign(staff, {
       ingredient: db.ingredient,
       stockAlert: db.stockAlert,
-      notificationOutbox: db.notificationOutbox,
       $executeRaw: db.$executeRaw,
       $queryRaw: db.$queryRaw,
       $transaction: (fn: (tx: unknown) => Promise<unknown>) =>

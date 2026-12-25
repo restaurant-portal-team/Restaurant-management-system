@@ -14,7 +14,6 @@ import { IngredientsModule } from './ingredients/ingredients.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { KitchenModule } from './kitchen/kitchen.module.js';
 import { MenuModule } from './menu/menu.module.js';
-import { NotificationsModule } from './notifications/notifications.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { RecipesModule } from './recipes/recipes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -56,7 +55,6 @@ import { WaiterModule } from './waiter/waiter.module.js';
     WaiterModule,
     BillingModule,
     StockAlertsModule,
-    NotificationsModule,
     DashboardModule,
   ],
   providers: [

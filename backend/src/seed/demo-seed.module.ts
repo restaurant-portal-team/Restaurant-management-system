@@ -10,8 +10,8 @@ import { TablesService } from '../tables/tables.service.js';
 
 /**
  * F21 demo seed context: ONLY the configuration, Prisma and the five services the seed writes through. Unlike
- * AppModule it has no HTTP guards and no background work - in particular no StockAlertReconciler and no
- * OutboxRelayService, whose startup hooks would otherwise run (and could write) as soon as the context starts. The
+ * AppModule it has no HTTP guards and no background work - in particular no StockAlertReconciler, whose startup
+ * hook would otherwise run (and could write) as soon as the context starts. The
  * only startup hook left is PrismaService's read-only session time-zone check.
  */
 @Module({
