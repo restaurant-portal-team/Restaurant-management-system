@@ -4,11 +4,13 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { AuthenticatedStaff } from '../auth/auth.types.js';
 import { InvalidNameError, normalizeName } from '../common/name-normalization.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { ImageUploadsService } from '../images/image-uploads.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isTransientDbError } from '../tables/tables.service.js';
 import type {
@@ -28,6 +30,7 @@ import {
   itemStatus,
   MAX_CATEGORIES,
   MAX_MENU_ITEMS,
+  type MenuItemRow,
   type MenuItemView,
   type PublicMenuCategory,
   toCategoryView,
@@ -130,7 +133,15 @@ interface LockedItem {
 export class MenuService {
   private readonly logger = new Logger('Menu');
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly images?: ImageUploadsService,
+  ) {}
+
+  /** Maintenance Phase 3: image URL from the stored key (null when absent or image management is disabled). */
+  private view(row: MenuItemRow): MenuItemView {
+    return toMenuItemView(row, this.images?.publicUrl(row.imageKey) ?? null);
+  }
 
   async listCategories(): Promise<CategoryView[]> {
     const [categories, items] = await Promise.all([
@@ -231,7 +242,7 @@ export class MenuService {
     return rows
       .filter((row) => query.status === undefined || itemStatus(row) === query.status)
       .filter((row) => searchKey === undefined || row.nameKey.includes(searchKey))
-      .map(toMenuItemView);
+      .map((row) => this.view(row));
   }
 
   async createItem(dto: CreateMenuItemDto, actor: AuthenticatedStaff, requestId?: string): Promise<MenuItemView> {
@@ -252,7 +263,7 @@ export class MenuService {
         });
       }, TX_OPTIONS);
       this.audit('menu_item_created', actor, row.id, requestId);
-      return toMenuItemView(row);
+      return this.view(row);
     } catch (error: unknown) {
       throw mapWriteError(error);
     }
@@ -336,7 +347,7 @@ export class MenuService {
         return { row, changed };
       }, TX_OPTIONS);
       if (changed.length > 0) this.audit('menu_item_updated', actor, id, requestId, `fields=${changed.join(',')}`);
-      return toMenuItemView(row);
+      return this.view(row);
     } catch (error: unknown) {
       throw mapWriteError(error);
     }
@@ -353,7 +364,7 @@ export class MenuService {
       }),
       this.prisma.menuItem.findMany({
         where: { isAvailable: true, isArchived: false },
-        select: { id: true, categoryId: true, name: true, description: true, price: true },
+        select: { id: true, categoryId: true, name: true, description: true, price: true, imageKey: true },
         orderBy: [{ nameKey: 'asc' }, { id: 'asc' }],
         take: MAX_MENU_ITEMS * 2,
       }),
@@ -369,6 +380,7 @@ export class MenuService {
             name: item.name,
             description: item.description,
             price: priceText(item.price),
+            imageUrl: this.images?.publicUrl(item.imageKey) ?? null,
           })),
       }))
       .filter((category) => category.items.length > 0);

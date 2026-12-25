@@ -10,6 +10,7 @@ import { RequestIdMiddleware } from './common/request-id.middleware.js';
 import { type AppConfig, validateEnv } from './config/env.validation.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ImagesModule } from './images/images.module.js';
 import { IngredientsModule } from './ingredients/ingredients.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { KitchenModule } from './kitchen/kitchen.module.js';
@@ -56,6 +57,7 @@ import { WaiterModule } from './waiter/waiter.module.js';
     BillingModule,
     StockAlertsModule,
     DashboardModule,
+    ImagesModule,
   ],
   providers: [
     // Order matters: rate limit -> CSRF origin check -> authentication (deny by default) -> roles.

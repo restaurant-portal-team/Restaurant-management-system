@@ -309,7 +309,7 @@ describe('F09 menu (e2e)', () => {
           {
             id: PIZZA_ID,
             name: 'Pizza',
-            items: [{ id: ITEM_ID, name: 'Chicken Pizza', description: 'Cheesy', price: '1200.00' }],
+            items: [{ id: ITEM_ID, name: 'Chicken Pizza', description: 'Cheesy', price: '1200.00', imageUrl: null }],
           },
         ],
       });

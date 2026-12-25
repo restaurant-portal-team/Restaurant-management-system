@@ -86,8 +86,8 @@ describe('WaiterService.readyOrders', () => {
       status: 'READY',
       table: { number: 7, label: 'Window' },
       items: [
-        { name: 'Garlic bread', quantity: 1, instructions: null },
-        { name: 'Pizza', quantity: 2, instructions: 'less <b>spicy</b>' },
+        { name: 'Garlic bread', quantity: 1, instructions: null, imageUrl: null },
+        { name: 'Pizza', quantity: 2, instructions: 'less <b>spicy</b>', imageUrl: null },
       ],
       readyAt: same.toISOString(),
     });

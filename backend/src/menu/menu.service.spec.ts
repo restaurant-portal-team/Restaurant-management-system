@@ -298,7 +298,7 @@ describe('MenuService public menu', () => {
       {
         id: pizza.id,
         name: 'Pizza',
-        items: [{ id: onMenu.id, name: 'Chicken Pizza', description: 'Cheesy', price: '1200.00' }],
+        items: [{ id: onMenu.id, name: 'Chicken Pizza', description: 'Cheesy', price: '1200.00', imageUrl: null }],
       },
     ]);
   });

@@ -28,6 +28,7 @@ import {
 } from '../features/staff/use-staff';
 import { ApiError } from '../lib/api-client';
 import { cn } from '../lib/cn';
+import { Avatar } from '../features/images/avatar';
 
 const STATUS_TONE: Record<StaffStatus, StatusTone> = {
   ACTIVE: 'success',
@@ -101,9 +102,13 @@ export function StaffPage() {
       key: 'name',
       header: 'Name',
       cell: (m) => (
-        <div className="min-w-44">
-          <p className="font-medium">{m.fullName}</p>
-          <p className="text-xs break-all text-ink-muted">{m.email}</p>
+        <div className="flex min-w-52 items-center gap-3">
+          {/* Maintenance Phase 3 (D3): the Owner sees staff pictures (view only), initials otherwise. */}
+          <Avatar name={m.fullName} seed={m.id} url={m.avatarUrl} />
+          <div className="min-w-0">
+            <p className="font-medium">{m.fullName}</p>
+            <p className="text-xs break-all text-ink-muted">{m.email}</p>
+          </div>
         </div>
       ),
     },

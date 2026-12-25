@@ -69,6 +69,8 @@ export interface MenuItemView {
   isArchived: boolean;
   hasRecipe: boolean;
   status: ItemStatus;
+  /** Maintenance Phase 3: published dish image (public bucket), or null for the placeholder. */
+  imageUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,6 +84,7 @@ export const ITEM_SELECT = {
   price: true,
   isAvailable: true,
   isArchived: true,
+  imageKey: true,
   createdAt: true,
   updatedAt: true,
   category: { select: { name: true } },
@@ -97,6 +100,7 @@ export interface MenuItemRow {
   price: { toFixed(digits: number): string } | string;
   isAvailable: boolean;
   isArchived: boolean;
+  imageKey?: string | null;
   createdAt: Date;
   updatedAt: Date;
   category: { name: string };
@@ -108,7 +112,7 @@ export function itemStatus(row: { isAvailable: boolean; isArchived: boolean }): 
   return row.isAvailable ? 'available' : 'draft';
 }
 
-export function toMenuItemView(row: MenuItemRow): MenuItemView {
+export function toMenuItemView(row: MenuItemRow, imageUrl: string | null = null): MenuItemView {
   return {
     id: row.id,
     categoryId: row.categoryId,
@@ -120,6 +124,7 @@ export function toMenuItemView(row: MenuItemRow): MenuItemView {
     isArchived: row.isArchived,
     hasRecipe: row._count.recipeIngredients > 0,
     status: itemStatus(row),
+    imageUrl,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -134,6 +139,8 @@ export interface PublicMenuItem {
   name: string;
   description: string | null;
   price: string;
+  /** Maintenance Phase 3: published dish image URL (public bucket) or null. */
+  imageUrl: string | null;
 }
 
 export interface PublicMenuCategory {

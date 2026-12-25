@@ -1,4 +1,5 @@
 import { ApiError, apiGet, apiPatch, apiPost } from '../../lib/api-client';
+import { parseImageUrl } from '../images/image-url';
 
 export type ItemStatus = 'draft' | 'available' | 'archived';
 
@@ -29,6 +30,8 @@ export interface MenuItem {
   status: ItemStatus;
   createdAt: string;
   updatedAt: string;
+  /** Maintenance Phase 3: published dish image, or null. */
+  imageUrl: string | null;
 }
 
 export interface NewCategory {
@@ -112,6 +115,7 @@ function parseItem(value: unknown): MenuItem {
     status: status as ItemStatus,
     createdAt,
     updatedAt,
+    imageUrl: parseImageUrl(v['imageUrl']),
   };
 }
 

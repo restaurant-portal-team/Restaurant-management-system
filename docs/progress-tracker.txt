@@ -4,7 +4,9 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-25 (Maintenance Phase 2 COMPLETED and F17 COMPLETED (revised dashboard-only scope) -
+Last Updated: 2026-12-25 (Maintenance Phase 3 COMPLETED (application-side scope) - human restaurant_dev migration
+  PASS and test-count reconciliation PASS; live AWS PENDING INFRASTRUCTURE;
+  Maintenance Phase 2 COMPLETED and F17 COMPLETED (revised dashboard-only scope) -
   human verification of the restaurant_dev migration PASS; F20 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
   F19 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
   SM-TIME-01 COMPLETED - final human acceptance after Gate G, 8/8;
@@ -12,8 +14,9 @@ Last Updated: 2026-12-25 (Maintenance Phase 2 COMPLETED and F17 COMPLETED (revis
   PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
   local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
   F17 AWS Gate 5 PENDING)
-Current Phase: none in progress. Maintenance Phase 2 COMPLETED 2026-12-25; F17 COMPLETED 2026-12-25 (dashboard-only
-  scope; AWS Gate 5 SUPERSEDED, not verified). Next (needs its own proposal and approval): Maintenance Phase 3.
+Current Phase: none in progress. Maintenance Phase 3 COMPLETED 2026-12-25 (application-side scope; live AWS PENDING
+  INFRASTRUCTURE; Maintenance Phase 4 not started - needs its own approval). Maintenance Phase 2
+  COMPLETED 2026-12-25; F17 COMPLETED 2026-12-25 (dashboard-only scope; AWS Gate 5 SUPERSEDED, not verified).
   F21 COMPLETED 2026-12-25 (conditional final acceptance, conditions verified); F20 COMPLETED
   2026-12-25 (Gates 1-4
   PASS, human final acceptance). F17 PROCESSING (historical note: AWS integration pending, AWS Gate 5
@@ -884,7 +887,8 @@ Human Approval:
 
 MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
 own proposal and approval; no production-readiness or security-clearance claim)
-Progress: 2 / 6 phases COMPLETED, 0 PROCESSING; 4 / 20 tasks VERIFIED (16 PENDING)
+Progress: 3 / 6 phases COMPLETED, 0 PROCESSING; 7 / 22 tasks VERIFIED (15 PENDING; 2 Maintenance Phase 3 closure
+tasks added 2026-12-25; Maintenance Phase 3 keeps 2 open items: live AWS and business reporting)
 
 Maintenance Phase 1 - cross-spawn and minimatch vulnerability assessment and remediation: COMPLETED 2026-12-25
 [x] Advisory verification and dependency-chain analysis (GitHub Advisory Database; installed cross-spawn 7.1.2,
@@ -902,9 +906,23 @@ human-owned, outside this phase)
     bell unread via polling, LOW/OUT alerts, mark-as-read, recovery resolution, no email side effects; cleanup done)
     restaurant_dev (human-executed 2026-12-25): backup SHA-256 verified, outbox export 1,346 bytes, shadow diff none,
     migration applied, schema up to date, verify-roles 24/24, test:db 52/52, data preserved
-Maintenance Phase 3 - S3 image management (D1):
-[ ] Restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download
-[ ] Server-side RBAC, upload validation, replace/delete, non-Lambda optimization, least-privilege AWS (human-owned infra)
+Maintenance Phase 3 - S3 image management (D1): COMPLETED 2026-12-25 for the locally verified application-side scope
+(human acceptance conditional on the test-count reconciliation, which PASSED; live AWS PENDING INFRASTRUCTURE, NOT
+counted as verified; record: implementation-plan.txt MAINTENANCE PHASE 3)
+[x] Restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download
+    (application side, verified with a loopback fake S3 on restaurant_test: browser upload/replace/remove for avatar,
+    logo and dish; private 5-minute signed GET; header/profile/staff/menu/ticket display; initials fallback; 3 themes)
+[x] Server-side RBAC, upload validation, replace/delete, non-Lambda optimization, least-privilege AWS (human-owned infra)
+    (unit 615/615, e2e 370/370 incl. images 23, restaurant_test mp3 17/17, frontend 404/404, lint/tsc/build PASS;
+    least-privilege IAM, CORS, CSP and lifecycle documented in docs/s3-integration-contract.md - provisioning human-owned)
+[x] Human restaurant_dev migration 20261225130000_mp3_image_management (backup, check-shadow, deploy, verify-roles,
+    test:db) and human acceptance of Maintenance Phase 3
+    (human-executed 2026-12-25: isolation PASS; backup 63,024 bytes SHA-256 verified; shadow diff none; migration
+    applied, 7/7 migrations, schema up to date; verify-roles 24/24; test:db 53/53; 17 tables; data preserved; orders
+    sequence 191 -> 213 expected from rolled-back tests. Unit count 902 -> 967 reconciled: +2 MP2 after its 902 run,
+    +63 MP3, 0 removed/skipped)
+[ ] Live AWS integration (buckets, IAM, CORS, lifecycle) - PENDING INFRASTRUCTURE (human-owned, Terraform; verify with
+    docs/s3-integration-contract.md section 11 once provisioned)
 [ ] Business reporting requirement (former report-generator) kept open for a future approved design
 Maintenance Phase 4 - complete UI/UX modernization:
 [ ] Responsive and accessibility polish across all role portals (TRANSFERRED from F21)

@@ -2743,6 +2743,143 @@ HUMAN VERIFICATION (owner-reported 2026-12-25, "Maintenance Phase 2 - Human Veri
   did not inspect or change AWS or terraform/. Historical F17-B evidence, backups and rollback script are preserved.
 COMMIT RECOMMENDATION: refactor(alerts): remove lambda, sqs, ses and the email outbox
 
+MAINTENANCE PHASE 3 | S3 image management and staff profiles (application side)
+STATUS: COMPLETED - 2026-12-25 for the locally verified application-side scope (human database verification PASSED;
+  human acceptance granted, conditional on the test-count reconciliation below, which PASSED). Live AWS integration:
+  PENDING INFRASTRUCTURE (buckets, IAM, CORS and lifecycle are provisioned by the human with Terraform).
+APPROVED SCOPE (Gate 1, 2026-12-25):
+  - Two externally provisioned buckets: PUBLIC (branding/logo/, dishes/) and PRIVATE (avatars/, staging/dish/,
+    staging/avatar/, staging/logo/). Config: AWS_REGION, S3_PUBLIC_BUCKET_NAME, S3_PRIVATE_BUCKET_NAME,
+    S3_IMAGE_MANAGEMENT_ENABLED; default credential provider chain (EKS Pod Identity / IRSA); no bucket creation or
+    policy change by the application; disabled mode = placeholders and initials, no AWS call.
+  - Flow: upload intent -> presigned POST (5 MB content-length-range, 5 min) to private staging -> confirm -> backend
+    verifies the exact downloaded bytes (size, magic bytes, JPEG/PNG/WebP only, no animation, 40 MP, 8000 px), re-encodes
+    to WebP without metadata (dish 1600 px, avatar 512 px, logo bounded) -> final key -> compare-and-set DB update ->
+    obsolete objects cleaned up by a replica-safe sweeper.
+  - D1 logo (Owner, public branding/logo/, Restonex fallback); D2 own profile picture for Owner, Kitchen and Waiter via
+    /me; D3 Owner views staff pictures only; D4 loopback fake S3 browser testing with restaurant_test accounts; D5 lazy
+    dish thumbnails on Kitchen/Waiter order cards; D6 DELETE on image_uploads revoked inside the migration; D7 limits.
+  - Dependencies approved: @aws-sdk/client-s3, @aws-sdk/s3-presigned-post, @aws-sdk/s3-request-presigner, sharp.
+  - Mandatory refinements: distinct bucket names; atomic pending-upload limit; bounded processing leases with fencing;
+    no DB transaction or row lock during S3 or image work; verify/re-encode the downloaded bytes; bounded processing
+    concurrency, memory and time; old image kept until the new one is committed; idempotent confirm incl. ambiguous
+    commits; never delete a referenced object; multiple pending cleanup objects; replica-safe sweeper; bounded
+    image_uploads retention without DELETE; singleton restaurant_settings; private URLs never cached or logged;
+    test-only S3 endpoint override restricted to loopback and rejected in production.
+IMPLEMENTATION (2026-12-25):
+  - Dependencies (approved): @aws-sdk/client-s3, @aws-sdk/s3-presigned-post, @aws-sdk/s3-request-presigner 3.1197.0 and
+    sharp 0.35.6, installed with --ignore-scripts (exact versions, lockfile +56 entries, advisories checked, npm audit
+    full and production 0). sharp uses prebuilt libvips packages: verified on Windows x64; linux x64/arm64 glibc and
+    musl prebuilt optional packages are in the lockfile (no compiler needed in a container; install on the target OS).
+    Custom @zainab-mujahid Prisma packages unchanged (lock/engine verification PASS).
+  - Database: additive migration 20261225130000_mp3_image_management - enums ImageKind, ImageUploadStatus, ImageBucket;
+    users.avatar_key/avatar_updated_at; menu_items.image_key/image_updated_at (legacy image_url preserved, unused);
+    tables image_uploads, image_cleanup and singleton restaurant_settings (id = 1 CHECK, row inserted); 18 CHECK
+    constraints (key prefixes per kind, lease/status pairs); purge_image_records() SECURITY DEFINER (30-day retention);
+    REVOKE DELETE on image_uploads and image_cleanup, REVOKE INSERT, DELETE on restaurant_settings (D6). Contracts
+    updated: test/contracts/check-constraints.ts (70), migration-sql.spec, check-contract.spec, gate-c (dev),
+    fresh-schema and migration-history specs.
+  - Backend backend/src/images/: env config (S3_IMAGE_MANAGEMENT_ENABLED, AWS_REGION, distinct bucket names, loopback
+    test harness rejected in production); S3 adapter (default credential chain, presigned POST/GET, range-capped read);
+    image-processor (magic bytes, JPEG/PNG/WebP only, no animation, 40 MP / 8000 px, limitInputPixels,
+    concurrency 2, queue 8, 15 s timeout, WebP re-encode without metadata); image-uploads.service (atomic
+    per-user pending limit 5 under a row lock, fenced 60 s processing lease, max 3 attempts, no transaction during
+    S3/sharp work, compare-and-set swap, idempotent confirm, UNCOMMITTED safety-net cleanup rows);
+    image-cleanup.sweeper (every 60 s, FOR UPDATE SKIP LOCKED
+    + 120 s lease, backoff, never deletes a referenced key, hourly purge); images.controller (11 routes, throttles,
+    no-store). Additive imageUrl/avatar fields in menu, recipes, staff, kitchen and waiter views (optional service
+    injection keeps existing tests and disabled mode).
+  - Frontend: features/images/ (image-url parser, images-api with XHR progress upload, use-images, initials with
+    Intl.Segmenter, Avatar, DishThumbnail, ImageUploadPanel with preview/progress/inline remove confirmation);
+    ProfilePage for Owner/Kitchen/Waiter incl. Owner logo card (with broken-image fallback); header avatar
+    (AccountMenu); Brand logo with Restonex fallback; menu "Photo" dialog; customer menu dish photo; kitchen/waiter
+    ticket thumbnails (lazy); staff list avatars. api-client gains apiDelete; icons image and trash.
+  - Docs: docs/s3-integration-contract.md (env, buckets/prefixes, least-privilege IAM, public-read for published
+    prefixes only, private bucket, CORS, CSP, encryption, lifecycle, workload identity, S3 Gateway VPC endpoint, no
+    custom domain, no blanket VPC endpoint restriction); README 2 and 7.9; handover; api-endpoints.txt (11 entries +
+    additive fields); endpoints.txt 49 -> 60 (equal to the 60 mapped routes of the running backend).
+DATABASE REHEARSAL (Claude, isolated databases only):
+  - Rehearsed on the disposable restaurant_smtime_rehearsal database, then applied to restaurant_test after a verified
+    backup (227,765 bytes, SHA-256 6ec583d7...684ea51a, owner-held maintenance folder). restaurant_dev NOT touched.
+TESTS / VERIFICATION (2026-12-25, executed by Claude):
+  - Backend: unit (src) 615/615 (37 files) incl. image-processor.spec 12 and s3-object-storage.spec 4; e2e 370/370
+    (19 files) incl. images.e2e-spec 23 (disabled mode, 401 on 10 routes, Owner-only 403, /me body smuggling ignored,
+    CSRF Origin 403, malformed ids 400, no-store); scripts/db 352/352 (verified engine env); restaurant_test isolated
+    mp3-images.db-spec 17/17 (run three times, last after the cleanup edits): pending limit 5 of 8 concurrent, private
+    512 px WebP without EXIF/GPS, idempotent confirm, public immutable dish/logo keys, replacement + sweeper, concurrent
+    replace 200/409, idempotent removal, confirm after remove 409, IDOR 404, SVG/oversize terminal, missing file
+    retryable, lease takeover, storage write failure 503 keeps the old image, sweeper skips referenced keys + backoff +
+    two replicas, expiry 410, runtime DELETE/INSERT denied and purge executable, disabled mode; smtime gates C/E 13/13;
+    eslint 0, tsc 0, nest build OK, Prisma validate OK.
+  - Frontend: vitest 404/404 (38 files, incl. images.test.tsx 19), eslint 0, typecheck 0, build OK (existing chunk-size
+    warning).
+  - Browser (Claude in Chrome; backend :3100 on restaurant_test with the identity check; loopback fake S3 :9310 with
+    policy and expiry enforcement; AWS_* variables stripped and fixed dummy credentials, so real AWS could not be
+    contacted; four temporary zz-mp3 accounts via the approved single-use loopback relay - no password, cookie, grant
+    or signed URL printed or stored): Owner avatar upload (512 px private WebP, signed GET 300 s, header refreshed at
+    once), replace (old object removed by the sweeper); logo upload shown in sidebar and guest header, broken logo ->
+    Restonex fallback; dish 3000x2000 JPEG -> 1600x1067 public WebP; SVG disguised as JPEG rejected, old image kept;
+    staff list initials S / MA; account switch owner -> kitchen showed no owner image; kitchen ticket thumbnail,
+    accept -> ready; kitchen profile upload at 390 px in dark theme without horizontal scroll; waiter upload and
+    remove with inline confirmation; waiter RBAC in the browser (logo/dish 403, /staff 403, foreign confirm 404);
+    customer menu at 390 and 768 px (lazy dish photo, logo, no private image); Light, Dark and System themes; no
+    console errors. Harness checks: private GET unsigned 403, signed 200, after expiry 403; relay replay 401, foreign
+    origin 403, second grant 410.
+  - Cleanup: images removed, fixtures deactivated or archived (fixture ingredient stays active - still referenced by
+    its recipe), 4 accounts deactivated (deactivated_at set), 0 live sessions, logo removed, services stopped (ports
+    3100/5180/9310 free), browser signed out and tab closed. Harness logs scanned: no secrets.
+  - NOT RUN: test:db and db:verify-roles on restaurant_dev (human step after the migration); test:db:schema-check (no
+    schema-check database; carried in Maintenance Phase 5); live AWS (PENDING INFRASTRUCTURE).
+SECURITY / STRIDE SUMMARY: Spoofing - session + DB role on every route, /me never takes a user id; Tampering -
+  presigned policy pins key and size, server re-verifies and re-encodes the downloaded bytes, compare-and-set swaps;
+  Repudiation - audit log lines with actor, target and request id; Information disclosure - private bucket for
+  avatars, 5-minute signed URLs never cached or logged, EXIF/GPS stripped, generic 5xx; DoS - 5 MB, 40 MP, sharp
+  concurrency/time limits, per-user pending limit, throttles; Elevation - Owner-only dish/logo routes, 404 for foreign
+  uploads, runtime role without DELETE on image tables. Residual: a presigned GET stays usable until it expires.
+KNOWN LIMITATIONS: thumbnails reuse the 1600 px dish image (lazy, no separate size); restaurant_test may keep finished
+  image_uploads and pending UNCOMMITTED/STAGING image_cleanup rows from test runs (bounded, swept or purged later);
+  live AWS behaviour (IAM, CORS, lifecycle, VPC endpoint) unverified until provisioned.
+HUMAN restaurant_dev PROCEDURE (PowerShell in backend\; stop the backend first; any failure stops the procedure):
+  1. npm run db:assert-isolation; npm run db:migrate:status   (only 20261225130000_mp3_image_management pending)
+  2. New-Item -ItemType Directory -Force "$env:USERPROFILE\rms-maintenance\mp3"
+     node scripts\db\smtime\pg-tools.ts dump --out "$env:USERPROFILE\rms-maintenance\mp3" `
+       --database restaurant_dev --dev-remediation
+     node scripts\db\smtime\pg-tools.ts list --file <printed dump path> --sha256 <printed sha256> --dev-remediation
+  3. npm run db:migrate:check-shadow   ("No difference detected")
+  4. npm run db:migrate:deploy
+  5. npm run db:migrate:status; npm run db:verify-roles; npm run test:db   (report the results; test:db includes the
+     updated gate-c constraint contract)
+  Keep S3_IMAGE_MANAGEMENT_ENABLED=false until the AWS side (docs/s3-integration-contract.md section 11) exists.
+HUMAN DATABASE VERIFICATION (owner-reported 2026-12-25, "Maintenance Phase 3 - Human Database Verification PASSED"):
+  - restaurant_dev isolation PASS; backup 63,024 bytes, SHA-256 verified; db:migrate:check-shadow "No difference
+    detected"; 20261225130000_mp3_image_management applied; all seven migrations applied, schema up to date;
+    db:verify-roles 24/24 PASS; test:db 53/53 PASS; all 17 application tables verified; existing data preserved.
+  - orders sequence 191 -> 213: expected (rolled-back test transactions consume sequence values).
+TEST-COUNT RECONCILIATION (requested by the human before closure; 2026-12-25):
+  - Suites are separate and never double-counted: backend "npm test" (vitest.config.ts) = src/**/*.spec.ts +
+    scripts/**/*.spec.ts in ONE run; "test:e2e" (test/**/*.e2e-spec.ts) and the database suites (test:db,
+    test:db:isolated, test:db:schema-check) are separate configurations. Maintenance Phase 2 reported the combined
+    "npm test" figure (51 files, 902); this phase first reported its two globs separately (src 615 + scripts 352).
+  - One combined run (verified engine env, JSON reporter): 53 files, 967 tests, 967 passed, 0 failed, 0 skipped, 0
+    todo; the only conditional block (pg-simple-lower describe.skipIf) ran. No .skip/.only/.todo/xit in src or scripts.
+  - 902 -> 967 (+65) fully attributed (sources: the 902 run of 09:07 UTC in the session record, Claude Code
+    file-history snapshots of the edited specs, and a collect-only vitest list of the pre-change spec versions copied
+    temporarily and removed afterwards):
+    Maintenance Phase 2, after its 902 run (schema removal, then verified only by the targeted 379/379 run): +2 =
+      migration-sql +6 (4 per-migration checks for 20261225120000 + 2 removal-migration tests), check-contract -5
+      (the five notification_outbox CHECK contracts left with the dropped table), smtime.spec +1 (outbox absence).
+    Maintenance Phase 3: +63 = image-processor.spec 12 and s3-object-storage.spec 4 (2 new files, 51 -> 53),
+      env.validation +20 (S3 configuration), check-contract +18 (one per new CHECK, contracts 52 -> 70),
+      migration-sql +9 (4 per-migration checks + 5 MP3 migration tests).
+    Kitchen/menu/waiter service specs: same test count; exact-shape expectations gained imageUrl: null (stricter).
+  - Result: no existing test deleted, excluded, skipped or weakened. Other suites: e2e 347 -> 370 (+23
+    images.e2e-spec); frontend 385 -> 404 (+19 images.test.tsx); isolated mp3-images.db-spec 17 (new).
+CLOSURE: Maintenance Phase 3 COMPLETED (application-side scope). Still open and NOT counted as verified: live AWS
+  integration - PENDING INFRASTRUCTURE (human provisions buckets, IAM, CORS, lifecycle with Terraform; then
+  docs/s3-integration-contract.md section 11); business reporting requirement (future approved design). Fresh
+  test:db:schema-check stays in Maintenance Phase 5. KNOWN LIMITATIONS above are unchanged.
+COMMIT RECOMMENDATION: feat(images): add s3 image management and staff profiles
+
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules
 - Files created/modified: exact paths

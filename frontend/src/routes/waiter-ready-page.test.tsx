@@ -247,8 +247,9 @@ describe('Waiter Ready to Serve page (F14)', () => {
 
     // A slow answer: the next polls wait for it instead of starting another request.
     let slow = 0;
-    vi.stubGlobal('fetch', (_: RequestInfo | URL, init?: RequestInit) => {
-      slow += 1;
+    vi.stubGlobal('fetch', (url: RequestInfo | URL, init?: RequestInit) => {
+      // Only the ready-orders list is counted (header profile/branding requests are unrelated to this poll).
+      if (urlOf(url).includes('ready-orders')) slow += 1;
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => {
           reject(new Error('aborted'));

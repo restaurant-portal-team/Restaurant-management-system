@@ -71,6 +71,11 @@ Set passwords with SQL Shell's `\password <role>` so they never appear in query 
 | `backend/.env.schema-check` (optional) | `SCHEMA_CHECK_DATABASE_URL` (restaurant_schema_checker, disposable DB) | `prisma.schema-check.config.ts` and `npm run test:db:schema-check` only (section 6.7.2) |
 | `frontend/.env` (optional) | `VITE_API_BASE_URL` (public, never secrets) | Vite |
 
+Image management (Maintenance Phase 3, optional): `S3_IMAGE_MANAGEMENT_ENABLED` (default `false`), `AWS_REGION`,
+`S3_PUBLIC_BUCKET_NAME`, `S3_PRIVATE_BUCKET_NAME` in `backend/.env` (or injected by Vault). Credentials come only from
+the AWS SDK default provider chain (EKS Pod Identity / IRSA) - never put access keys in a file. Infrastructure contract:
+[`docs/s3-integration-contract.md`](docs/s3-integration-contract.md).
+
 ```powershell
 Copy-Item backend\.env.example backend\.env
 Copy-Item backend\.env.migrate.example backend\.env.migrate
@@ -438,6 +443,24 @@ the kitchen; `POST /api/v1/orders/:id/cancel`. Guests then see "cancelled" when 
   today" (always the signed-in waiter; no waiter id is accepted from the browser). The ready list serves through the F14
   dialog and endpoint, then re-reads the figures (no optimistic counts).
 
+### 7.9 Images and staff profiles (Maintenance Phase 3)
+
+- **My Profile** (`/owner/settings`, `/kitchen/profile`, `/waiter/profile`): every staff member uploads, previews,
+  replaces and removes **their own** profile picture (`/api/v1/me/...`). The header shows the picture beside the name,
+  or Unicode-safe initials (Zainab Mujahid -> ZM, Sara -> S) on a deterministic, AA-contrast colour.
+- **Owner**: restaurant logo (Settings; shown in customer and staff headers, Restonex mark as fallback), dish photos
+  (Menu Management -> Photo; shown on the customer menu and as small lazy thumbnails on kitchen and waiter tickets) and
+  staff pictures in Staff Management (view only).
+- **Flow**: the browser uploads directly to the private S3 bucket with a 5-minute presigned POST (max 5 MB); the backend
+  verifies the exact bytes (JPEG/PNG/WebP only, no animation, max 40 MP / 8000 px), re-encodes to WebP without metadata
+  and publishes it (dishes and logo: public bucket; avatars: private bucket, 5-minute presigned GET). Old objects are
+  deleted by a background sweeper only after nothing references them.
+- **Disabled mode** (`S3_IMAGE_MANAGEMENT_ENABLED=false`, the default): no AWS call; initials and placeholders.
+- **sharp** (libvips) is installed with `--ignore-scripts` from prebuilt packages: verified on Windows x64; Linux glibc
+  and musl (x64/arm64) prebuilt binaries are optional dependencies in the lockfile, so container images need no
+  compiler. Install on the target platform (do not copy `node_modules` between operating systems).
+- Live AWS buckets, IAM, CORS and lifecycle are human-owned and **PENDING INFRASTRUCTURE**.
+
 ## 8. Theme (Light / Dark / System)
 
 - Every page has the **Colour theme** control (Light, Dark, System) in its header. System follows the operating system and
@@ -467,8 +490,9 @@ server (`VITE_API_BASE_URL`). Use dedicated, clearly named test accounts and dea
 See [`docs/handover.md`](docs/handover.md). In short: the application is **not** declared production-ready and has
 **no** final security clearance. Dependency remediation (cross-spawn / minimatch) was completed on 2026-12-25
 (Maintenance Phase 1); Maintenance Phase 2 (Lambda/SQS/SES and e-mail outbox removal) was completed on 2026-12-25;
-AWS infrastructure cleanup stays with the owner. Open items
-include S3 image management, UI/UX modernization, database permission hardening
+AWS infrastructure cleanup stays with the owner. Maintenance Phase 3 (S3 image management) was completed on 2026-12-25
+for the application side (restaurant_dev migrated by the owner: verify-roles 24/24, test:db 53/53); the live AWS side is
+PENDING INFRASTRUCTURE. Open items include live AWS verification, UI/UX modernization, database permission hardening
 (S-F06-1, S-F07-1, S-F09-1, S-F16-1 and the deferred F02 items) and the final regression and security verification.
 
 ## 11. Git hygiene

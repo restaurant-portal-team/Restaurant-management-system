@@ -4,6 +4,7 @@ import { Card } from '../components/ui/card';
 import { Icon } from '../components/ui/icon';
 import { PageHeader } from '../components/ui/page-header';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/states';
+import { DishThumbnail } from '../features/images/dish-thumbnail';
 import { formatPrice } from '../features/menu/money';
 import { addBlockedReason, cart, estimatedSubtotal, totalItems } from '../features/orders/cart-store';
 import type { PublicDish } from '../features/orders/order-api';
@@ -199,6 +200,10 @@ export function CustomerMenuPage() {
                           quantity > 0 && 'border-brand-400 shadow-md',
                         )}
                       >
+                        {dish.imageUrl ? (
+                          // Maintenance Phase 3: published dish photo (lazy); dishes without one keep the text card.
+                          <DishThumbnail url={dish.imageUrl} className="-mx-5 -mt-5 aspect-[4/3] w-[calc(100%+2.5rem)] rounded-none rounded-t-(--radius-card)" />
+                        ) : null}
                         <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0">
                             <h3 className="font-semibold text-balance">{dish.name}</h3>

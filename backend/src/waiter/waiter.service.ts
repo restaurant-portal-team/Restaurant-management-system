@@ -1,5 +1,6 @@
-import { ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
+import { ImageUploadsService } from '../images/image-uploads.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isTransientDbError } from '../tables/tables.service.js';
 import {
@@ -10,6 +11,7 @@ import {
   WAITER_READY_LIMIT,
   type WaiterOrderRow,
 } from './waiter.types.js';
+import type { ImageUrlOf } from '../kitchen/kitchen.types.js';
 
 export const ORDER_NOT_FOUND_MESSAGE = 'Order not found.';
 export const BUSY_MESSAGE = 'The system is busy right now. The order was not changed. Please try again.';
@@ -42,7 +44,14 @@ interface LockedOrder {
 export class WaiterService {
   private readonly logger = new Logger('Waiter');
 
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly imageUrl: ImageUrlOf;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() images?: ImageUploadsService,
+  ) {
+    this.imageUrl = (key) => images?.publicUrl(key) ?? null;
+  }
 
   /** READY orders, longest waiting first. One extra row is read to report truncation. */
   async readyOrders(): Promise<ReadyOrdersResult> {
@@ -53,7 +62,7 @@ export class WaiterService {
       select: WAITER_ORDER_SELECT,
     });
     return {
-      orders: rows.slice(0, WAITER_READY_LIMIT).map(toWaiterOrderView),
+      orders: rows.slice(0, WAITER_READY_LIMIT).map((row) => toWaiterOrderView(row, this.imageUrl)),
       hasMore: rows.length > WAITER_READY_LIMIT,
     };
   }
@@ -95,7 +104,7 @@ export class WaiterService {
       if (updated.count !== 1) throw this.rejection({ ...order, status: 'SERVED' }, context);
     }
     const row = await tx.order.findUniqueOrThrow({ where: { id }, select: WAITER_ORDER_SELECT });
-    return { order: toWaiterOrderView(row), replayed };
+    return { order: toWaiterOrderView(row, this.imageUrl), replayed };
   }
 
   private rejection(order: LockedOrder, context: string): ConflictException {

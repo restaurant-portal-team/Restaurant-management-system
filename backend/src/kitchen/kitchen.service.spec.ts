@@ -79,8 +79,8 @@ describe('KitchenService.queue', () => {
       status: 'PENDING',
       table: { number: 7, label: 'Window' },
       items: [
-        { name: 'Garlic bread', quantity: 1, instructions: null },
-        { name: 'Pizza', quantity: 3, instructions: 'less <b>spicy</b>' },
+        { name: 'Garlic bread', quantity: 1, instructions: null, imageUrl: null },
+        { name: 'Pizza', quantity: 3, instructions: 'less <b>spicy</b>', imageUrl: null },
       ],
       createdAt: first.createdAt.toISOString(),
       acceptedAt: null,

@@ -257,7 +257,8 @@ describe('Guest My Orders (F15)', () => {
     const calls = mockApi({});
     open('/my-orders');
     expect(screen.getByText('No orders on this phone')).toBeInTheDocument();
-    expect(calls).not.toHaveBeenCalled();
+    // Maintenance Phase 3: the header may read the public branding (logo); nothing else is requested.
+    expect(calls.mock.calls.every(([url]) => (url instanceof Request ? url.url : url.toString()).endsWith('/api/v1/branding'))).toBe(true);
   });
 
   it('sends this phone’s tokens in the body (never the URL), shows the progress and follows changes', async () => {
