@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BACKEND_ROOT } from './migration-env.ts';
-import { deriveTestMigrationUrl } from './test-target.ts';
+import { deriveTestMigrationUrl, ROLLBACK_DATABASE } from './test-target.ts';
 
 const SOURCE = 'postgresql://restaurant_migrator:fake-pass@localhost:5432/restaurant_dev';
 
@@ -19,6 +19,13 @@ describe('restaurant_test migration target guard (static)', () => {
     expect(new URL(deriveTestMigrationUrl(`${SOURCE}?sslmode=require&connect_timeout=5`)).pathname).toBe(
       '/restaurant_test',
     );
+  });
+
+  it('derives the rollback rehearsal database only from the approved allowlist', () => {
+    expect(new URL(deriveTestMigrationUrl(SOURCE, ROLLBACK_DATABASE)).pathname).toBe('/restaurant_mp5_rollback');
+    for (const target of ['restaurant_dev', 'restaurant-dev-shadow', 'postgres', 'restaurant_smtime_rehearsal']) {
+      expect(() => deriveTestMigrationUrl(SOURCE, target as typeof ROLLBACK_DATABASE)).toThrow();
+    }
   });
 
   it('keeps the Prisma schema selector only when it is public', () => {
@@ -73,5 +80,13 @@ describe('restaurant_test migration target guard (static)', () => {
     for (const name of ['db:migrate:status:test', 'db:migrate:deploy:test']) {
       expect(scripts[name], name).toMatch(/^npm run db:assert-test-target && prisma migrate \w+ --config prisma\.test-migrate\.config\.ts$/);
     }
+    for (const name of ['db:migrate:status:rollback', 'db:migrate:deploy:rollback']) {
+      expect(scripts[name], name).toMatch(/^npm run db:assert-rollback-target && prisma migrate \w+ --config prisma\.rollback-migrate\.config\.ts$/);
+    }
+    expect(scripts['db:assert-rollback-target']).toBe('node scripts/db/assert-test-target.ts --database=restaurant_mp5_rollback');
+    // The rollback config derives only the rollback database through the same static guard.
+    const config = readFileSync(join(BACKEND_ROOT, 'prisma.rollback-migrate.config.ts'), 'utf8');
+    expect(config).toContain('deriveTestMigrationUrl(loadMigrationEnv().migrationUrl, ROLLBACK_DATABASE)');
+    expect(config).not.toMatch(/shadowDatabaseUrl|DATABASE_URL|restaurant_dev/);
   });
 });

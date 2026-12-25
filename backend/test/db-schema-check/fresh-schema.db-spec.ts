@@ -246,13 +246,19 @@ describe('Fresh schema from approved migrations (restaurant_schema_checker @ res
     expect(comparePrivileges(snapshot, { owner, mode: 'migration-only' })).toEqual([]);
   });
 
-  it('every application table is empty', async () => {
+  it('every application table is empty, except the approved restaurant_settings singleton (MP3 D6)', async () => {
     const nonEmpty: string[] = [];
     for (const table of APPLICATION_TABLES) {
+      if (table === 'restaurant_settings') continue;
       const result = await db().query<{ n: number }>(`SELECT count(*)::int AS n FROM public."${table}"`);
       if (result.rows[0]?.n !== 0) nonEmpty.push(table);
     }
     expect(nonEmpty).toEqual([]);
+    // The MP3 migration inserts exactly one row (id 1, defaults only): no logo, nothing else.
+    const settings = await db().query<{ id: number; logo_key: string | null; logo_updated_at: Date | null }>(
+      'SELECT id, logo_key, logo_updated_at FROM public."restaurant_settings"',
+    );
+    expect(settings.rows).toEqual([{ id: 1, logo_key: null, logo_updated_at: null }]);
   });
 
   it('CHECK constraints equal the reviewed contract exactly (names, tables, definitions, validated)', async () => {

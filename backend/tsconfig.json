@@ -37,6 +37,7 @@
     "prisma.shadow-check.config.ts",
     "prisma.schema-check.config.ts",
     "prisma.test-migrate.config.ts",
+    "prisma.rollback-migrate.config.ts",
     "prisma.test-db.config.ts",
     "vitest.config.ts",
     "vitest.config.e2e.ts",

@@ -3121,7 +3121,7 @@ GATE 4 ACCEPTANCE AND GATE 5 CLOSEOUT (2026-12-25, human: "Gate 4 Acceptance and
   - Tracker: Maintenance Phase 4 COMPLETED; roadmap 4/6 phases, 9/29 tasks verified (open MP4 items moved to Phase 6).
 
 MAINTENANCE PHASE 5 | Database permission hardening and deferred security (branch security/database-permission-hardening)
-STATUS: PROCESSING - 2026-12-25 (Gate 1 assessment accepted; Gate 2 approved: offline preparation only).
+STATUS: COMPLETED - 2026-12-25 (Gates 1-5 accepted/verified; closeout record at the end of this section).
 GATE 1 FINDINGS (read-only catalog of restaurant_dev and restaurant_test as restaurant_app; identical ACLs):
   - S-F06-1 restaurant_tables DELETE; S-F07-1 ingredients DELETE; S-F09-1 menu_categories/menu_items DELETE and
     recipe_ingredients UPDATE (DELETE required); S-F16-1 payments UPDATE; S-MP5-1 orders DELETE and table-level UPDATE;
@@ -3379,6 +3379,107 @@ GATE 3 EXECUTION (2026-12-25, human-approved; restaurant_test ONLY; restaurant_d
     g3-data-pre.json, g3-data-post-migration.json).
   STATUS: Gate 3 PASS on restaurant_test. Open: restaurant_test refresh before the next isolated run; optional rollback
     rehearsal (approval); Gate 4 restaurant_dev (human backup first, then migrate, contract, verify-roles, test:db).
+GATE 3 ACCEPTED (human, 2026-12-25, incl. the SM-TIME correction). ROLLBACK REHEARSAL (approved; in preparation):
+  No empty isolated database exists (the two SM-TIME rehearsal databases hold data; clearing them is destructive), so
+  the human creates restaurant_mp5_rollback (template0, owner restaurant_migrator, CONNECT for restaurant_app only).
+  Guard extension: test-target.ts allowlist ISOLATED_TARGETS = restaurant_test, restaurant_mp5_rollback (never
+  restaurant_dev or its shadow); prisma.rollback-migrate.config.ts; npm scripts db:assert-rollback-target,
+  db:migrate:status:rollback, db:migrate:deploy:rollback (live guard first); test-target.spec 23/23; lint, typecheck PASS.
+  Runner (job temp, not in the repository): restore of the pre-MP5 restaurant_test backup (sha256 checked,
+  pg_restore --single-transaction --exit-on-error) -> snapshot and data must equal the Gate 3 pre-MP5 evidence ->
+  prisma deploy -> contract 0 and = Gate 3 post snapshot -> mp5-reverse.sql (sha256 checked) -> snapshot EXACTLY the
+  pre-MP5 one, data and _prisma_migrations unchanged -> forward statements re-applied -> contract 0, = first forward
+  snapshot, history unchanged, status up to date. Dry run without the database: fails closed (3D000).
+  EXECUTED 2026-12-25 on restaurant_mp5_rollback (human-created: template0, owner restaurant_migrator, CONNECT for
+    restaurant_app, marker rmp:disposable-mp5-rollback): ALL PHASES PASS.
+    0 live guard PASS; identities restaurant_migrator / restaurant_app; dump sha256 309879ab... and reverse SQL sha256
+      921dd501... equal; target empty (0 relations in public).
+    1 pg_restore --single-transaction --exit-on-error PASS.
+    2 restored privilege snapshot = Gate 3 restaurant_test pre-MP5 snapshot (whole snapshot compared; only the
+      database name field excluded) and 17/17 table fingerprints equal; 27 contract differences (Gate 3 reported 28
+      before the schema-ACL contract fix); _prisma_migrations 7 rows.
+    3 npm run db:migrate:deploy:rollback + status: contract 0 differences; snapshot = Gate 3 post snapshot; history 8;
+      data unchanged.
+    4 mp5-reverse.sql as restaurant_migrator: snapshot EXACTLY equals the restored pre-MP5 snapshot (relations, column
+      ACLs, sequence, function, schema, database ACL, default privileges, types, roles, memberships); data and
+      _prisma_migrations (names, checksums, finished_at) unchanged.
+    5 forward statements re-applied: contract 0 differences; snapshot = first forward snapshot; data and history
+      unchanged; migrate status up to date.
+    Evidence: %USERPROFILE%\rms-maintenance\mp5\rb-privileges-1-restored/2-forward/3-reversed/4-reapplied.json.
+    restaurant_mp5_rollback is disposable; dropping it is the human's decision (not done).
+GATE 4 (human-executed, accepted 2026-12-25, restaurant_dev): engine PASS; backup 75,896 bytes, SHA-256 verified;
+  MP5 applied, 8/8 migrations; db:verify-privileges --target=dev 0 differences; db:verify-roles 23/23; test:db 54/54;
+  17/17 table fingerprints unchanged; sequence 235 -> 257 expected (sequence probes/use, not data).
+GATE 5 (approved 2026-12-25; IN PROGRESS):
+  REUSED EVIDENCE (not repeated): rollback rehearsal (restore of the pre-MP5 backup, forward, exact reverse, forward
+    re-application, data and history unchanged); Gate 3 restaurant_test and Gate 4 restaurant_dev verification.
+  POST-MP5 BACKUP (Claude, non-destructive): npm run db:test:backup ->
+    %USERPROFILE%\rms-maintenance\mp5\restaurant_test-2026-12-25T16-08-03-569Z.dump, sha256
+    252bda97882047c723d9f3f551b44126fe01ce00e1ec04d965eb976ccd252cf2, 18 TABLE DATA, 35 ACL entries; at the same
+    moment g5-test-data-at-backup.json (17 tables) and g5-test-privileges-at-backup.json (contract exact match).
+    restaurant_test counts: tables 200/200, ingredients 1000/1000, categories 50/50 (capacity suite), refresh needed.
+  DISTINCT RESTORE CHECK (prepared, runner in job temp; fails closed while restaurant_mp5_rollback is not empty):
+    restore the POST-MP5 dump into an emptied restaurant_mp5_rollback; contract 0 differences; snapshot = restaurant_test
+    at backup time (column ACLs, default ACLs, SECURITY DEFINER function); 17/17 data equal; history 8; status
+    up to date. Proves that -Fc backups carry the MP5 privilege state (the rehearsal covered only pre-MP5).
+  FRESH SCHEMA-CHECK: BLOCKED - database restaurant_schema_check and role restaurant_schema_checker do not exist and
+    backend/.env.schema-check is absent (human-only; SQL in the F02 maintenance record above). Then
+    npm run test:db:schema-check (includes the MP5 test "the migration chain alone reproduces the runtime privilege
+    contract", migration-only mode).
+  POSTGRESQL UPGRADE READINESS (assessment only, no upgrade; facts read-only from restaurant_test, same schema as dev):
+    server 17.10, UTF8, libc locale English_United States.1252, TimeZone UTC, password_encryption scram-sha-256,
+    extensions plpgsql only, no reg* columns, no large objects, one SECURITY DEFINER function with pinned search_path,
+    data_checksums OFF. Assessment: READY for 17 -> 18 by pg_upgrade or dump/restore, with these conditions:
+    (1) PostgreSQL 18 initdb enables data checksums by default; pg_upgrade needs equal settings: initdb the new cluster
+    with --no-data-checksums (or enable checksums on the stopped old cluster with pg_checksums first);
+    (2) same locale provider/locale and encoding in the new cluster;
+    (3) roles are cluster objects: pg_dumpall --roles-only (human; passwords stay scram), then verify memberships and
+    attributes with db:verify-roles; (4) database ACLs are not in -Fc dumps: re-run the human database ACL SQL;
+    (5) Prisma 7.10.1 (patched) and pg driver support PostgreSQL 18 per their release notes - verify with the suites.
+  UPGRADE PROCEDURE (human-owned, documented only): 1 backups: npm run db:test:backup; owner pg_dump -Fc of
+    restaurant_dev (sha256, pg_restore --list); pg_dumpall --roles-only. 2 new 18 cluster on another port
+    (initdb --encoding=UTF8 --locale="English_United States.1252" --no-data-checksums -U postgres; loopback only;
+    scram). 3 pg_upgrade --check (old/new bindir and datadir, both stopped) until clean; or dump/restore per database
+    with ownership and ACLs kept. 4 pg_upgrade (copy mode, not --link, so the old cluster stays usable) or restore;
+    recreate database ACLs. 5 vacuumdb --all --analyze-in-stages. 6 point .env files at the new port; then
+    engine-verify, db:migrate:status, db:verify-privileges --target=dev and --target=test (0 differences),
+    db:verify-roles, test:db, test:db:schema-check, test:db:isolated:all on a refreshed restaurant_test, and
+    fingerprints of timestamptz data (UTC guard). 7 rollback: stop the new cluster and restart the untouched old one.
+  restaurant_test REFRESH: human commands in the consolidated Gate 5 report (template0, owner restaurant_migrator,
+    CONNECT for restaurant_app, marker rmp:isolated-test); then Claude: db:assert-test-target, db:migrate:deploy:test,
+    db:migrate:status:test, db:verify-privileges --target=test, test:db:isolated:all.
+  MP5 ACCEPTANCE STATUS: VERIFIED - DELETE revoked (S-F06-1, S-F07-1, S-F09-1; recipe links keep DELETE), payments
+    and audit tables append-only (S-F16-1, inventory_movements), exact column UPDATE on orders, deny-by-default future
+    privileges, no PUBLIC EXECUTE, post-migration privilege guard (S1: db:verify-privileges, verify-roles contract),
+    reverse SQL exact, backup verified, test and dev migrated with 0 differences. PENDING - fresh schema-check, post-MP5
+    restore check, clean isolated + capacity run on a refreshed restaurant_test. Phase stays PROCESSING.
+  GATE 5 EXECUTION (2026-12-25, after the human provisioning: schema-check role/database/.env, restaurant_test and
+    restaurant_mp5_rollback refreshed from template0):
+    guards PASS (restaurant_test and restaurant_mp5_rollback as restaurant_migrator, distinct from restaurant_dev, same
+      cluster; rollback target empty); engine-verify PASS.
+    test:db:schema-check: FAIL before any test - login to restaurant_schema_check refused, SQLSTATE 28P01 (password in
+      backend/.env.schema-check does not match the role); 11 tests skipped, nothing executed. Human credential fix needed.
+    post-MP5 restore check on restaurant_mp5_rollback: PASS - dump sha256 252bda97... equal, pg_restore single transaction,
+      contract 0 differences, snapshot = restaurant_test at backup time, 17/17 data equal, history 8, status up to date.
+    fresh restaurant_test: db:migrate:deploy:test applied all 8 migrations from empty; status up to date;
+      db:verify-privileges --target=test exact match (before and after the suites).
+    npm run test:db:isolated:all: isolated 21 files 167/167 PASS, then capacity 1 file 3/3 PASS (clean run).
+    MP5 STATUS: PROCESSING - every check PASS except the fresh schema-check (blocked by 28P01). After the human fixes
+      the password: npm run test:db:schema-check (11 tests incl. the migration-only privilege contract), then COMPLETED.
+  GATE 5 CLOSEOUT (2026-12-25): schema-check reruns after human fixes - (a) guard refused a URL fragment (unencoded
+    "#" in the password; human percent-encoded it); (b) guard refused because restaurant_schema_checker could CONNECT
+    to 4 unrelated databases via PUBLIC (human revoked PUBLIC CONNECT there); guards unchanged. Then 10/11: the
+    emptiness test predated MP3 and failed on the approved restaurant_settings singleton (MP3 D6; the schema check had
+    not run since MP3). Fix (stricter): every other table must be empty AND restaurant_settings must hold exactly
+    [{id 1, logo_key null, logo_updated_at null}]. Result: npm run test:db:schema-check 11/11 PASS (fresh schema from
+    the 8 migrations, migrate diff 0, CHECK contract, migration-only privilege contract); typecheck PASS; lint PASS.
+  FINAL MP5 RESULTS: restaurant_test (fresh) and restaurant_dev contract 0 differences; verify-roles 23/23 (dev);
+    test:db 54/54 (dev, human); isolated 167/167 + capacity 3/3 (clean run); schema-check 11/11; unit 1025/1025;
+    rollback rehearsal and post-MP5 restore PASS; lint, typecheck, build PASS (Gate 3; later changes test-only,
+    lint and typecheck re-run). Evidence: %USERPROFILE%\rms-maintenance\mp5\.
+  KNOWN LIMITATIONS: restaurant_test needs the guarded owner refresh before each isolated run (retained rows, D5);
+    restaurant_mp5_rollback and restaurant_schema_check are disposable (dropping them is the human's decision);
+    PostgreSQL upgrade documented only; no production-readiness claim. Next: Maintenance Phase 6 (separate approval).
 
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules

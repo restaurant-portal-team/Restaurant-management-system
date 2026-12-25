@@ -13,18 +13,35 @@ import { UnsafeDatabaseConfigError } from './destination.ts';
 import { fetchIdentity, isSameCluster, isSameDatabase, withClient } from './identity.ts';
 import { loadMigrationEnv } from './migration-env.ts';
 import { describeCode, safeErrorCode } from './safe-error.ts';
-import { DEV_DATABASE, deriveTestMigrationUrl, MIGRATION_ROLE_NAME, TEST_DATABASE } from './test-target.ts';
+import {
+  DEV_DATABASE,
+  deriveTestMigrationUrl,
+  ISOLATED_TARGETS,
+  type IsolatedTarget,
+  MIGRATION_ROLE_NAME,
+  TEST_DATABASE,
+} from './test-target.ts';
 
 function fail(message: string): never {
   console.error(`[db:assert-test-target] FAIL: ${message}`);
   process.exit(1);
 }
 
+/** --database=<name> selects another approved isolated target (MP5 rollback rehearsal); default restaurant_test. */
+function targetDatabase(): IsolatedTarget {
+  const arg = process.argv.slice(2).find((a) => a.startsWith('--database='));
+  const name = arg ? arg.slice('--database='.length) : TEST_DATABASE;
+  const match = ISOLATED_TARGETS.find((candidate) => candidate === name);
+  if (match === undefined) fail('--database must name an approved isolated database');
+  return match;
+}
+
 async function main(): Promise<void> {
+  const target = targetDatabase();
   const { migrationUrl } = loadMigrationEnv();
   let testUrl: string;
   try {
-    testUrl = deriveTestMigrationUrl(migrationUrl);
+    testUrl = deriveTestMigrationUrl(migrationUrl, target);
   } catch (error: unknown) {
     fail(error instanceof UnsafeDatabaseConfigError ? error.message : 'invalid migration configuration');
   }
@@ -38,17 +55,17 @@ async function main(): Promise<void> {
     return result.rows[0];
   });
   if (!facts) fail('identity query returned no row');
-  if (facts.db !== TEST_DATABASE) fail(`connected database is ${facts.db}, expected ${TEST_DATABASE}`);
+  if (facts.db !== target) fail(`connected database is ${facts.db}, expected ${target}`);
   if (facts.role !== MIGRATION_ROLE_NAME || facts.session !== MIGRATION_ROLE_NAME) {
     fail(`connected role is ${facts.role}/${facts.session}, expected ${MIGRATION_ROLE_NAME}`);
   }
-  if (facts.owner !== MIGRATION_ROLE_NAME) fail(`${TEST_DATABASE} is owned by ${facts.owner}`);
+  if (facts.owner !== MIGRATION_ROLE_NAME) fail(`${target} is owned by ${facts.owner}`);
 
   const [test, dev] = await Promise.all([fetchIdentity(testUrl), fetchIdentity(migrationUrl)]);
   if (dev.database !== DEV_DATABASE) fail(`reference database is ${dev.database}, expected ${DEV_DATABASE}`);
-  if (!isSameCluster(test, dev)) fail('restaurant_test is not in the same cluster as restaurant_dev');
-  if (isSameDatabase(test, dev)) fail('restaurant_test resolves to restaurant_dev');
-  console.log(`[db:assert-test-target] PASS: ${TEST_DATABASE} as ${MIGRATION_ROLE_NAME}; distinct from ${DEV_DATABASE}, same cluster.`);
+  if (!isSameCluster(test, dev)) fail(`${target} is not in the same cluster as restaurant_dev`);
+  if (isSameDatabase(test, dev)) fail(`${target} resolves to restaurant_dev`);
+  console.log(`[db:assert-test-target] PASS: ${target} as ${MIGRATION_ROLE_NAME}; distinct from ${DEV_DATABASE}, same cluster.`);
 }
 
 try {

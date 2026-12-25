@@ -15,11 +15,19 @@ import { isSameDestination, parsePgDestination, UnsafeDatabaseConfigError } from
 export const TEST_DATABASE = 'restaurant_test';
 export const DEV_DATABASE = 'restaurant_dev';
 export const MIGRATION_ROLE_NAME = 'restaurant_migrator';
+/** MP5 rollback rehearsal: disposable database restored from the pre-MP5 restaurant_test backup (human-created). */
+export const ROLLBACK_DATABASE = 'restaurant_mp5_rollback';
+/** The only databases a derived migration URL may ever point at; restaurant_dev and its shadow are never included. */
+export const ISOLATED_TARGETS = [TEST_DATABASE, ROLLBACK_DATABASE] as const;
+export type IsolatedTarget = (typeof ISOLATED_TARGETS)[number];
 
 /** Only these query parameters may appear (none of them can change host, port, database or role). */
 const ALLOWED_PARAMETERS = new Set(['sslmode', 'connect_timeout', 'application_name']);
 
-export function deriveTestMigrationUrl(migrationUrl: string | undefined): string {
+export function deriveTestMigrationUrl(migrationUrl: string | undefined, database: IsolatedTarget = TEST_DATABASE): string {
+  if (!(ISOLATED_TARGETS as readonly string[]).includes(database)) {
+    throw new UnsafeDatabaseConfigError('Refusing: the target is not an approved isolated database.');
+  }
   if (migrationUrl === undefined) {
     throw new UnsafeDatabaseConfigError('MIGRATION_DATABASE_URL is required (backend/.env.migrate).');
   }
@@ -38,16 +46,16 @@ export function deriveTestMigrationUrl(migrationUrl: string | undefined): string
   if (source.database !== DEV_DATABASE) {
     throw new UnsafeDatabaseConfigError(`MIGRATION_DATABASE_URL must target ${DEV_DATABASE} (the derived URL replaces it).`);
   }
-  url.pathname = `/${TEST_DATABASE}`;
+  url.pathname = `/${database}`;
   const derived = url.toString();
-  const target = parsePgDestination(derived, 'derived restaurant_test URL');
+  const target = parsePgDestination(derived, `derived ${database} URL`);
   if (
-    target.database !== TEST_DATABASE ||
+    target.database !== database ||
     target.host !== source.host ||
     target.port !== source.port ||
     isSameDestination(source, target)
   ) {
-    throw new UnsafeDatabaseConfigError('Refusing: the derived URL does not resolve to restaurant_test only.');
+    throw new UnsafeDatabaseConfigError(`Refusing: the derived URL does not resolve to ${database} only.`);
   }
   return derived;
 }

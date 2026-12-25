@@ -889,7 +889,8 @@ Human Approval:
 
 MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
 own proposal and approval; no production-readiness or security-clearance claim)
-Progress: 4 / 6 phases COMPLETED, 1 PROCESSING; 9 / 29 tasks VERIFIED (20 PENDING; 2 Maintenance Phase 3 closure
+Progress: 5 / 6 phases COMPLETED, 0 PROCESSING; 12 / 29 tasks VERIFIED (17 PENDING;
+MP5 3 tasks verified 2026-12-25; 2 Maintenance Phase 3 closure
 tasks added 2026-12-25; Maintenance Phase 3 keeps 2 open items: live AWS and business reporting; 2 Maintenance Phase 4
 tasks added 2026-12-25 by splitting the Gate 3 items; 1 Gate 4 task added 2026-12-25;
 MP4 closeout 2026-12-25: 5 open MP4 items moved to Maintenance Phase 6 unchanged, 2 Phase 6 and 2 separate performance
@@ -935,11 +936,11 @@ no production-readiness claim; record: implementation-plan.txt MAINTENANCE PHASE
     1280/1422 px, iframe overflow audit PASS; human acceptance 2026-12-25 within the verified scope)
 [x] Gate 4 comprehensive verification (2026-12-25: suites, browser workflows, billing/receipt, image removal, iframe
     responsive/theme/a11y scans, strict CSP 0 app violations; human acceptance 2026-12-25 within the verified scope)
-Maintenance Phase 5 - database permission hardening and deferred security findings: PROCESSING 2026-12-25 (Gate 1
-accepted; Gate 2 approved - offline preparation; record: implementation-plan.txt MAINTENANCE PHASE 5)
-[ ] S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required)
-[ ] S-F16-1 (UPDATE on payments)
-[ ] Deferred F02 follow-ups: S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure,
+Maintenance Phase 5 - database permission hardening and deferred security findings: COMPLETED 2026-12-25 (Gates 1-5
+accepted/verified; record: implementation-plan.txt MAINTENANCE PHASE 5)
+[x] S-F06-1, S-F07-1, S-F09-1 (DELETE grants; recipe_ingredients DELETE stays required)
+[x] S-F16-1 (UPDATE on payments)
+[x] Deferred F02 follow-ups: S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure,
     fresh schema-check, backup and restore verification (TRANSFERRED from F21)
     (Maintenance Phase 2 note: fresh schema-check of migration 20261225120000 NOT run - no schema-check database; the
     remaining DELETE/UPDATE grant hardening above is unchanged; outbox grants disappeared with the table)
@@ -953,6 +954,15 @@ accepted; Gate 2 approved - offline preparation; record: implementation-plan.txt
     build PASS, unit 1021/1021. Still no [x]: database verification is Gate 3.)
     (Gate 3, 2026-12-25, restaurant_test: backup sha256 verified, MP5 applied, contract exact match, data unchanged,
     isolated 166/167 + SM-TIME fix 6/6, capacity 3/3, unit 1025/1025. Phase stays PROCESSING: Gate 4 dev pending.)
+    (Rollback rehearsal 2026-12-25 on restaurant_mp5_rollback: ALL PHASES PASS - restore, forward, exact reverse,
+    re-application; data and migration history unchanged. Next: Gate 4 restaurant_dev, human backup first.)
+    (Gate 4 human: dev migrated, contract 0, verify-roles 23/23, test:db 54/54. Gate 5: post-MP5 backup verified,
+    upgrade readiness documented; pending fresh schema-check, post-MP5 restore check, clean isolated+capacity run.)
+    (Gate 5 run: post-MP5 restore PASS; fresh restaurant_test 8 migrations, contract exact; isolated 167/167, capacity
+    3/3. Fresh schema-check BLOCKED: login 28P01 (.env.schema-check password). MP5 stays PROCESSING.)
+    (Closeout 2026-12-25: after the human fixed the schema-check credentials and revoked PUBLIC CONNECT on 4 unrelated
+    databases, test:db:schema-check 11/11 PASS (emptiness test now requires the exact MP3 settings singleton). All MP5
+    verification PASS: the 3 items above are [x]; upgrade procedure documented only, no upgrade performed.)
 Maintenance Phase 6 - final integration, regression, OWASP verification and remaining acceptance checks:
 [ ] Complete lint, typecheck, build and all test suites including test:db (TRANSFERRED from F21)
 [ ] OWASP Top 10 and OWASP API Security Top 10 regression (TRANSFERRED from F21)
