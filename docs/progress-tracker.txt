@@ -875,12 +875,14 @@ Human Approval:
 
 MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
 own proposal and approval; no production-readiness or security-clearance claim)
-Progress: 0 / 6 phases; 0 / 20 tasks VERIFIED (all PENDING)
+Progress: 1 / 6 phases COMPLETED; 2 / 20 tasks VERIFIED (18 PENDING)
 
-Maintenance Phase 1 - cross-spawn and minimatch vulnerability assessment and remediation:
-[ ] Advisory verification and dependency-chain analysis (no blind npm audit fix, no unapproved overrides)
-[ ] Safe remediation and regression tests
-Maintenance Phase 2 - complete application-side Lambda, SQS and SES removal:
+Maintenance Phase 1 - cross-spawn and minimatch vulnerability assessment and remediation: COMPLETED 2026-12-25
+[x] Advisory verification and dependency-chain analysis (GitHub Advisory Database; installed cross-spawn 7.1.2,
+    minimatch 11.0.12, brace-expansion 5.0.13 outside every range; dev/build tooling only; none in the Lambda)
+[x] Safe remediation and regression tests (no change needed - remediated by SM-02/SM-03; audits full and production
+    0 for backend (sanitized), frontend and lambda; Prisma lock/engine/install PASS; lint, typecheck, build PASS)
+Maintenance Phase 2 - complete application-side Lambda, SQS and SES removal (scope recorded in the plan; NOT started):
 [ ] Remove lambda/low-stock-notifier, the SQS client and the outbox relay; F17 AWS Gate 5 superseded (F17 scope update)
 [ ] Dashboard low-stock alerts, bell and alert page preserved and regression-tested
 Maintenance Phase 3 - S3 image management (D1):
