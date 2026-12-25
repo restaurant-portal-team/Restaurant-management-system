@@ -23,7 +23,7 @@ import { WaiterDashboardService } from '../../src/dashboard/waiter-dashboard.ser
 import { Prisma, type PrismaClient } from '../../src/generated/prisma/client.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import { WaiterService } from '../../src/waiter/waiter.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import { cancelRetainedPendingOrders, connectIsolated } from './isolated-db.ts';
 
 const FIXTURE = 'zz-f12-fixture';
 const FIXTURE_TABLE_NUMBER = 8999;
@@ -168,9 +168,9 @@ describe('F20 waiter dashboard (restaurant_app @ restaurant_test)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    // Only the concurrent-serve test commits rows; remove exactly those ids (F14 live pattern).
-    await prisma.orderItem.deleteMany({ where: { orderId: { in: committed } } });
-    await prisma.order.deleteMany({ where: { id: { in: committed } } });
+    // Only the concurrent-serve test commits rows (F14 live pattern).
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    if (waiterA !== '') await cancelRetainedPendingOrders(prisma, committed, waiterA);
     await prisma.$disconnect();
   }, 60_000);
 

@@ -76,6 +76,11 @@ const MP3_FUNCTION = /^CREATE FUNCTION "purge_image_records"\(\) RETURNS integer
 
 /** Removes the approved DROP CONSTRAINT clauses (remediation migration only) before forbidden-statement scans. */
 function withoutApprovedDrops(folder: string, code: string): string {
+  if (folder === MP5_MIGRATION) {
+    return sqlStatements(code)
+      .filter((s) => !(MP5_ALLOWED_PRIVILEGED as readonly string[]).includes(s))
+      .join(';\n');
+  }
   if (folder === MP3_MIGRATION) {
     return sqlStatements(code)
       .filter((s) => !(MP3_ALLOWED_PRIVILEGED as readonly string[]).includes(s) && !MP3_FUNCTION.test(s))
@@ -92,6 +97,49 @@ function withoutApprovedDrops(folder: string, code: string): string {
 
 const GENERATED_START = '-- ===== BEGIN PRISMA-GENERATED';
 const GENERATED_END = '-- ===== END PRISMA-GENERATED =====';
+
+/** Maintenance Phase 5 (human-approved 2026-12-25, Gate 2 D1-D8): privilege statements only, the exact approved list. */
+const MP5_MIGRATION = '20261225140000_mp5_privilege_hardening';
+const MP5_TABLES = '"users", "staff_setup_tokens", "staff_sessions", "restaurant_tables", "ingredients", "inventory_movements", "menu_categories", "menu_items", "recipe_ingredients", "orders", "order_items", "order_ingredient_requirements", "payments", "stock_alerts", "image_uploads", "image_cleanup", "restaurant_settings"';
+/** Gate 2 remediation: explicit column-level resets (a table-level REVOKE does not remove independent column grants). */
+const MP5_COLUMN_RESETS = [
+  'REVOKE ALL ("id", "full_name", "email", "password_hash", "role", "is_active", "activated_at", "deactivated_at", "created_by_id", "created_at", "updated_at", "avatar_key", "avatar_updated_at") ON TABLE "users" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "user_id", "token_hash", "expires_at", "used_at", "created_at") ON TABLE "staff_setup_tokens" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "user_id", "token_hash", "created_at", "last_seen_at", "expires_at", "revoked_at") ON TABLE "staff_sessions" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "number", "label", "is_active", "ordering_token_hash", "ordering_token_rotated_at", "created_at", "updated_at") ON TABLE "restaurant_tables" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "name", "name_key", "unit", "stock_quantity", "minimum_stock", "is_archived", "created_at", "updated_at", "stock_version") ON TABLE "ingredients" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "ingredient_id", "order_id", "type", "quantity_delta", "balance_after", "reason", "unit_cost", "actor_id", "created_at", "idempotency_key", "request_hash") ON TABLE "inventory_movements" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "name", "name_key", "sort_order", "is_active", "created_at", "updated_at") ON TABLE "menu_categories" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "category_id", "name", "name_key", "description", "price", "image_url", "is_available", "is_archived", "created_at", "updated_at", "image_key", "image_updated_at") ON TABLE "menu_items" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("menu_item_id", "ingredient_id", "quantity_per_dish", "created_at", "updated_at") ON TABLE "recipe_ingredients" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "order_number", "table_id", "status", "payment_status", "tracking_token_hash", "subtotal", "accepted_by_id", "accepted_at", "ready_by_id", "ready_at", "served_by_id", "served_at", "cancelled_by_id", "cancelled_at", "cancel_reason", "inventory_deducted_at", "version", "created_at", "updated_at") ON TABLE "orders" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "order_id", "menu_item_id", "name_snapshot", "unit_price_snapshot", "quantity", "instructions", "created_at") ON TABLE "order_items" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("order_id", "ingredient_id", "required_quantity", "created_at") ON TABLE "order_ingredient_requirements" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "order_id", "method", "subtotal", "discount_amount", "total_amount", "recorded_by_id", "paid_at", "note", "created_at") ON TABLE "payments" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "ingredient_id", "open_key", "severity", "version", "opened_at", "severity_changed_at", "read_at", "read_by_id", "resolved_at", "resolution") ON TABLE "stock_alerts" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "kind", "target_id", "requested_by_id", "staging_key", "base_key", "final_key", "status", "attempts", "lease_token", "lease_until", "outcome_code", "expires_at", "created_at", "completed_at") ON TABLE "image_uploads" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "bucket", "object_key", "reason", "not_before", "attempts", "lease_token", "lease_until", "created_at", "done_at") ON TABLE "image_cleanup" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "logo_key", "logo_updated_at", "updated_at") ON TABLE "restaurant_settings" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ("id", "checksum", "finished_at", "migration_name", "logs", "rolled_back_at", "started_at", "applied_steps_count") ON TABLE "_prisma_migrations" FROM restaurant_app, PUBLIC',
+] as const;
+const MP5_ALLOWED_PRIVILEGED = [
+  ...MP5_COLUMN_RESETS,
+  `REVOKE ALL ON TABLE ${MP5_TABLES} FROM restaurant_app, PUBLIC`,
+  'REVOKE ALL ON TABLE "_prisma_migrations" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ON SEQUENCE "orders_order_number_seq" FROM restaurant_app, PUBLIC',
+  'REVOKE ALL ON FUNCTION "purge_image_records"() FROM restaurant_app, PUBLIC',
+  'GRANT SELECT, INSERT, UPDATE ON TABLE "users", "staff_setup_tokens", "staff_sessions", "stock_alerts", "image_uploads", "image_cleanup", "restaurant_tables", "ingredients", "menu_categories", "menu_items" TO restaurant_app',
+  'GRANT SELECT, UPDATE ON TABLE "restaurant_settings" TO restaurant_app',
+  'GRANT SELECT, INSERT, DELETE ON TABLE "recipe_ingredients" TO restaurant_app',
+  'GRANT SELECT, INSERT ON TABLE "payments", "inventory_movements", "order_items", "order_ingredient_requirements" TO restaurant_app',
+  'GRANT SELECT, INSERT ON TABLE "orders" TO restaurant_app',
+  'GRANT UPDATE ("status", "payment_status", "accepted_by_id", "accepted_at", "ready_by_id", "ready_at", "served_by_id", "served_at", "cancelled_by_id", "cancelled_at", "cancel_reason", "inventory_deducted_at", "version", "updated_at") ON TABLE "orders" TO restaurant_app',
+  'GRANT USAGE, SELECT ON SEQUENCE "orders_order_number_seq" TO restaurant_app',
+  'GRANT EXECUTE ON FUNCTION "purge_image_records"() TO restaurant_app',
+  'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM restaurant_app',
+  'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM restaurant_app',
+  'ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
+] as const;
 
 function migrationFolders(): string[] {
   return readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
@@ -466,8 +514,8 @@ describe('Prisma migrations (offline)', () => {
     const code = stripComments(sql);
     const statements = sqlStatements(sql);
 
-    it('exists and is followed only by the Maintenance Phase 2 removal and the Maintenance Phase 3 additions', () => {
-      expect(migrationFolders().slice(-3)).toEqual([F17_MIGRATION, MP2_MIGRATION, MP3_MIGRATION]);
+    it('exists and is followed only by the Maintenance Phase 2 removal, Phase 3 additions and Phase 5 privileges', () => {
+      expect(migrationFolders().slice(-4)).toEqual([F17_MIGRATION, MP2_MIGRATION, MP3_MIGRATION, MP5_MIGRATION]);
     });
 
     it('is additive only: three enums, two tables, five indexes and ALTER TABLE on the two new tables only', () => {
@@ -501,8 +549,8 @@ describe('Prisma migrations (offline)', () => {
     const sql = readMigration(MP2_MIGRATION);
     const statements = sqlStatements(sql);
 
-    it('exists and is followed only by the Maintenance Phase 3 additive migration', () => {
-      expect(migrationFolders().slice(-2)).toEqual([MP2_MIGRATION, MP3_MIGRATION]);
+    it('exists and is followed only by the Maintenance Phase 3 and Phase 5 migrations', () => {
+      expect(migrationFolders().slice(-3)).toEqual([MP2_MIGRATION, MP3_MIGRATION, MP5_MIGRATION]);
     });
 
     it('drops exactly the outbox foreign key, table and enum, with RESTRICT and never CASCADE', () => {
@@ -519,8 +567,8 @@ describe('Prisma migrations (offline)', () => {
     const sql = readMigration(MP3_MIGRATION);
     const statements = sqlStatements(sql);
 
-    it('exists and sorts last', () => {
-      expect(migrationFolders().at(-1)).toBe(MP3_MIGRATION);
+    it('exists and is followed only by the Maintenance Phase 5 privilege migration', () => {
+      expect(migrationFolders().slice(-2)).toEqual([MP3_MIGRATION, MP5_MIGRATION]);
     });
 
     it('is additive only: enums, three tables, four columns, indexes, constraints, the singleton row, one function, privileges', () => {
@@ -568,6 +616,62 @@ describe('Prisma migrations (offline)', () => {
       ]) {
         expect(sql).toContain(`ADD CONSTRAINT "${name}"`);
       }
+    });
+  });
+
+  describe('Maintenance Phase 5 privilege hardening migration (approved 2026-12-25, D1-D8)', () => {
+    const sql = readMigration(MP5_MIGRATION);
+    const statements = sqlStatements(sql);
+    const privileged = statements.filter((s) => !/^(BEGIN|COMMIT|SET LOCAL )/.test(s));
+
+    it('exists and sorts last', () => {
+      expect(migrationFolders().at(-1)).toBe(MP5_MIGRATION);
+    });
+
+    it('contains exactly the approved privilege statements, each once, in order, and nothing else', () => {
+      expect(privileged).toEqual([...MP5_ALLOWED_PRIVILEGED]);
+      expect(statements.slice(0, 3)).toEqual(['BEGIN', "SET LOCAL lock_timeout = '5s'", "SET LOCAL statement_timeout = '60s'"]);
+      expect(statements.at(-1)).toBe('COMMIT');
+    });
+
+    it('changes no schema or data: no CREATE, ALTER TABLE, DROP, INSERT, UPDATE, DELETE FROM, TRUNCATE or role change', () => {
+      expect(stripComments(sql)).not.toMatch(
+        /\b(CREATE|DROP|TRUNCATE|CASCADE|VACUUM)\b|\bALTER\s+(TABLE|TYPE|ROLE|FUNCTION|SCHEMA|DATABASE)\b|\bINSERT\s+INTO\b|\bDELETE\s+FROM\b|^\s*UPDATE\s/im,
+      );
+    });
+
+    it('resets every column, application table, the history table, the sequence and the function before granting', () => {
+      const firstGrant = privileged.findIndex((s) => s.startsWith('GRANT '));
+      const resets = MP5_COLUMN_RESETS.length + 4;
+      expect(firstGrant).toBe(resets);
+      expect(privileged.slice(0, MP5_COLUMN_RESETS.length).every((s) => s.startsWith('REVOKE ALL ('))).toBe(true);
+      expect(privileged.slice(MP5_COLUMN_RESETS.length, resets).every((s) => s.startsWith('REVOKE ALL ON '))).toBe(true);
+      for (const revoke of privileged.slice(0, resets)) expect(revoke).toMatch(/ FROM restaurant_app, PUBLIC$/);
+    });
+
+    it('grants only to restaurant_app, never to PUBLIC, never ALL, never WITH GRANT OPTION, never schema-wide', () => {
+      const grants = privileged.filter((s) => s.startsWith('GRANT '));
+      expect(grants).toHaveLength(8);
+      for (const grant of grants) {
+        expect(grant).toMatch(/ TO restaurant_app$/);
+        expect(grant).not.toMatch(/\bALL\b|PUBLIC|WITH GRANT OPTION|IN SCHEMA/);
+      }
+      expect(stripComments(sql)).not.toMatch(/\bFOR\s+(ROLE|USER)\b|ALL\s+(TABLES|SEQUENCES|FUNCTIONS)\s+IN\s+SCHEMA/i);
+    });
+
+    it('grants DELETE only on recipe_ingredients and UPDATE on orders only for named lifecycle columns', () => {
+      const deletes = privileged.filter((s) => s.startsWith('GRANT ') && /\bDELETE\b/.test(s));
+      expect(deletes).toEqual(['GRANT SELECT, INSERT, DELETE ON TABLE "recipe_ingredients" TO restaurant_app']);
+      const orders = privileged.filter((s) => s.startsWith('GRANT ') && s.includes('"orders"'));
+      expect(orders).toHaveLength(2);
+      expect(orders.join(' ')).not.toMatch(/"(subtotal|tracking_token_hash|order_number|table_id|created_at|id)"/);
+    });
+
+    it('only removes default privileges (deny by default), for the executing role, and never adds one', () => {
+      const defaults = privileged.filter((s) => s.startsWith('ALTER DEFAULT PRIVILEGES'));
+      expect(defaults).toHaveLength(3);
+      for (const statement of defaults) expect(statement).toMatch(/ REVOKE (ALL|EXECUTE) ON (TABLES|SEQUENCES|FUNCTIONS) FROM /);
+      expect(defaults.join(' ')).not.toMatch(/\bGRANT\b/);
     });
   });
 

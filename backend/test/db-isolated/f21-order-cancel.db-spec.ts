@@ -23,11 +23,12 @@ import {
   archiveThroughService,
   assertNoUntrackedRunIngredients,
   assertRetainedArchivedWithoutOpenAlerts,
-  type CleanupStep,
+  cancelRetainedPendingOrders,
   connectIsolated,
-  type OwnedIngredient,
   ownedIngredients,
   runCleanup,
+  type CleanupStep,
+  type OwnedIngredient,
 } from './isolated-db.ts';
 
 const RUN = `zz-f21-${randomBytes(4).toString('hex')}`;
@@ -228,27 +229,12 @@ describe('F21 owner cancellation (restaurant_app @ restaurant_test, throw-away o
               },
             },
             {
-              name: 'order requirements',
+              // Maintenance Phase 5 (D5): orders and their snapshots are retained (DELETE revoked); movement-free
+              // orders still PENDING are cancelled like OrderCancelService so they leave the active queues.
+              name: 'cancel retained pending orders',
               after: ['order ownership'],
               run: async () => {
-                await prisma.orderIngredientRequirement.deleteMany({ where: { orderId: { in: deletable } } });
-              },
-            },
-            {
-              name: 'order items',
-              after: ['order ownership'],
-              run: async () => {
-                await prisma.orderItem.deleteMany({ where: { orderId: { in: deletable } } });
-              },
-            },
-            {
-              name: 'orders',
-              after: ['order requirements', 'order items'],
-              run: async () => {
-                const { count } = await prisma.order.deleteMany({ where: { id: { in: deletable }, tableId } });
-                if (count !== deletable.length) {
-                  throw new Error(`Deleted ${String(count)} of ${String(deletable.length)} movement-free orders.`);
-                }
+                if (owner !== '') await cancelRetainedPendingOrders(prisma, deletable, owner);
               },
             },
             {

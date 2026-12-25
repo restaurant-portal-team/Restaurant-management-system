@@ -11,7 +11,7 @@ import { ConflictException, Logger, ServiceUnavailableException } from '@nestjs/
 import { BillingService } from '../../src/billing/billing.service.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import { cancelRetainedPendingOrders, connectIsolated } from './isolated-db.ts';
 
 const RUN = `zz-f16-${randomBytes(4).toString('hex')}`;
 const FIXTURE = 'zz-f12-fixture';
@@ -89,9 +89,8 @@ describe('F16 billing (restaurant_app @ restaurant_test)', () => {
   }, 60_000);
 
   afterAll(async () => {
-    const unpaid = { id: { in: runOrders }, payment: { is: null } };
-    await prisma.orderItem.deleteMany({ where: { order: unpaid } });
-    await prisma.order.deleteMany({ where: unpaid });
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    if (owner !== '') await cancelRetainedPendingOrders(prisma, runOrders, owner);
     await prisma.$disconnect();
   }, 60_000);
 

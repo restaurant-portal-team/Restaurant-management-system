@@ -18,7 +18,7 @@ import { OrdersService } from '../../src/orders/orders.service.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import { RecipesService } from '../../src/recipes/recipes.service.js';
 import { generateOrderingToken } from '../../src/tables/ordering-token.js';
-import { connectIsolated } from './isolated-db.ts';
+import { cancelRetainedPendingOrders, connectIsolated, retireRunCatalog } from './isolated-db.ts';
 
 const RUN = `zz-f11-${randomBytes(4).toString('hex')}`;
 const newToken = (): string => randomBytes(32).toString('base64url');
@@ -120,15 +120,11 @@ describe('F11 orders (restaurant_app @ restaurant_test, committed throw-away row
     const orderIds = (await prisma.order.findMany({ where: { tableId: { in: tableIds } }, select: { id: true } })).map(
       (o) => o.id,
     );
-    await prisma.orderIngredientRequirement.deleteMany({ where: { orderId: { in: orderIds } } });
-    await prisma.orderItem.deleteMany({ where: { orderId: { in: orderIds } } });
-    await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    await cancelRetainedPendingOrders(prisma, orderIds, owner.id);
     const items = await prisma.menuItem.findMany({ where: { name: { startsWith: RUN } }, select: { id: true } });
     await prisma.recipeIngredient.deleteMany({ where: { menuItemId: { in: items.map((i) => i.id) } } });
-    await prisma.menuItem.deleteMany({ where: { name: { startsWith: RUN } } });
-    await prisma.menuCategory.deleteMany({ where: { name: { startsWith: RUN } } });
-    await prisma.ingredient.deleteMany({ where: { name: { startsWith: RUN } } });
-    await prisma.restaurantTable.deleteMany({ where: { id: { in: tableIds } } });
+    await retireRunCatalog(prisma, RUN);
     await prisma.$disconnect();
   }, 60_000);
 

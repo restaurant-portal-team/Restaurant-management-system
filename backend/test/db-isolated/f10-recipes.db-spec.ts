@@ -16,7 +16,7 @@ import { MenuService } from '../../src/menu/menu.service.js';
 import { MAX_CATEGORIES } from '../../src/menu/menu.types.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import { RecipesService } from '../../src/recipes/recipes.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import { connectIsolated, retireRunCatalog } from './isolated-db.ts';
 
 const RUN = `zz-f10-${randomBytes(4).toString('hex')}`;
 
@@ -73,9 +73,8 @@ describe('F10 recipes (restaurant_app @ restaurant_test, committed throw-away ro
   afterAll(async () => {
     const items = await prisma.menuItem.findMany({ where: { name: { startsWith: RUN } }, select: { id: true } });
     await prisma.recipeIngredient.deleteMany({ where: { menuItemId: { in: items.map((i) => i.id) } } });
-    await prisma.menuItem.deleteMany({ where: { name: { startsWith: RUN } } });
-    await prisma.menuCategory.deleteMany({ where: { name: { startsWith: RUN } } });
-    await prisma.ingredient.deleteMany({ where: { name: { startsWith: RUN } } });
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    await retireRunCatalog(prisma, RUN);
     await prisma.$disconnect();
   }, 60_000);
 

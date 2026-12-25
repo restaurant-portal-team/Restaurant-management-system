@@ -14,7 +14,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { MenuService } from '../../src/menu/menu.service.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
 import { WaiterService } from '../../src/waiter/waiter.service.js';
-import { connectIsolated } from './isolated-db.ts';
+import { cancelRetainedPendingOrders, connectIsolated } from './isolated-db.ts';
 
 const RUN = `zz-f14-${randomBytes(4).toString('hex')}`;
 const FIXTURE = 'zz-f12-fixture';
@@ -145,15 +145,9 @@ describe('F14 mark served (restaurant_app @ restaurant_test, throw-away orders)'
   });
 
   afterAll(async () => {
-    await prisma.orderIngredientRequirement.deleteMany({ where: { orderId: { in: runOrders } } });
-    await prisma.orderItem.deleteMany({ where: { orderId: { in: runOrders } } });
-    await prisma.order.deleteMany({ where: { id: { in: runOrders } } });
-    // DELETE on ingredients may be revoked later (S-F07-1): fall back to archiving, as the other suites do.
-    if (ingredientId !== '') {
-      await prisma.ingredient
-        .delete({ where: { id: ingredientId } })
-        .catch(() => prisma.ingredient.update({ where: { id: ingredientId }, data: { isArchived: true } }));
-    }
+    // Maintenance Phase 5 (D5): DELETE is revoked for the runtime role; run rows are retained and retired instead.
+    if (waiter !== '') await cancelRetainedPendingOrders(prisma, runOrders, waiter);
+    if (ingredientId !== '') await prisma.ingredient.update({ where: { id: ingredientId }, data: { isArchived: true } });
     await prisma.$disconnect();
   }, 60_000);
 

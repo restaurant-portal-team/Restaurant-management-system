@@ -129,7 +129,7 @@ export async function runCleanup(
 export interface OwnedIngredient {
   id: string;
   isArchived: boolean;
-  /** No movement, alert, recipe link or order requirement references it, so the runtime role may delete it. */
+  /** No movement, alert, recipe link or order requirement references it (reported; rows are retained since MP5). */
   dependencyFree: boolean;
 }
 
@@ -170,24 +170,73 @@ export async function ownedIngredients(
   }));
 }
 
-const DELETE_CHUNK = 250;
+/**
+ * Maintenance Phase 5 (D5): the runtime role can no longer DELETE orders, order snapshots, tables, menu rows or
+ * ingredients, so suites retain their run-owned rows instead of deleting them. Retained rows are retired with the
+ * UPDATEs the runtime role legitimately holds, never with elevated privileges.
+ */
+export const RETAINED_CANCEL_REASON =
+  'Isolated test cleanup: retained run fixture';
+const RUN_PREFIX = /^zz-[a-z0-9]+-[0-9a-f]{8}$/;
 
-/** Deletes the dependency-free owned ingredients in chunks; every chunk must delete exactly its rows. */
-export async function deleteDependencyFree(
+/**
+ * Cancels the given run orders that are still PENDING and untouched, exactly like OrderCancelService (same columns,
+ * same guards), so retained orders leave the active queues. Accepted, served or paid orders keep their history.
+ */
+export async function cancelRetainedPendingOrders(
   prisma: PrismaClient,
-  rows: readonly OwnedIngredient[],
+  orderIds: readonly string[],
+  actorId: string,
+): Promise<number> {
+  if (orderIds.length === 0) return 0;
+  const { count } = await prisma.order.updateMany({
+    where: {
+      id: { in: [...orderIds] },
+      status: 'PENDING',
+      acceptedAt: null,
+      inventoryDeductedAt: null,
+      paymentStatus: 'UNPAID',
+      cancelledAt: null,
+    },
+    data: {
+      status: 'CANCELLED',
+      cancelledById: actorId,
+      cancelledAt: new Date(),
+      cancelReason: RETAINED_CANCEL_REASON,
+      version: { increment: 1 },
+    },
+  });
+  return count;
+}
+
+/**
+ * Retires this run's menu rows and alert-free ingredients (dish archived and unavailable, category inactive,
+ * ingredient archived) so they leave every active and public view. Refuses any prefix that is not a run prefix
+ * (zz-<suite>-<8 hex>), so it can never touch shared fixtures or business data.
+ */
+export async function retireRunCatalog(
+  prisma: PrismaClient,
   runPrefix: string,
 ): Promise<void> {
-  const ids = rows.filter((row) => row.dependencyFree).map((row) => row.id);
-  for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
-    const chunk = ids.slice(i, i + DELETE_CHUNK);
-    const { count } = await prisma.ingredient.deleteMany({
-      where: { id: { in: chunk }, name: { startsWith: `${runPrefix} ` } },
-    });
-    if (count !== chunk.length) {
-      throw new Error(`Deleted ${String(count)} of ${String(chunk.length)} dependency-free fixtures in one chunk.`);
-    }
-  }
+  if (!RUN_PREFIX.test(runPrefix))
+    throw new Error('Refusing to retire rows: not a run prefix.');
+  const named = { name: { startsWith: runPrefix } };
+  await prisma.menuItem.updateMany({
+    where: { ...named, OR: [{ isArchived: false }, { isAvailable: true }] },
+    data: { isArchived: true, isAvailable: false },
+  });
+  await prisma.menuCategory.updateMany({
+    where: { ...named, isActive: true },
+    data: { isActive: false },
+  });
+  await prisma.ingredient.updateMany({
+    where: {
+      ...named,
+      isArchived: false,
+      stockAlerts: { none: { openKey: { not: null } } },
+    },
+    data: { isArchived: true },
+  });
 }
 
 /**
