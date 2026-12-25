@@ -49,7 +49,7 @@ export const versionOf = (format: string): RuleVersion => {
 export const SHIFT_US = 5n * 3_600_000_000n; // exactly 5 hours
 export const TOLERANCE_US = 2n * 60_000_000n; // 2 minutes (Phase A tolerance)
 export const SETUP_TOKEN_TTL_US = 24n * 3_600_000_000n; // src/staff/setup-token.ts SETUP_TOKEN_TTL_MS
-export const EMAIL_DELAY_US = 2n * 60_000_000n; // src/stock-alerts/stock-alert-sync.ts EMAIL_DELAY_MS
+export const EMAIL_DELAY_US = 2n * 60_000_000n; // former EMAIL_DELAY_MS of stock-alert-sync (removed in Maintenance Phase 2)
 export const LINK_WINDOW_US = 1_000_000n; // rule L: same transaction (observed 3-11 ms)
 
 export type Decision = 'CORRECT' | 'ALIGNED' | 'EXCLUDED';

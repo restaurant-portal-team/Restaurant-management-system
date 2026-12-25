@@ -105,7 +105,6 @@ kubeconfig.yml
 # Lambda Build Artifacts
 # ==========================================
 
-/lambda/**/*.zip
 /terraform/**/*.zip
 
 # ==========================================

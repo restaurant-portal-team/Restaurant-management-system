@@ -74,8 +74,8 @@ const view = (window: ReportWindow) => ({
 });
 
 /**
- * F18 Owner dashboard (human-approved 2026-12-25). Read-only: it never writes orders, payments, stock, alerts or outbox
- * events. Aggregation happens in PostgreSQL with bound parameters (no string-built SQL) and bounded results.
+ * F18 Owner dashboard (human-approved 2026-12-25). Read-only: it never writes orders, payments, stock or alerts.
+ * Aggregation happens in PostgreSQL with bound parameters (no string-built SQL) and bounded results.
  *
  * Paid cohort: orders with payment_status PAID, not CANCELLED, whose single F16 payment (payments.order_id is unique: no
  * partial payments, refunds or corrections exist) was recorded inside the window. Payment and order join one-to-one, so

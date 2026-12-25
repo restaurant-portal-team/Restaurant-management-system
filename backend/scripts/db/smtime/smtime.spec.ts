@@ -487,28 +487,36 @@ describe('SM-TIME-01 reactivation safeguards (Gate E)', () => {
     expect(reactivatedCredentials(before, [`session:${S}2@999`])).toEqual([]);
   });
 
+  it('Maintenance Phase 2: without notification_outbox no event can become deliverable and the table is not queried', async () => {
+    const seen: string[] = [];
+    const client = { query: (sql: string) => { seen.push(sql); return Promise.resolve({ rows: [{ present: false }] }); } };
+    await expect(eligibleEvents(client as never)).resolves.toEqual([]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('to_regclass');
+  });
+
   it('credential and notification rules follow the application (idle, active user, revocation, 24 h, lease)', async () => {
     const seen: { sql: string; values: unknown[] | undefined }[] = [];
     const client = {
       query: (sql: string, values?: unknown[]) => {
         seen.push({ sql, values });
-        return Promise.resolve({ rows: [] });
+        // A historical database (backup from before Maintenance Phase 2) still has notification_outbox.
+        return Promise.resolve({ rows: sql.includes('to_regclass') ? [{ present: true }] : [] });
       },
     };
     await usableCredentials(client as never);
     await eligibleEvents(client as never);
-    const [cred, events] = seen;
+    const [cred, presence, events] = seen;
+    expect(presence?.sql).toContain("to_regclass('public.notification_outbox')");
     expect(cred?.sql).toContain('used_at IS NULL AND expires_at > now()');
     expect(cred?.sql).toContain('s.revoked_at IS NULL AND u.is_active AND s.expires_at > now()');
     expect(cred?.sql).toContain('now() - s.last_seen_at < make_interval(mins => $1)');
     expect(cred?.values).toEqual([MAX_IDLE_MINUTES]);
     expect(MAX_IDLE_MINUTES).toBe(1_440); // env.validation.ts upper bound for SESSION_IDLE_TIMEOUT_MINUTES
-    // Relay: claim needs PENDING, available_at <= now, no live lease; review expires when age > EVENT_MAX_AGE_MS (24 h).
+    // Historical outbox rows: the former relay (removed in Maintenance Phase 2) could claim PENDING, due, unleased events
+    // younger than 24 h; the correction must never make such a row eligible again.
     expect(events?.sql).toContain("status = 'PENDING' AND available_at <= now() AND now() - activated_at <= interval '24 hours'");
     expect(events?.sql).toContain('(lease_until IS NULL OR lease_until < now())');
-    const relay = readFileSync(join(BACKEND_ROOT, 'src/notifications/outbox-relay.service.ts'), 'utf8');
-    expect(relay).toContain('EVENT_MAX_AGE_MS = 24 * 60 * 60_000');
-    expect(relay).toContain('now.getTime() - event.activated_at.getTime() > EVENT_MAX_AGE_MS');
     const apply = readFileSync(join(BACKEND_ROOT, 'scripts/db/smtime/apply-manifest.ts'), 'utf8');
     expect(apply).toContain('reactivatedCredentials(usableBefore, await usableCredentials(client))');
     expect(apply).toContain('newlyEligible.length > 0');

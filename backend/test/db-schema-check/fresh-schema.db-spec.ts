@@ -60,7 +60,6 @@ const GATE_C_TABLES = [
   'payments',
   'staff_sessions',
   'stock_alerts',
-  'notification_outbox',
 ];
 
 const MIGRATIONS_DIR = join(BACKEND_ROOT, 'prisma', 'migrations');

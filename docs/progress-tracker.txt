@@ -4,16 +4,19 @@ IMPLEMENTATION PROGRESS TRACKER
 Project: Restaurant Management Portal
 Source of Truth: docs/implementation-plan.txt (scope, statuses, acceptance criteria, history)
 Total Phases: 21
-Last Updated: 2026-12-25 (F20 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
+Last Updated: 2026-12-25 (Maintenance Phase 2 COMPLETED and F17 COMPLETED (revised dashboard-only scope) -
+  human verification of the restaurant_dev migration PASS; F20 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
   F19 COMPLETED - final human acceptance after Gates 1-4 PASS, 9/9;
   SM-TIME-01 COMPLETED - final human acceptance after Gate G, 8/8;
   F18 COMPLETED - human final acceptance after Gates 1-3 PASS; SM-TIME-01 registered,
   PENDING; F18 Gate 2 live verification recorded; F18 Gate 1 offline verification recorded; F17
   local integration verification complete; F17 merge commit 4f121e4 and GitHub push completed by the owner;
   F17 AWS Gate 5 PENDING)
-Current Phase: F21 COMPLETED 2026-12-25 (conditional final acceptance, conditions verified); F20 COMPLETED
+Current Phase: none in progress. Maintenance Phase 2 COMPLETED 2026-12-25; F17 COMPLETED 2026-12-25 (dashboard-only
+  scope; AWS Gate 5 SUPERSEDED, not verified). Next (needs its own proposal and approval): Maintenance Phase 3.
+  F21 COMPLETED 2026-12-25 (conditional final acceptance, conditions verified); F20 COMPLETED
   2026-12-25 (Gates 1-4
-  PASS, human final acceptance). F17 PROCESSING - AWS integration pending (AWS Gate 5
+  PASS, human final acceptance). F17 PROCESSING (historical note: AWS integration pending, AWS Gate 5
   human-owned; merged and pushed by the owner; local F17 integration verification
   recorded in the F17 CONTROLLED MERGE section; historical Gates 1-4 PASS 2026-12-24 on the contributing developer's
   laptop).
@@ -32,12 +35,12 @@ README.md, docs/api-endpoints.txt or prior approved session records, not re-run 
 
 OVERALL PROGRESS
 ORIGINAL IMPLEMENTATION PROGRESS (F01-F21; the maintenance roadmap below is tracked separately)
-- Completed Phases: 20 / 21 (F01-F16, F18-F21)
-- In Progress: 1 (F17 - AWS integration pending until the Lambda/SQS/SES removal phase changes its scope)
+- Completed Phases: 21 / 21 (F01-F21; F17 COMPLETED 2026-12-25 with the revised dashboard-only scope)
+- In Progress: 0
 - Pending Phases: 0
-- Task status (335 tasks): VERIFIED 330 (98.51%), TRANSFERRED 4 (F21 -> maintenance phases 4, 5, 6, 6), PENDING 1
-  (F17 completion after Gate 5)
-- Verified Tasks: 330 / 335 = 98.51% (F01-F16 269, F17 23, F18 11, F19 9, F20 9, F21 9;
+- Task status (335 tasks): VERIFIED 331 (98.81%), TRANSFERRED 4 (F21 -> maintenance phases 4, 5, 6, 6), PENDING 0
+  (the two SUPERSEDED F17 AWS items are listed as [-] and are neither verified nor counted)
+- Verified Tasks: 331 / 335 = 98.81% (F01-F16 269, F17 24, F18 11, F19 9, F20 9, F21 9;
   F17 Gates 1-4 items are historical evidence of the
   contributing developer's laptop; the two new F17 items are the owner-confirmed merge commit and push)
 - CURRENT INTEGRATION VERIFICATION (merged F01-F16 + SM-01/SM-02/SM-03 tree, owner-executed 2026-12-24): SUBSTANTIALLY
@@ -671,11 +674,15 @@ Human Approval:
 ---------------------------------------------------------------------------------------------------
 
 PHASE F17 - Automatic low-stock alerts
-Status: PROCESSING - AWS integration pending (Gate 5 waits for the AWS infrastructure, human-owned); local integration
+Status: COMPLETED - 2026-12-25 (revised dashboard-only scope; human acceptance with Maintenance Phase 2 closeout)
+Scope revision (Maintenance Phase 2, 2026-12-25): dashboard-only low-stock notifications; the e-mail path was removed
+and the two AWS items below are SUPERSEDED (never verified, not counted).
+Historical status: PROCESSING - AWS integration pending (Gate 5 waits for the AWS infrastructure,
+human-owned); local integration
 verification COMPLETE; merge commit 4f121e4 and GitHub push completed by the owner (owner-confirmed 2026-12-25)
 (historical: Gates 1-4 PASS 2026-12-24 on the contributing developer's laptop)
 Dependencies: Prior approved foundation and relevant completed modules (F07, F08, F12)
-Progress: 23 / 24
+Progress: 24 / 24 (SUPERSEDED [-] items excluded)
 Note (2026-12-24): the list was extended from 11 to 24 items for the approved F17-A and F17-B scope. Two old items were
 wrong ("0 < stock <= minimum = LOW_STOCK", "stock exactly at the minimum is still LOW_STOCK") and now follow the human
 decision of 2026-12-07.
@@ -689,7 +696,8 @@ Backend:
 [x] One alert episode per ingredient: open, escalate, resolve, archive, unarchive (unit PASS 2026-12-24)
 [x] Alert and email event written with the stock change, rolled back together (offline + live PASS 2026-12-24)
 [x] Reconciler at startup and every 5 minutes (offline + live PASS 2026-12-24)
-[x] Outbox relay: lease and fencing, re-check, retry, off by default (offline PASS 2026-12-24, mocked SQS)
+[x] Outbox relay: lease and fencing, re-check, retry, off by default (offline PASS 2026-12-24, mocked SQS; historical,
+    code removed in Maintenance Phase 2)
 
 Database:
 [x] Migration applied to restaurant_dev and restaurant_test (Gate 2, 2026-12-24, first laptop)
@@ -701,9 +709,10 @@ Frontend:
 [x] Alert count refreshes (frontend tests + browser PASS 2026-12-24)
 
 AWS / Lambda:
-[x] Email consumer: validation, deduplication, SES rate, partial failures (offline PASS 2026-12-24, mocked AWS)
-[ ] AWS infrastructure created (human)
-[ ] Real email sent and received (Gate 5)
+[x] Email consumer: validation, deduplication, SES rate, partial failures (offline PASS 2026-12-24, mocked AWS;
+    historical, lambda/ removed in Maintenance Phase 2)
+[-] AWS infrastructure created (human) - SUPERSEDED 2026-12-25 (e-mail integration removed; not verified)
+[-] Real email sent and received (Gate 5) - SUPERSEDED 2026-12-25 (e-mail integration removed; not verified)
 
 Security:
 [x] Owner-only access and Origin check (e2e PASS 2026-12-24)
@@ -718,7 +727,7 @@ Testing / Verification:
 
 Human Approval:
 [x] Proposal approved (2026-12-24, D1-D12 with corrections)
-[ ] Completion approved after verification (only after Gate 5)
+[x] Completion approved after verification (revised dashboard-only scope; Gate 5 SUPERSEDED; human 2026-12-25)
 
 ---------------------------------------------------------------------------------------------------
 
@@ -875,16 +884,24 @@ Human Approval:
 
 MAINTENANCE ROADMAP AFTER F21 (approved sequence 2026-12-25; NOT part of the 335 original tasks; each phase needs its
 own proposal and approval; no production-readiness or security-clearance claim)
-Progress: 1 / 6 phases COMPLETED; 2 / 20 tasks VERIFIED (18 PENDING)
+Progress: 2 / 6 phases COMPLETED, 0 PROCESSING; 4 / 20 tasks VERIFIED (16 PENDING)
 
 Maintenance Phase 1 - cross-spawn and minimatch vulnerability assessment and remediation: COMPLETED 2026-12-25
 [x] Advisory verification and dependency-chain analysis (GitHub Advisory Database; installed cross-spawn 7.1.2,
     minimatch 11.0.12, brace-expansion 5.0.13 outside every range; dev/build tooling only; none in the Lambda)
 [x] Safe remediation and regression tests (no change needed - remediated by SM-02/SM-03; audits full and production
     0 for backend (sanitized), frontend and lambda; Prisma lock/engine/install PASS; lint, typecheck, build PASS)
-Maintenance Phase 2 - complete application-side Lambda, SQS and SES removal (scope recorded in the plan; NOT started):
-[ ] Remove lambda/low-stock-notifier, the SQS client and the outbox relay; F17 AWS Gate 5 superseded (F17 scope update)
-[ ] Dashboard low-stock alerts, bell and alert page preserved and regression-tested
+Maintenance Phase 2 - complete application-side Lambda, SQS and SES removal: COMPLETED 2026-12-25 (human
+verification PASS; notification_outbox dropped in restaurant_test and restaurant_dev; AWS infrastructure cleanup stays
+human-owned, outside this phase)
+[x] Remove lambda/low-stock-notifier, the SQS client and the outbox relay; F17 AWS Gate 5 superseded (F17 scope update)
+    (deleted lambda/ and backend/src/notifications; @aws-sdk/client-sqs uninstalled, 24 lock entries; STOCK_EMAIL_* and
+    AWS_REGION removed; residual scan clean; Prisma gates PASS; audits 0; restaurant_test: 0 new outbox rows)
+[x] Dashboard low-stock alerts, bell and alert page preserved and regression-tested (unit 902/902, e2e 347/347,
+    frontend 385/385; after the schema removal: restaurant_test 53/53, offline 379/379, e2e 96/96; browser 2026-12-25:
+    bell unread via polling, LOW/OUT alerts, mark-as-read, recovery resolution, no email side effects; cleanup done)
+    restaurant_dev (human-executed 2026-12-25): backup SHA-256 verified, outbox export 1,346 bytes, shadow diff none,
+    migration applied, schema up to date, verify-roles 24/24, test:db 52/52, data preserved
 Maintenance Phase 3 - S3 image management (D1):
 [ ] Restaurant logo, dish images, kitchen and waiter profile images; public/private storage; presigned upload/download
 [ ] Server-side RBAC, upload validation, replace/delete, non-Lambda optimization, least-privilege AWS (human-owned infra)
@@ -899,6 +916,8 @@ Maintenance Phase 5 - database permission hardening and deferred security findin
 [ ] S-F16-1 (UPDATE on payments)
 [ ] Deferred F02 follow-ups: S1 post-migration privilege guard, audit-table immutability, PostgreSQL upgrade procedure,
     fresh schema-check, backup and restore verification (TRANSFERRED from F21)
+    (Maintenance Phase 2 note: fresh schema-check of migration 20261225120000 NOT run - no schema-check database; the
+    remaining DELETE/UPDATE grant hardening above is unchanged; outbox grants disappeared with the table)
 Maintenance Phase 6 - final integration, regression, OWASP verification and remaining acceptance checks:
 [ ] Complete lint, typecheck, build and all test suites including test:db (TRANSFERRED from F21)
 [ ] OWASP Top 10 and OWASP API Security Top 10 regression (TRANSFERRED from F21)
@@ -1194,7 +1213,7 @@ docs/implementation-plan.txt, same heading)
     restaged and rescanned before the commit
 [x] Merge commit by the human (owner-confirmed 2026-12-25; merge commit 4f121e4)
 [x] GitHub push by the human (owner-confirmed 2026-12-25)
-[ ] AWS Gate 5 (separately human-owned)
+[-] AWS Gate 5 (separately human-owned) - SUPERSEDED 2026-12-25 by Maintenance Phase 2 (not verified)
 Historical evidence: F17 Gates 1-4 PASS were recorded by the contributing developer on that developer's laptop. The F17
 npm audit numbers come from that environment and do not overwrite the local SM-01/SM-02/SM-03 record; merged-tree
 dependency security verification is PENDING (state at the reconciliation; current: backend, frontend and Lambda

@@ -1624,7 +1624,15 @@ HUMAN APPROVAL: Proposal approved 2026-12-24 (D1-D8); Gates 2 and 3 approved 202
 COMMIT RECOMMENDATION: Not yet.
 
 PHASE 17 | FEATURE F17: Automatic low-stock alerts
-STATUS: PROCESSING - AWS integration pending (AWS Gate 5, human-owned). Local integration verification COMPLETE;
+SCOPE REVISION (Maintenance Phase 2, 2026-12-25, human instruction): F17 is now DASHBOARD-ONLY low-stock notification
+  (owner bell, unread count, Low Stock Alerts page, mark-as-read, LOW_STOCK/OUT_OF_STOCK episodes with escalation,
+  resolution and reactivation). The F17-B e-mail path (outbox -> SQS -> Lambda -> SES) was permanently removed from the
+  application. AWS Gate 5 is SUPERSEDED - it was never implemented or verified and is not counted as verified. The
+  historical F17-B records below are preserved as evidence of what was built and tested on 2026-12-24.
+  Current status: COMPLETED - 2026-12-25 (revised dashboard-only scope, human acceptance with the Maintenance Phase 2
+  closeout; the two AWS tasks are SUPERSEDED and not counted as verified; tracker F17 24/24).
+STATUS (historical, before the scope revision): PROCESSING - AWS integration pending (AWS Gate 5, human-owned).
+  Local integration verification COMPLETE;
   F17 merge commit and GitHub push COMPLETED by the owner (owner-confirmed 2026-12-25; merge commit 4f121e4 "merge:
   integrate F17 with security and test remediation").
   Historical: Gates 1-4 PASS 2026-12-24 on the contributing developer's laptop; Gate 5 not started.
@@ -2569,6 +2577,172 @@ NEXT PHASE - RECORD ONLY (Maintenance Phase 2, not started): permanently remove 
   utilities, historical migrations and audit records. Any database schema removal needs separate approval.
 COMMIT RECOMMENDATION: docs(security): record cross-spawn and minimatch remediation verification
 
+MAINTENANCE PHASE 2 | Permanent Lambda, SQS and SES removal (application side)
+STATUS: COMPLETED - 2026-12-25 (human verification PASS, see HUMAN VERIFICATION at the end of this section). History:
+  PROCESSING 2026-12-25 until the human-owned restaurant_dev migration was verified.
+  Branch maintenance/remove-email-infrastructure; Git by the human.
+GATE 1 - ASSESSMENT (consumers verified before deletion):
+  REMOVE: lambda/low-stock-notifier (SQS-triggered Lambda: SES e-mail, DynamoDB deduplication, own package and lock);
+    backend/src/notifications (NotificationsModule, OutboxRelayService with lease/retry/supersede/expiry, SqsPublisher,
+    StockEmailMessage); email-event writes in stock-alert-sync (requestEmail, EMAIL_DELAY_MS); STOCK_EMAIL_ENABLED,
+    STOCK_EMAIL_QUEUE_URL, AWS_REGION in config validation and backend/.env.example; @aws-sdk/client-sqs; relay tests.
+    Only consumers: AppModule (module import), the demo-seed safety spec, F17/SM-TIME test files - all updated.
+  RETAIN: stock_alerts, StockAlertsService, StockAlertReconciler, syncStockAlerts (dashboard alert lifecycle), all
+    migrations, inventory movements, audit records; historical SM-TIME tooling (scripts/db/smtime) that describes the
+    existing notification_outbox rows; rxjs (NestJS peer dependency).
+  SHARED: none - no file or package was shared between the e-mail path and retained functionality.
+  SCHEMA (retained pending decision): notification_outbox table, notification_outbox_status enum, Prisma model
+    NotificationOutbox and the StockAlert.events relation. No longer written by any code.
+  Not present in the repository: SES templates, SQS DLQ code, deployment scripts or CI files for the Lambda. terraform/
+    was not inspected (human-owned).
+GATE 2 - REMOVAL (2026-12-25):
+  Deleted: lambda/ (lambda/low-stock-notifier/.env.example, README.md, index.mjs, package.json, package-lock.json,
+    events/sample-event.json, src/config.mjs, src/dedup-store.mjs, src/email-template.mjs, src/processor.mjs,
+    src/validation.mjs, test/notifier.test.mjs, its node_modules); backend/src/notifications/ (notifications.module.ts,
+    outbox-relay.service.ts, outbox-relay.service.spec.ts, sqs-publisher.ts, stock-email-message.ts); stale build
+    output backend/dist/notifications (rebuilt).
+  Modified: backend/src/app.module.ts (module removed); src/config/env.validation.ts (+spec: legacy variables ignored);
+    src/stock-alerts/stock-alert-sync.ts (alert transitions only, same transaction and lock order); stock-alert-sync.spec,
+    stock-alerts.service.spec; src/seed/demo-seed.main.ts, demo-seed.module.ts (+spec); src/dashboard/dashboard.service.ts
+    (comment); test/support/fake-stock-alerts-db.ts (no outbox model, so any outbox access fails);
+    test/stock-alerts.e2e-spec.ts; test/db-isolated/f17-stock-alerts, f07-ingredients, smtime-gate-c, smtime-gate-e
+    (relay cases removed, "no outbox event" assertions added); scripts/db/smtime/smtime.spec.ts, matrix.ts, integrity.ts
+    (references to the deleted relay); backend/package.json + package-lock.json; backend/.env.example; .gitignore
+    (/lambda/**/*.zip; the terraform rule untouched); README.md, docs/handover.md, this plan, the tracker.
+  Dependencies: npm uninstall @aws-sdk/client-sqs (--offline --ignore-scripts): 24 lockfile packages removed (the
+    @aws-sdk, @smithy and @aws-crypto tree and its exclusive helpers); 580 -> 556 entries; no other change. Custom
+    Prisma packages, overrides and approved-prisma.json unchanged. backend lock SHA-256 9e8169c9... -> dcf7c704....
+  Environment variables removed: STOCK_EMAIL_ENABLED, STOCK_EMAIL_QUEUE_URL, AWS_REGION (no longer read; the human
+    may delete the leftover STOCK_EMAIL_ENABLED line from the untracked backend/.env - not edited by Claude).
+GATE 3 - VERIFICATION (2026-12-25):
+  - Residual scan: no lambda/SQS/SES/AWS/STOCK_EMAIL/relay reference in source, config or scripts outside the retained
+    schema items, historical migration, schema contract tests (table lists, CHECK constraints, grants) and historical
+    SM-TIME tooling; docs keep historical records only.
+  - Unused imports: eslint 0 (backend, frontend); unused runtime dependencies: none except rxjs (Nest peer).
+  - Prisma: validate OK; PRISMA-LOCK-VERIFY-PASS, ENGINE-VERIFY-PASS, PRISMA-INSTALL-VERIFY-PASS (npm ls clean).
+  - Backend: lint 0, tsc 0, nest build 0; unit 51 files 902/902; e2e 18 files 347/347 (AppModule boots without
+    NotificationsModule; stock-alerts, inventory, kitchen, order-cancel, dashboard, auth/RBAC included).
+  - Frontend: eslint 0, tsc -b 0, vite build 0, vitest 37 files 385/385 (bell, panel and page unchanged).
+  - restaurant_test (restaurant_app, identity checked): f17-stock-alerts, f07-ingredients, f08-inventory, f12-kitchen,
+    f21-order-cancel, f18-dashboard, smtime-gate-c, smtime-gate-e: 8 files 52/52 PASS. Read-only check afterwards: 14
+    stock alerts opened in the last 45 minutes, 0 notification_outbox rows created; 92 historical rows retained.
+  - No outbox / no network: the fake client has no notificationOutbox model and fetch is never called (unit); the
+    real-PostgreSQL lifecycle and concurrency tests assert zero events per alert; @aws-sdk is no longer installed.
+  - npm audit --package-lock-only, full and --omit=dev: backend 0/0 (sanitized copy, private names removed, public
+    registry, empty npm config), frontend 0/0; lambda no longer exists.
+  - NOT RUN: authenticated browser check of the owner bell/alert page. Frontend code and the alert API contract are
+    unchanged (frontend tests and e2e PASS), but an authenticated browser session needs a test-credential mechanism,
+    which F21 decision D6 requires to be separately approved.
+SCHEMA DECISION PROPOSAL (historical; Option B APPROVED by the human 2026-12-25, see FINAL CLOSEOUT):
+  Affected (migration 20261224120000_f17_stock_alerts_outbox): table notification_outbox (columns id, alert_id,
+    severity, status, attempts, activated_at, available_at, lease_token, lease_until, last_outcome_code, published_at,
+    created_at); enum notification_outbox_status; notification_outbox_pkey, notification_outbox_status_available_at_idx,
+    notification_outbox_alert_id_severity_key; FK notification_outbox_alert_id_fkey -> stock_alerts(id) RESTRICT;
+    CHECKs notification_outbox_attempts_non_negative_chk, _published_pair_chk, _lease_pair_chk, _lease_pending_chk,
+    _outcome_format_chk; restaurant_app grants (SELECT, INSERT, UPDATE; DELETE revoked). Prisma: model
+    NotificationOutbox, enum NotificationOutboxStatus, StockAlert.events. stock_alerts itself is NOT affected.
+  Data: delivery state only (no recipient, address or message); restaurant_test 92 rows; restaurant_dev not counted.
+  Option A - keep (status quo): inert table, historical rows kept; no migration. Option B - drop: (1) backups of
+    restaurant_dev and restaurant_test outside the repository plus a data-only export of notification_outbox with row
+    count and checksum; (2) new forward migration "DROP TABLE notification_outbox; DROP TYPE notification_outbox_status;"
+    applied by the migrator role on restaurant_test, then restaurant_dev, with human approval (historical migrations
+    untouched); (3) remove the Prisma model/enum/relation and update schema contract tests (check-constraints, gate-c,
+    fresh-schema, migration-sql), SM-TIME tooling and the f07/f17 outbox assertions; (4) rollback = a reverse migration
+    with the original F17 DDL, grants and the REVOKE DELETE, then restore the export. Permission impact: the grants
+    disappear with the table; db:verify-roles and test:db must be rerun. Verification: migrate status, Prisma
+    validate/generate, schema contract tests, restaurant_test isolated suites, owner alert regression.
+  Recommendation: Option B in a separately approved database step (or Option A if the rows must be retained as
+    history); either way the application is already independent of the table.
+HUMAN-OWNED AWS CLEANUP CHECKLIST (Claude did not inspect or change AWS or terraform/): check terraform/ for the
+  low-stock-notifier Lambda, its SQS queue and DLQ, event source mapping, SES identity/configuration set, DynamoDB
+  deduplication table, IAM roles/policies (including the backend's sqs:SendMessage), CloudWatch log groups and alarms,
+  and any packaged Lambda zip; remove them with the human's own infrastructure workflow; rotate or delete any access
+  created only for this integration.
+FINAL CLOSEOUT (human approval 2026-12-25: Decision 1 Option B and Decision 2 browser check):
+  Decision 1 - notification_outbox removed:
+  - Dependencies (read-only, as restaurant_migrator): only the table's own two indexes; no view, rule, trigger, inbound
+    foreign key or other user of the enum. Row counts: restaurant_test 92, restaurant_dev 2, rehearsal 40 (old copy).
+  - Backups (C:\Users\Dell\rms-maintenance\mp2\, outside the repository, each with a .sha256 file):
+    restaurant_test-smtime-20261225T092237Z.dump (227,457 bytes, sha256 2798798e...49f1a6; pg_restore --list: 47 TABLE,
+    16 TABLE DATA, 1 SEQUENCE SET, 39 CONSTRAINT, 19 ACL); restaurant_test-notification_outbox-data-20261225T092238Z.sql
+    (data-only export, 92 COPY rows = 92 table rows, sha256 04d0bf2c...); restaurant_smtime_rehearsal-before-mp2-
+    20261225T092236Z.dump (124,456 bytes, sha256 19dc552e..., the rehearsal's previous content); rollback script
+    rollback-recreate-notification_outbox.sql (original F17 DDL, constraints, FK and REVOKE DELETE).
+  - Recoverability (before any destructive step): the marked disposable rehearsal database restaurant_smtime_rehearsal
+    was emptied without CASCADE (23 FKs, 16 tables, 9 enums, its default privileges), the new restaurant_test backup
+    was restored with pg-tools (SHA-256 verified, single transaction) and restore-compare reported PASS (16 tables,
+    content and catalog identical). A first attempt had reported ownersAndAcls differences because the rehearsal's old
+    default privileges were still present at restore time (a rehearsal-preparation defect, fixed and repeated).
+  - Rehearsal: forward migration applied (table and enum gone; a second run fails on the missing table); rollback
+    script + data export restored the table and restore-compare was PASS again (identical to restaurant_test); forward
+    re-applied: differences limited to notification_outbox and its catalog objects.
+  - New migration prisma/migrations/20261225120000_mp2_drop_notification_outbox/migration.sql: one transaction, lock
+    and statement timeouts, DROP CONSTRAINT notification_outbox_alert_id_fkey, DROP TABLE notification_outbox RESTRICT,
+    DROP TYPE notification_outbox_status RESTRICT; no CASCADE; historical migrations untouched (initial checksum test
+    PASS). db:migrate:check-shadow: "No difference detected".
+  - restaurant_test: node node_modules/prisma/build/index.js migrate deploy --config prisma.test-db.config.ts ->
+    applied; migrate status "Database schema is up to date!" (6 migrations). restore-compare against the migrated
+    rehearsal: only _prisma_migrations differs (the rehearsal ran the SQL directly) - all 15 business tables identical
+    in content, columns, constraints, indexes and privileges (stock_alerts 160, inventory_movements 428, orders 149,
+    payments 56, users 358 unchanged).
+  - Code: schema.prisma (model NotificationOutbox, enum NotificationOutboxStatus, StockAlert.events removed), Prisma
+    Client regenerated, PRISMA-INSTALL-VERIFY-PASS; contracts updated: test/contracts/check-constraints.ts (5 outbox
+    CHECKs removed, 52 remain), scripts/db/check-contract.spec.ts (constraints of dropped tables), migration-sql.spec.ts
+    (second narrow DROP exception: exactly the three statements, RESTRICT, no CASCADE; drift test subtracts dropped
+    objects), test/db/gate-c and migration-history, fresh-schema, f07/f17 isolated tests (new check: table and enum
+    absent), SM-TIME gates C/E table lists and safeguard test.
+  - SM-TIME tooling (historical evidence preserved): integrity.ts is table-aware (hasOutbox): identical behaviour on
+    databases and backups from before Maintenance Phase 2, 'ABSENT' / no deliverable event afterwards. The manifest
+    tool (matrix.ts) still describes the historical schema and fails closed, before any write, on a migrated database.
+  Decision 2 - owner bell browser check (2026-12-25T09:30Z-09:40Z, Claude in Chrome):
+  - Environment: backend dist on :3100 -> restaurant_app @ restaurant_test (identity checked), Vite dev :5180.
+  - Credentials (F21 D6 pattern, tightened): two zz-mp2-38a95d owners inserted with Argon2id of random in-memory
+    passwords (harness + browser account); one loopback relay (127.0.0.1, exact Host and Origin, POST only, no-store)
+    with ONE 256-bit grant valid 3 minutes, served once by a loopback control endpoint (never written to a file or
+    log); the page exchanged it once and filled the sign-in form in page memory. Relay closed and password dropped
+    right after; a second grant request -> 410, relay afterwards -> connection refused. The grant string appeared once
+    in the session transcript and tool call (already consumed and invalid); no password, cookie or token was printed,
+    stored or screenshotted.
+  - Verified: HEALTHY -> LOW (stock 90): bell showed unread 1 via the 30-second polling without reload; LOW -> OUT (0):
+    Low Stock Alerts page showed the flour alert "Out of stock" + "New" (0 g left, minimum 100 g), version 2;
+    Mark read cleared "New" and the bell (API: read, unreadCount 0); STOCK_IN 200 -> resolution STOCK_RECOVERED, page
+    "No low stock". No email side effect: notification_outbox absent, backend log 0 matches for sqs/aws/outbox/
+    relay/email/ses/lambda, no non-loopback connection of the backend process, no browser console errors.
+  - Cleanup: browser sign-out; harness logout; both accounts deactivated (0 active), 0 live sessions, fixture
+    ingredient archived (200); relay, control, backend and frontend stopped (ports 3100/5180 free); tab closed.
+  Final verification (targeted): offline scripts/db + stock-alerts + seed 19 files 379/379; restaurant_test isolated
+    f17, f07, f08, f12, f21, f18, smtime-gate-c, smtime-gate-e 8 files 53/53; e2e stock-alerts, inventory, kitchen,
+    order-cancel, dashboard, app 6 files 96/96; backend eslint 0, tsc 0, nest build 0; Prisma validate OK; residual scan:
+    no @aws-sdk, client-sqs, NotificationOutbox or STOCK_EMAIL in active code (only negative tests). Full suites not
+    repeated (unchanged since the earlier PASS). NOT RUN: test:db and db:verify-roles (restaurant_dev, human step);
+    test:db:schema-check (no schema-check database exists).
+  HUMAN restaurant_dev PROCEDURE (PowerShell in backend\; stop the backend first; any failure stops the procedure):
+    1. npm run db:assert-isolation; npm run db:migrate:status   (only 20261225120000_mp2_drop_notification_outbox pending)
+    2. New-Item -ItemType Directory -Force "$env:USERPROFILE\rms-maintenance\mp2"
+       node scripts\db\smtime\pg-tools.ts dump --out "$env:USERPROFILE\rms-maintenance\mp2" `
+         --database restaurant_dev --dev-remediation
+       node scripts\db\smtime\pg-tools.ts list --file <printed dump path> --sha256 <printed sha256> --dev-remediation
+       & "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" --host localhost --username restaurant_migrator `
+         --dbname restaurant_dev --data-only --table=public.notification_outbox `
+         --file "$env:USERPROFILE\rms-maintenance\mp2\restaurant_dev-notification_outbox-data.sql"
+       (restaurant_dev held 2 outbox rows at the read-only check of 2026-12-25)
+    3. npm run db:migrate:check-shadow   ("No difference detected")
+    4. npm run db:migrate:deploy
+    5. npm run db:migrate:status; npm run db:verify-roles; npm run test:db   (report the results)
+    Rollback if ever needed: rms-maintenance\mp2\rollback-recreate-notification_outbox.sql (in the user profile),
+    then the data export.
+HUMAN VERIFICATION (owner-reported 2026-12-25, "Maintenance Phase 2 - Human Verification PASSED"):
+  - restaurant_dev backup created and SHA-256 verified; separate notification_outbox data export (1,346 bytes).
+  - db:migrate:check-shadow "No difference detected"; 20261225120000_mp2_drop_notification_outbox applied;
+    "Database schema is up to date"; db:verify-roles 24/24 PASS; test:db 52/52 PASS; application data preserved.
+  - orders sequence advanced 169 -> 191: expected (rolled-back test transactions consume sequence values).
+  Closure: Maintenance Phase 2 COMPLETED; F17 COMPLETED with the dashboard-only scope (AWS tasks SUPERSEDED, not counted).
+  Carried forward (already assigned, unchanged): Maintenance Phase 5 - fresh test:db:schema-check (not run here; no
+  schema-check database) and the remaining database permission hardening (S-F06-1, S-F07-1, S-F09-1, S-F16-1, F02 S1).
+  Human-owned, outside the application: AWS infrastructure cleanup (HUMAN-OWNED AWS CLEANUP CHECKLIST above); Claude
+  did not inspect or change AWS or terraform/. Historical F17-B evidence, backups and rollback script are preserved.
+COMMIT RECOMMENDATION: refactor(alerts): remove lambda, sqs, ses and the email outbox
+
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules
 - Files created/modified: exact paths
@@ -3047,7 +3221,8 @@ SCOPE (human-approved 2026-12-24): reconcile the three documentation conflict bl
   docs/progress-tracker.txt) semantically, modifying only these two files. Both sides preserved: local F01-F16, SM-01/
   SM-02/SM-03, sanitization, findings and integration evidence; incoming F17 scope, D1-D12, architecture, implementation,
   endpoints, migration, acceptance criteria, security review, limitations and Gates 1-5 requirements.
-FEATURE STATUS: F17 PROCESSING - AWS integration pending (AWS Gate 5). Local integration verification COMPLETE;
+FEATURE STATUS (historical; F17 COMPLETED 2026-12-25 with the dashboard-only scope, see PHASE 17): F17 PROCESSING - AWS
+  integration pending (AWS Gate 5). Local integration verification COMPLETE;
   F17 merge commit and GitHub push COMPLETED by the owner (owner-confirmed 2026-12-25; merge commit 4f121e4 "merge:
   integrate F17 with security and test remediation").
 HISTORICAL FEATURE PROGRESS (per-phase evidence; NOT local integration evidence):

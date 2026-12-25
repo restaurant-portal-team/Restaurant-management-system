@@ -2,8 +2,8 @@
  * SM-TIME-01 Gate C: live PostgreSQL UTC verification. SEPARATE APPROVAL REQUIRED (approved 2026-12-25).
  *
  * restaurant_test only, as restaurant_app (identity verified before any operation). Every write happens inside a
- * transaction that is always rolled back; no background job is started (no Nest application, no relay task, no
- * reconciler); the relay publisher is a stub that fails the test if called; no AWS call. A read-only fingerprint of every
+ * transaction that is always rolled back; no background job is started (no Nest application, no reconciler). The
+ * notification-relay scheduling checks were removed with the relay in Maintenance Phase 2. A read-only fingerprint of every
  * application table is compared before and after. Evidence (no credentials, no record contents) goes to
  * SMTIME_GATE_C_REPORT when set.
  */
@@ -23,8 +23,6 @@ import { DashboardService } from '../../src/dashboard/dashboard.service.js';
 import { Prisma, PrismaClient } from '../../src/generated/prisma/client.js';
 import { HealthController } from '../../src/health/health.controller.js';
 import { HealthService } from '../../src/health/health.service.js';
-import { LEASE_MS, OutboxRelayService } from '../../src/notifications/outbox-relay.service.js';
-import type { SqsPublisher } from '../../src/notifications/sqs-publisher.js';
 import { PrismaService, runtimePoolConfig } from '../../src/prisma/prisma.service.js';
 import {
   assertUtcSession,
@@ -40,7 +38,7 @@ const KARACHI = '-c TimeZone=Asia/Karachi';
 const TABLES = [
   'users', 'staff_setup_tokens', 'staff_sessions', 'restaurant_tables', 'menu_categories', 'menu_items',
   'ingredients', 'recipe_ingredients', 'orders', 'order_items', 'order_ingredient_requirements',
-  'inventory_movements', 'stock_alerts', 'notification_outbox', 'payments',
+  'inventory_movements', 'stock_alerts', 'payments',
 ] as const;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const report = (line: string): void => {
@@ -501,10 +499,9 @@ describe('SM-TIME-01 Gate C (restaurant_app @ restaurant_test, UTC sessions)', (
     report(`GROUPING AT TIME ZONE = ICU local date for ${String(compared)} instants (7 zones, DST days); ${verdicts.join(', ')}`);
   }, 90_000);
 
-  it('authentication expiry and notification scheduling with controlled times (rolled back, nothing published)', async () => {
+  it('authentication expiry with controlled times (rolled back)', async () => {
     const N0 = new Date('2026-06-15T10:00:00.000Z');
     const min = 60_000;
-    const publisher = { publish: vi.fn(() => Promise.reject(new Error('publish must not be called'))) };
     const out = await inRollback(async (tx) => {
       const sessions = new SessionService(joined(tx), configOf({ SESSION_ABSOLUTE_TTL_MINUTES: 30, SESSION_IDLE_TIMEOUT_MINUTES: 10 }));
       const idle = await sessions.create(activeUserId, N0);
@@ -528,68 +525,14 @@ describe('SM-TIME-01 Gate C (restaurant_app @ restaurant_test, UTC sessions)', (
         VALUES (${tokenId}::uuid, ${userId}::uuid, ${randomBytes(32).toString('hex')}, now() + interval '1 hour')`;
       const setup = await tx.staffSetupToken.findUniqueOrThrow({ where: { id: tokenId }, select: { expiresAt: true } });
 
-      // Outbox: own alert + event, available before every existing event.
-      const name = `${RUN} ingredient`;
-      const ingredient = await tx.ingredient.create({
-        data: { name, nameKey: name.toLowerCase(), unit: 'G', stockQuantity: '5', minimumStock: '10' },
-        select: { id: true },
-      });
-      const alert = await tx.stockAlert.create({
-        data: { ingredientId: ingredient.id, openKey: ingredient.id, severity: 'LOW_STOCK' },
-        select: { id: true },
-      });
-      const [earliest] = await tx.$queryRaw<{ t: Date | null }[]>`
-        SELECT min(available_at) AS t FROM notification_outbox WHERE status = 'PENDING'`;
-      const first = new Date(Math.min(Date.parse('2020-01-01T00:00:00Z'), (earliest?.t?.getTime() ?? Infinity) - 86_400_000));
-      const event = await tx.notificationOutbox.create({
-        data: { alertId: alert.id, severity: 'LOW_STOCK', activatedAt: new Date(Date.now() - 23 * 60 * min), availableAt: first },
-        select: { id: true },
-      });
-      const relay = new OutboxRelayService(joined(tx), publisher as unknown as SqsPublisher, configOf({ STOCK_EMAIL_ENABLED: true, NODE_ENV: 'test' }));
-      const r = relay as unknown as {
-        claim: (token: string) => Promise<{ id: string; attempts: number; activated_at: Date } | null>;
-        review: (e: unknown, token: string) => Promise<{ kind: string; code?: string }>;
-        fail: (e: unknown, token: string, code: string) => Promise<string>;
-      };
-      const tokenA = crypto.randomUUID();
-      const claimedAt = Date.now();
-      const claimed = await r.claim(tokenA);
-      const [lease] = await tx.$queryRaw<{ l: string }[]>`
-        SELECT (extract(epoch FROM lease_until) * 1000)::bigint::text AS l FROM notification_outbox WHERE id = ${event.id}::uuid`;
-      const leased = await r.claim(crypto.randomUUID()); // fixture still leased: must not be claimed again
-      await tx.$executeRaw`UPDATE notification_outbox SET lease_until = ${new Date(Date.now() - 1)}::timestamptz WHERE id = ${event.id}::uuid`;
-      const expiredLease = await r.claim(tokenA);
-      const fresh = await r.review(claimed, tokenA); // 23 h old: not expired
-      const failed = await r.fail({ ...claimed, attempts: 1 }, tokenA, 'GATE_C_TEST');
-      const [retry] = await tx.$queryRaw<{ a: string; status: string; lease: boolean }[]>`
-        SELECT (extract(epoch FROM available_at) * 1000)::bigint::text AS a, status::text AS status, lease_token IS NULL AS lease
-          FROM notification_outbox WHERE id = ${event.id}::uuid`;
-      const failedAt = Date.now();
-      await tx.$executeRaw`UPDATE notification_outbox SET activated_at = ${new Date(Date.now() - 24 * 60 * min - 1_000)}::timestamptz,
-                             lease_token = ${tokenA}::uuid, lease_until = ${new Date(Date.now() + LEASE_MS)}::timestamptz WHERE id = ${event.id}::uuid`;
-      const old = await r.review({ ...claimed, activated_at: new Date(Date.now() - 24 * 60 * min - 1_000) }, tokenA);
-      return { idleResult, absResult, stored, setup, claimed, claimedAt, lease, leased, expiredLease, fresh, failed, retry, failedAt, old, eventId: event.id };
+      return { idleResult, absResult, stored, setup };
     });
     expect(out.idleResult).toEqual([true, false]);
     expect(out.absResult).toEqual([true, true, true, true, false]);
     expect(out.stored?.x).toBe(String(N0.getTime() + 30 * min));
     expect(out.stored?.seen).toBe(String(N0.getTime() + 30 * min - 1)); // touched by the last valid request
     expect(Math.abs(out.setup.expiresAt.getTime() - (Date.now() + 60 * min))).toBeLessThan(120_000);
-    expect(out.claimed?.id).toBe(out.eventId);
-    expect(Math.abs(Number(out.lease?.l) - (out.claimedAt + LEASE_MS))).toBeLessThan(5_000);
-    expect(out.leased?.id).not.toBe(out.eventId);
-    expect(out.expiredLease?.id).toBe(out.eventId);
-    expect(out.fresh.code).not.toBe('EXPIRED');
-    expect(out.retry?.status).toBe('PENDING');
-    expect(out.retry?.lease).toBe(true);
-    const delay = Number(out.retry?.a) - out.failedAt;
-    expect(delay).toBeGreaterThan(25_000); // backoff for attempt 1: 30-60 s
-    expect(delay).toBeLessThanOrEqual(60_000);
-    expect(out.old).toMatchObject({ kind: 'superseded', code: 'EXPIRED' });
-    expect(publisher.publish).not.toHaveBeenCalled();
     report('AUTH session idle 10 min and absolute 30 min boundaries exact (stored epochs exact); setup token with database');
     report('  expiry read correctly (+1 h); customer order tracking has no time-based expiry (code review)');
-    report(`SCHEDULING claim lease = now + 60 s (stored), leased event not re-claimed, expired lease re-claimed; retry`);
-    report(`  backoff ${String(Math.round(delay / 1000))} s (30-60 s); 23 h old event not expired, 24 h + 1 s EXPIRED; publish never called`);
   }, 90_000);
 });
