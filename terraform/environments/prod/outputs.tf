@@ -32,3 +32,15 @@ output "s3_vpc_endpoint_id" {
   description = "S3 Gateway VPC Endpoint ID"
   value       = module.vpc.s3_vpc_endpoint_id
 }
+
+output "public_images_bucket_name" {
+  value = module.s3.public_bucket_name
+}
+
+output "private_images_bucket_name" {
+  value = module.s3.private_bucket_name
+}
+
+output "application_images_policy_arn" {
+  value = module.s3.application_images_policy_arn
+}

@@ -39,3 +39,9 @@ variable "enable_nat_gateway" {
   type        = bool
   default     = false
 }
+
+variable "image_upload_allowed_origins" {
+  description = "Approved frontend origins for image uploads"
+  type        = set(string)
+  default     = []
+}
