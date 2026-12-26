@@ -112,3 +112,13 @@ output "eks_node_role_arn" {
 output "eks_auth_endpoint_id" {
   value = module.eks.eks_auth_endpoint_id
 }
+
+output "backend_iam_role_arn" {
+  description = "IAM role used by the backend application pods"
+  value       = aws_iam_role.backend.arn
+}
+
+output "backend_pod_identity_association_id" {
+  description = "Backend EKS Pod Identity association ID"
+  value       = aws_eks_pod_identity_association.backend.association_id
+}
