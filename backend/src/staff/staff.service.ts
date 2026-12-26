@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AuthenticatedStaff } from '../auth/auth.types.js';
 import { hashPassword, newPasswordProblem } from '../auth/password.js';
 import { InvalidNameError, normalizeName } from '../common/name-normalization.js';
 import type { AppConfig } from '../config/env.validation.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { ImageUploadsService } from '../images/image-uploads.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateStaffDto, UpdateStaffDto } from './dto/staff.dto.js';
 import {
@@ -65,6 +66,7 @@ export class StaffService {
   constructor(
     private readonly prisma: PrismaService,
     config: ConfigService<AppConfig, true>,
+    @Optional() private readonly images?: ImageUploadsService,
   ) {
     // Trusted configuration: the first allowed CORS origin is the web application (never a Host header).
     const origin = config.get('CORS_ORIGINS', { infer: true })[0];
@@ -75,11 +77,14 @@ export class StaffService {
   async list(status: StaffStatus | undefined): Promise<StaffView[]> {
     const rows = await this.prisma.user.findMany({
       where: { role: MANAGED_ROLE_WHERE, ...statusWhere(status) },
-      select: STAFF_VIEW_SELECT,
+      select: { ...STAFF_VIEW_SELECT, avatarKey: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       take: LIST_LIMIT,
     });
-    return rows.map(toStaffView);
+    // Maintenance Phase 3 (decision D3): the Owner sees staff pictures through short-lived private URLs (view only).
+    return Promise.all(
+      rows.map(async (row) => ({ ...toStaffView(row), avatar: (await this.images?.privateView(row.avatarKey)) ?? null })),
+    );
   }
 
   async create(dto: CreateStaffDto, actor: AuthenticatedStaff, requestId?: string): Promise<CreatedStaff> {
@@ -300,15 +305,18 @@ export class StaffService {
         });
         if (activated.count !== 1) throw new SetupRejected('account_not_pending');
 
-        // 2. Claim the token exactly once (re-evaluated after any concurrent replacement or expiry).
+        // 2. Claim the token exactly once, evaluated at claim time after the account row lock: the expiry must be
+        //    unchanged since it was read (a replacement or e-mail change sets it to the replacing request's own time,
+        //    which can be later than `now`) and still in the future. Clock-independent; any mismatch fails closed.
+        const claimedAt = new Date();
         const claimed = await tx.staffSetupToken.updateMany({
-          where: { id: token.id, usedAt: null, expiresAt: { gt: now } },
-          data: { usedAt: now },
+          where: { id: token.id, usedAt: null, expiresAt: { equals: token.expiresAt, gt: claimedAt } },
+          data: { usedAt: claimedAt },
         });
         if (claimed.count !== 1) throw new SetupRejected('token_already_used_or_replaced');
 
         // 3. No other link of this account may remain usable.
-        await this.expireOutstandingTokens(tx, token.userId, now);
+        await this.expireOutstandingTokens(tx, token.userId, claimedAt);
       });
     } catch (error: unknown) {
       if (error instanceof SetupRejected) {

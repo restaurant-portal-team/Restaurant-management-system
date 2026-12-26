@@ -32,6 +32,8 @@ export interface StaffView {
   createdAt: string;
   activatedAt: string | null;
   deactivatedAt: string | null;
+  /** Maintenance Phase 3: only in GET /staff (Owner, view only): short-lived private URL or null (initials). */
+  avatar?: { url: string; expiresAt: string | null } | null;
 }
 
 /** One-time setup link (returned only by create and setup-link regeneration). */

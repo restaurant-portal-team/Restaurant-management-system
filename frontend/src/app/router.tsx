@@ -1,58 +1,80 @@
+import { Suspense } from 'react';
 import type { RouteObject } from 'react-router';
 import { RequireAuth } from '../components/require-auth';
+import { LoadingState } from '../components/ui/states';
 import type { StaffRole } from '../features/auth/auth-api';
-import { GuestShell } from '../layouts/guest-shell';
+import { AuthLayout } from '../layouts/auth-layout';
 import { RootLayout } from '../layouts/root-layout';
-import { StaffShell } from '../layouts/staff-shell';
-import { HomePage } from '../routes/home-page';
 import { LoginPage } from '../routes/login-page';
 import { NotFoundPage } from '../routes/not-found-page';
+import { RouteErrorPage } from '../routes/route-error-page';
 import { SetupPasswordPage } from '../routes/setup-password-page';
-import { StaffPage } from '../routes/staff-page';
-import { ComingSoonPage, OverviewPage, ProfilePage } from '../routes/workspace-pages';
+import { LazyGuestShell, LazyStaffShell, lazyPage, PAGE_EXPORTS } from './lazy-portals';
 import { type NavItem, navItems, type ShellKind } from './navigation';
 
-function pageFor(shell: ShellKind, item: NavItem) {
-  switch (item.page.kind) {
-    case 'overview':
-      return shell === 'CUSTOMER' ? (
-        <ComingSoonPage title={item.label} feature={item.page.feature} />
-      ) : (
-        <OverviewPage role={shell} feature={item.page.feature} />
-      );
-    case 'planned':
-      return <ComingSoonPage title={item.label} feature={item.page.feature} />;
-    case 'profile':
-      return <ProfilePage title={item.label} />;
-    case 'section':
-      return <StaffPage />;
-  }
+function pageFor(item: NavItem, shell: ShellKind) {
+  const exportName =
+    item.page.kind === 'profile' ? 'ProfilePage' : (PAGE_EXPORTS[item.page.id] ?? 'StaffPage');
+  const Page = lazyPage(shell, exportName);
+  return (
+    <Suspense fallback={<LoadingState label="Loading page" />}>
+      <Page {...(item.page.kind === 'profile' ? { title: item.label } : {})} />
+    </Suspense>
+  );
 }
+
+// Maintenance Phase 6 (D1): portal chunks load through ./lazy-portals after RequireAuth admits the session.
+const shellFallback = <LoadingState label="Loading workspace" className="min-h-screen" />;
 
 /** Child routes generated from the navigation config, so every link has exactly one page. */
 function shellRoutes(shell: ShellKind): RouteObject[] {
-  return navItems(shell).map((item) => ({ path: item.to, element: pageFor(shell, item) }));
+  return navItems(shell).map((item) => ({ path: item.to, element: pageFor(item, shell) }));
 }
 
 function staffWorkspace(role: StaffRole): RouteObject {
   return {
     element: <RequireAuth roles={[role]} />,
-    children: [{ element: <StaffShell role={role} />, children: shellRoutes(role) }],
+    errorElement: <RouteErrorPage />,
+    children: [
+      {
+        element: (
+          <Suspense fallback={shellFallback}>
+            <LazyStaffShell role={role} />
+          </Suspense>
+        ),
+        children: shellRoutes(role),
+      },
+    ],
   };
 }
 
 export const routes: RouteObject[] = [
   {
-    element: <RootLayout />,
+    // Maintenance Phase 4: the root opens the authentication experience (Sign in by default); sessions are
+    // redirected to their role workspace by LoginPage. The former introductory landing page was removed.
+    element: <AuthLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <HomePage /> },
+      { index: true, element: <LoginPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'setup-password', element: <SetupPasswordPage /> },
-      { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  {
+    element: <RootLayout />,
+    errorElement: <RouteErrorPage />,
+    children: [{ path: '*', element: <NotFoundPage /> }],
   },
   staffWorkspace('OWNER'),
   staffWorkspace('KITCHEN_STAFF'),
   staffWorkspace('WAITER'),
-  { element: <GuestShell />, children: shellRoutes('CUSTOMER') },
+  {
+    element: (
+      <Suspense fallback={shellFallback}>
+        <LazyGuestShell />
+      </Suspense>
+    ),
+    errorElement: <RouteErrorPage />,
+    children: shellRoutes('CUSTOMER'),
+  },
 ];

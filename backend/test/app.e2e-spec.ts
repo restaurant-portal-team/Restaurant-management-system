@@ -42,7 +42,7 @@ describe('API foundation (e2e)', () => {
 
   describe('GET /api/v1/health', () => {
     it('returns 200 with the minimal public contract when the database is up', async () => {
-      prismaMock.$queryRaw.mockResolvedValue([{ '?column?': 1 }]);
+      prismaMock.$queryRaw.mockResolvedValue([{ tz: 'UTC' }]);
 
       const res = await request(app.getHttpServer()).get('/api/v1/health').expect(200);
 
@@ -64,6 +64,16 @@ describe('API foundation (e2e)', () => {
       expect(JSON.stringify(res.body)).not.toMatch(/secret|password|28P01|stack/i);
     });
 
+    it('returns 503 with the same safe body when the session time zone is not UTC (SM-TIME-01)', async () => {
+      prismaMock.$queryRaw.mockResolvedValue([{ tz: 'Asia/Karachi' }]);
+
+      const res = await request(app.getHttpServer()).get('/api/v1/health').expect(503);
+
+      expect(Object.keys(res.body as object).sort()).toEqual(['database', 'status', 'timestamp']);
+      expect(res.body).toMatchObject({ status: 'error', database: 'down' });
+      expect(JSON.stringify(res.body)).not.toMatch(/Karachi|UTC|time ?zone/i);
+    });
+
     it('is only served under the /api/v1 prefix', async () => {
       await request(app.getHttpServer()).get('/health').expect(404);
     });
@@ -71,7 +81,7 @@ describe('API foundation (e2e)', () => {
 
   describe('security headers', () => {
     it('applies Helmet headers and hides x-powered-by', async () => {
-      prismaMock.$queryRaw.mockResolvedValue([]);
+      prismaMock.$queryRaw.mockResolvedValue([{ tz: 'UTC' }]);
       const res = await request(app.getHttpServer()).get('/api/v1/health');
 
       expect(res.headers['x-content-type-options']).toBe('nosniff');
@@ -84,7 +94,7 @@ describe('API foundation (e2e)', () => {
 
   describe('CORS', () => {
     it('allows the configured frontend origin', async () => {
-      prismaMock.$queryRaw.mockResolvedValue([]);
+      prismaMock.$queryRaw.mockResolvedValue([{ tz: 'UTC' }]);
       const res = await request(app.getHttpServer())
         .get('/api/v1/health')
         .set('Origin', 'http://localhost:5173');
@@ -93,7 +103,7 @@ describe('API foundation (e2e)', () => {
     });
 
     it('does not grant CORS to other origins (including preflight)', async () => {
-      prismaMock.$queryRaw.mockResolvedValue([]);
+      prismaMock.$queryRaw.mockResolvedValue([{ tz: 'UTC' }]);
       const res = await request(app.getHttpServer())
         .get('/api/v1/health')
         .set('Origin', 'https://evil.example');
@@ -119,7 +129,7 @@ describe('API foundation (e2e)', () => {
 
   describe('request id', () => {
     it('echoes a safe x-request-id and replaces unsafe ones', async () => {
-      prismaMock.$queryRaw.mockResolvedValue([]);
+      prismaMock.$queryRaw.mockResolvedValue([{ tz: 'UTC' }]);
       const safe = await request(app.getHttpServer())
         .get('/api/v1/health')
         .set('X-Request-Id', 'test-req-12345');
@@ -146,7 +156,7 @@ describe('rate limiting (e2e)', () => {
   });
 
   it('returns 429 with a safe body after the configured limit', async () => {
-    prismaMock.$queryRaw.mockResolvedValue([]);
+    prismaMock.$queryRaw.mockResolvedValue([{ tz: 'UTC' }]);
     const server = app.getHttpServer();
     // THROTTLE_LIMIT=5 in vitest.config.e2e.ts
     for (let i = 0; i < 5; i += 1) {

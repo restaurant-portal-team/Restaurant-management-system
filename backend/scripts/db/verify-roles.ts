@@ -7,12 +7,16 @@
  * Reads backend/.env (DATABASE_URL, runtime) and backend/.env.migrate (migration + shadow) into
  * private memory via node:util.parseEnv. Prints only role names, database names, booleans and
  * SQLSTATE codes — never URLs or passwords.
+ *
+ * Maintenance Phase 5: the default-privilege check is replaced by the full privilege contract (privilege-contract.ts).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { withClient } from './identity.ts';
 import { BACKEND_ROOT, loadMigrationEnv } from './migration-env.ts';
+import { comparePrivileges, MIGRATION_ROLE, RUNTIME_ROLE } from './privilege-contract.ts';
+import { readSnapshotReadOnly } from './privilege-snapshot.ts';
 import { describeCode, safeErrorCode } from './safe-error.ts';
 
 interface Check {
@@ -22,6 +26,7 @@ interface Check {
 }
 
 const checks: Check[] = [];
+let contractDifferences: string[] = [];
 
 function record(name: string, expected: unknown, actual: unknown): void {
   checks.push({ name, expected: String(expected), actual: String(actual) });
@@ -50,16 +55,6 @@ const ROLE_SQL = `
   FROM pg_roles r
   JOIN pg_database d ON d.datname = current_database()
   WHERE r.rolname = current_user`;
-
-const DEFAULT_ACL_SQL = `
-  SELECT d.defaclobjtype::text AS objtype, x.privilege_type
-  FROM pg_default_acl d
-  JOIN pg_namespace n ON n.oid = d.defaclnamespace
-  CROSS JOIN LATERAL aclexplode(d.defaclacl) x
-  WHERE n.nspname = 'public'
-    AND d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = $1)
-    AND x.grantee    = (SELECT oid FROM pg_roles WHERE rolname = $2)
-  ORDER BY 1, 2`;
 
 async function roleInfo(url: string): Promise<RoleRow> {
   return withClient(url, async (client) => {
@@ -148,26 +143,16 @@ async function main(): Promise<void> {
     record('migrator: CREATE on schema public (shadow)', true, shadow.schema_create);
   }
 
-  // Default privileges configured by the human for future migrator-created objects (catalog read).
+  // Maintenance Phase 5: exact privilege contract (tables, columns, sequence, functions, schema, database, default
+  // privileges, roles). Read-only snapshot through the runtime connection; differences are printed by name only.
   if (app && migrator) {
     record('runtime and migrator are different roles', true, app.role !== migrator.role);
     try {
-      const acl = await withClient(migrationUrl, (client) =>
-        client.query<{ objtype: string; privilege_type: string }>(DEFAULT_ACL_SQL, [
-          migrator.role,
-          app.role,
-        ]),
-      );
-      const privileges = (type: string): string =>
-        acl.rows
-          .filter((row) => row.objtype === type)
-          .map((row) => row.privilege_type)
-          .sort()
-          .join(',') || '(none)';
-      record('default privileges: tables -> runtime', 'DELETE,INSERT,SELECT,UPDATE', privileges('r'));
-      record('default privileges: sequences -> runtime', 'SELECT,USAGE', privileges('S'));
+      const snapshot = await readSnapshotReadOnly(runtimeUrl, RUNTIME_ROLE, MIGRATION_ROLE, app.database);
+      contractDifferences = comparePrivileges(snapshot, { owner: MIGRATION_ROLE, mode: 'provisioned' });
+      record('privilege contract (db:verify-privileges)', '0 differences', `${String(contractDifferences.length)} differences`);
     } catch (error: unknown) {
-      record('default privileges: read', 'readable', `error ${safeErrorCode(error)}`);
+      record('privilege contract: read', 'readable', `error ${safeErrorCode(error)}`);
     }
   }
 
@@ -180,6 +165,7 @@ async function main(): Promise<void> {
       `${ok ? 'PASS' : 'FAIL'}  ${check.name.padEnd(46)} expected=${check.expected}  actual=${check.actual}`,
     );
   }
+  for (const line of contractDifferences) console.log(`      contract: ${line}`);
   console.log(`\n${checks.length - failures}/${checks.length} checks passed.`);
   process.exit(failures === 0 ? 0 : 1);
 }

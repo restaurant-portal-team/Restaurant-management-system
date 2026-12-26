@@ -4,12 +4,24 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { OriginGuard, RolesGuard, SessionAuthGuard } from './auth/guards.js';
+import { BillingModule } from './billing/billing.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import { RequestIdMiddleware } from './common/request-id.middleware.js';
 import { type AppConfig, validateEnv } from './config/env.validation.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ImagesModule } from './images/images.module.js';
+import { IngredientsModule } from './ingredients/ingredients.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
+import { KitchenModule } from './kitchen/kitchen.module.js';
+import { MenuModule } from './menu/menu.module.js';
+import { OrdersModule } from './orders/orders.module.js';
+import { RecipesModule } from './recipes/recipes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StaffModule } from './staff/staff.module.js';
+import { StockAlertsModule } from './stock-alerts/stock-alerts.module.js';
+import { TablesModule } from './tables/tables.module.js';
+import { WaiterModule } from './waiter/waiter.module.js';
 
 @Module({
   imports: [
@@ -34,6 +46,18 @@ import { StaffModule } from './staff/staff.module.js';
     AuthModule,
     HealthModule,
     StaffModule,
+    TablesModule,
+    IngredientsModule,
+    InventoryModule,
+    MenuModule,
+    RecipesModule,
+    OrdersModule,
+    KitchenModule,
+    WaiterModule,
+    BillingModule,
+    StockAlertsModule,
+    DashboardModule,
+    ImagesModule,
   ],
   providers: [
     // Order matters: rate limit -> CSRF origin check -> authentication (deny by default) -> roles.

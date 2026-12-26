@@ -21,7 +21,7 @@ MANDATORY START OF EVERY NEW SESSION — READ-ONLY
 2. Inspect repository tree, frontend routes/components, backend modules/controllers/services/guards, Prisma schema/migrations, env examples, scripts and tests. Read all relevant source; avoid blindly dumping generated/vendor folders (node_modules, dist, .git).
 3. Verify completed features against actual code and existing test evidence; distinguish VERIFIED, UNVERIFIED and discrepancies. Do not assume plan status alone proves working behavior.
 4. Identify any PROCESSING feature first; continue it before picking a new PENDING feature, subject to human approval. Otherwise choose the earliest dependency-ready PENDING feature.
-5. Do not change any file, install packages, run migrations or execute mutating commands during inspection. Read-only commands are allowed. Ask before any command with side effects.
+5. Do not change any file, install packages, run migrations or execute mutating commands during inspection. Read-only non-Git commands are allowed (no Git command of any kind). Ask before any command with side effects.
 6. Summarize architecture, verified COMPLETED features, PROCESSING work, risks, next feature and affected files.
 
 PROTECT COMPLETED FEATURES
@@ -58,7 +58,14 @@ DOCUMENTATION AND STATUS UPDATE AFTER EACH FEATURE
 - Provide concise feature completion report, tests PASS/FAIL/NOT RUN, files changed, API changes, regression checks and blockers. Suggest next feature by NAME ONLY; do not begin it.
 
 GIT: HUMAN-ONLY, ABSOLUTE RULE
-NEVER execute git add, git add ., git commit, git push, git pull, git checkout, git switch, git merge, git rebase, git reset, git stash, git clean, git tag, or ANY git command that changes repository state/history. Do not stage files, create commits or branches, or push code. The HUMAN alone performs Git operations. Read-only git status/log/diff are allowed during inspection. After a meaningful, verified feature checkpoint, say whether it is a good time to commit and suggest exactly one SHORT, UNIQUE, PROFESSIONAL commit message (e.g. feat(kitchen): add order acceptance workflow). Never claim a commit happened.
+NEVER execute git add, git add ., git commit, git push, git pull, git checkout, git switch, git merge, git rebase, git reset, git stash, git clean, git tag, or ANY git command that changes repository state/history. Do not stage files, create commits or branches, or push code. The HUMAN alone performs Git operations. No Git command may be executed, including read-only inspection commands. After a meaningful, verified feature checkpoint, say whether it is a good time to commit and suggest exactly one SHORT, UNIQUE, PROFESSIONAL commit message (e.g. feat(kitchen): add order acceptance workflow). Never claim a commit happened.
+
+GIT REINFORCEMENT (human instruction, F21 closeout 2026-12-25; applies to every section of this file):
+- Never execute any Git command, including read-only commands (status, diff, log, show, ls-files, check-ignore).
+- Never append or chain a Git command to any other shell command.
+- All Git operations are performed exclusively by the human owner.
+- Inspect every proposed shell command for accidental Git usage before executing it. Use file-based checks (for example SHA-256 manifests) instead of Git.
+
 
 COMMUNICATION / FIRST RESPONSE FORMAT
 Use Roman Urdu for explanations to the human; English for code, file contents and API naming. Be clear, practical and concise. First response after inspection MUST contain:
@@ -656,7 +663,7 @@ Never overwrite another developer's work or completion records.
 
 If a merge conflict or contradictory progress record is detected, STOP and request human resolution.
 
-You are allowed to execute READ-ONLY Git inspection commands, including:
+You are NOT allowed to execute any Git command, including read-only inspection commands such as:
 
 - `git status`
 - `git ls-files`
@@ -664,6 +671,8 @@ You are allowed to execute READ-ONLY Git inspection commands, including:
 - `git diff`
 - `git log`
 - `git show`
+
+Use file-based checks (for example SHA-256 manifests or node scripts) instead.
 
 You are NOT authorized to execute Git-modifying commands, including:
 
@@ -748,3 +757,168 @@ The root-level `terraform/` directory is exclusively managed by the human develo
 - All infrastructure provisioning, Terraform implementation, state management, and infrastructure security verification are human-owned responsibilities.
 
 These restrictions remain applicable across all implementation phases, debugging sessions, refactoring tasks, and future development sessions.
+
+# PERMANENT RULE — AUTONOMOUS TESTING AND VERIFICATION
+
+Added 2026-12-25 at the human's request; applies from F20 onward. Claude is responsible for independently performing all technically feasible testing and verification for every feature, maintenance task, security remediation and UI/UX improvement.
+
+## 1. Autonomous testing responsibilities
+
+Independently perform all applicable:
+
+- Unit tests.
+- Integration tests.
+- API and E2E tests.
+- Live PostgreSQL verification.
+- Browser-based functional tests.
+- Complete user workflow tests.
+- UI and visual verification.
+- Responsive layout testing.
+- Light and dark theme testing.
+- Keyboard accessibility testing.
+- Authentication and RBAC testing.
+- Security regression testing.
+- Performance verification.
+- Lint, typecheck and build verification.
+
+Do not delegate routine testing to the human when you can perform it yourself.
+
+## 2. Browser testing
+
+Use available browser automation capabilities and existing approved testing tools.
+
+Independently:
+
+- Start the required local application services.
+- Open the website.
+- Navigate through pages.
+- Log in using approved test accounts.
+- Complete forms.
+- Click buttons and navigation links.
+- Verify API responses.
+- Inspect browser console errors.
+- Inspect network requests.
+- Verify dashboard counters.
+- Test polling and refresh behaviour.
+- Verify role-based access restrictions.
+- Test complete customer, owner, kitchen and waiter workflows.
+- Test representative mobile, tablet and desktop viewport sizes.
+- Capture screenshots as verification evidence where appropriate.
+
+Use Playwright or another suitable browser automation tool if already available and approved.
+
+If browser automation is unavailable, identify the exact blocker and request one-time approval for the necessary setup instead of repeatedly delegating browser testing to the human.
+
+## 3. Database and security boundaries
+
+- Use restaurant_test and an isolated application configuration for automated workflows involving database mutations.
+- Verify the actual database connection before executing write operations.
+- Prefer rollback-only fixtures or controlled, uniquely identified test data.
+- Do not modify restaurant_dev business records without explicit approval.
+- Do not delete existing records.
+- Do not weaken database permissions or security controls.
+- Do not expose credentials, session tokens or secrets.
+- Do not trigger real external notifications.
+- Do not modify AWS resources, Terraform, Ansible or Vault.
+- Do not execute Git commands.
+- Do not install new dependencies without approval.
+
+## 4. Automatic failure handling
+
+If a test fails:
+
+1. Identify the actual root cause.
+2. Determine whether it is an implementation defect, test defect, environment issue or pre-existing issue.
+3. Fix issues within the approved implementation scope.
+4. Rerun relevant tests.
+5. Verify that the correction has not introduced regressions.
+
+Do not weaken assertions, skip tests, suppress genuine failures or modify unrelated functionality to obtain passing results.
+
+Request separate approval for out-of-scope changes.
+
+## 5. Minimize human involvement
+
+Do not repeatedly ask the human to:
+
+- Open the browser.
+- Click individual buttons.
+- Place test orders.
+- Verify dashboard counters.
+- Test routine navigation.
+- Inspect ordinary network requests.
+- Send screenshots.
+- Report individual PASS/FAIL results.
+
+Perform these activities independently whenever technically possible.
+
+Only request human intervention when:
+
+- Required credentials or access are unavailable.
+- A genuine technical blocker prevents autonomous verification.
+- An operation requires explicit security or infrastructure approval.
+- A destructive or irreversible operation requires authorization.
+- A subjective visual design decision requires human judgment.
+- Final human acceptance is required by the existing approval gates.
+
+## 6. Verification reporting
+
+After completing testing, provide one concise consolidated report containing:
+
+- Tests executed.
+- PASS/FAIL counts.
+- Browser workflows actually verified.
+- Security verification results.
+- Database integrity results.
+- Issues discovered and resolved.
+- Remaining blockers.
+- Screenshot or test evidence locations where applicable.
+- Final acceptance recommendation.
+- Git commit recommendation.
+
+Never claim that a test was executed unless it was actually performed.
+
+## 7. Efficiency
+
+Use the fast-track workflow.
+
+Run independent tests in parallel where safe, avoid resource contention, and do not repeat previously successful tests unnecessarily.
+
+Preserve existing approval gates. Approval to implement a feature includes permission to perform its approved non-destructive testing scope; it does not authorize unrelated changes or destructive operations.
+
+The human should primarily make architectural decisions, grant necessary approvals and perform final acceptance—not act as a manual software tester.
+
+
+# PERMANENT RULE — WEBSITE-WIDE LIGHT AND DARK MODE
+
+Added 2026-12-25 at the human's request; applies to F20 and every subsequent implementation.
+
+The entire website must provide fully functional, consistent and accessible Light Mode and Dark Mode.
+
+This requirement applies to every existing and future page, including:
+
+- Owner Portal.
+- Kitchen Staff Portal.
+- Waiter Portal.
+- Public Customer Menu.
+- Customer Cart and Order Placement.
+- Customer Order Tracking.
+- Sign In and Sign Up.
+- Staff account activation.
+- Error, loading and empty states.
+
+Requirements:
+
+- Provide an easily accessible theme-switching control across all portals, including public and authentication pages.
+- Use a centralized theme system and reusable semantic design tokens.
+- Preserve the selected theme across page navigation, refresh and browser restarts.
+- Respect the system theme when no explicit preference exists.
+- Prevent incorrect theme flashing during initial rendering where technically feasible.
+- Ensure proper contrast, readability and accessibility in both themes.
+- Support all cards, tables, charts, forms, buttons, dialogs, dropdowns, tooltips, notifications, icons, borders, backgrounds and status indicators.
+- Avoid hardcoded colors that break either theme.
+- Maintain consistent styling across desktop, tablet and mobile layouts.
+- Never expose sensitive information through theme persistence.
+- Independently verify both themes using browser automation.
+
+Do not perform an unrelated website-wide redesign inside a feature phase. Remaining existing theme inconsistencies are audited and corrected during the dedicated UI/UX modernization phase; record any inconsistency discovered meanwhile for that phase.

@@ -23,18 +23,33 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:db": "vitest run --config ./vitest.config.db.ts",
     "test:db:isolated": "vitest run --config ./vitest.config.db-isolated.ts",
+    "test:db:capacity": "vitest run --config ./vitest.config.db-capacity.ts",
+    "test:db:isolated:all": "npm run test:db:isolated && npm run test:db:capacity",
+    "test:db:schema-check": "vitest run --config ./vitest.config.db-schema-check.ts",
     "unicode:generate": "node scripts/unicode/generate-pg-simple-lower.ts",
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "postinstall": "prisma generate",
     "db:verify-roles": "node scripts/db/verify-roles.ts",
+    "db:verify-privileges": "node scripts/db/verify-privileges.ts",
+    "db:assert-test-target": "node scripts/db/assert-test-target.ts",
+    "db:migrate:status:test": "npm run db:assert-test-target && prisma migrate status --config prisma.test-migrate.config.ts",
+    "db:migrate:deploy:test": "npm run db:assert-test-target && prisma migrate deploy --config prisma.test-migrate.config.ts",
+    "db:assert-rollback-target": "node scripts/db/assert-test-target.ts --database=restaurant_mp5_rollback",
+    "db:migrate:status:rollback": "npm run db:assert-rollback-target && prisma migrate status --config prisma.rollback-migrate.config.ts",
+    "db:migrate:deploy:rollback": "npm run db:assert-rollback-target && prisma migrate deploy --config prisma.rollback-migrate.config.ts",
+    "db:test:backup": "npm run db:assert-test-target && node scripts/db/test-backup.ts",
     "db:assert-isolation": "node scripts/db/assert-isolation.ts",
     "db:migrate:status": "prisma migrate status",
     "db:migrate:check-shadow": "npm run db:assert-isolation && prisma migrate diff --config prisma.shadow-check.config.ts --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
     "db:migrate:deploy": "npm run db:assert-isolation && prisma migrate deploy",
-    "auth:bootstrap-owner": "node scripts/auth/bootstrap-owner.ts"
+    "auth:bootstrap-owner": "node scripts/auth/bootstrap-owner.ts",
+    "seed:demo": "node dist/seed/demo-seed.main.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1197.0",
+    "@aws-sdk/s3-presigned-post": "3.1197.0",
+    "@aws-sdk/s3-request-presigner": "3.1197.0",
     "@nestjs/common": "^12.5.0",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.5.0",
@@ -42,18 +57,19 @@
     "@nestjs/throttler": "^6.8.0",
     "@node-rs/argon2": "2.2.2",
     "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1",
+    "@prisma/client": "npm:@zainab-mujahid/prisma-client@7.10.1-security.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cookie-parser": "1.4.7",
     "helmet": "^8.3.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@nestjs/cli": "^12.0.13",
+    "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.13",
     "@nestjs/testing": "^12.5.0",
     "@types/cookie-parser": "1.4.10",
@@ -65,12 +81,22 @@
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "prettier": "^3.4.2",
-    "prisma": "7.10.1",
+    "prisma": "npm:@zainab-mujahid/prisma@7.10.1-security.1",
     "source-map-support": "^0.5.21",
     "supertest": "^7.3.2",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.2",
+    "typescript-eslint": "^8.75.0",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "@types/lodash": "4.17.27",
+    "@types/react": "19.3.0",
+    "csstype": "3.2.3",
+    "mysql2": "3.27.0",
+    "sql-escaper": "1.10.5",
+    "@nestjs/cli": {
+      "minimatch": "11.0.12"
+    }
   }
 }

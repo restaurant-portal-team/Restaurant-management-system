@@ -45,7 +45,8 @@ describe('RequireAuth (role-based routes)', () => {
 describe('AccountMenu', () => {
   it('shows a sign-in link for visitors', async () => {
     mockApi({ ...signedOut, ...healthy });
-    renderRoute('/');
+    // MP4: "/" is now the sign-in page itself; the public 404 page still carries the account menu.
+    renderRoute('/no-such-page');
 
     expect(await screen.findByRole('link', { name: 'Staff sign in' })).toHaveAttribute('href', '/login');
   });

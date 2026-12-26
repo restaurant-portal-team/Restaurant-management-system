@@ -38,8 +38,11 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
         }
       }
 
-      expect(within(nav).getByRole('link', { name: navItems(role)[0]?.label ?? '' })).toHaveAttribute('aria-current', 'page');
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Welcome, /);
+      expect(within(nav).getByRole('link', { name: navItems(role)[0]?.label ?? '' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/^Welcome, /);
       expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
     },
   );
@@ -52,17 +55,35 @@ describe('staff shells (OWNER, KITCHEN_STAFF, WAITER)', () => {
     expect(NAVIGATION.OWNER.map((group) => group.label)).toEqual([undefined, 'Inventory', 'Restaurant']);
   });
 
-  it('shows an honest "coming soon" state (no fake data) for sections not built yet', async () => {
-    mockApi(signedInAs(OWNER));
-    renderRoute('/owner/inventory/ingredients');
+  it('F20: the non-functional waiter Tables placeholder is no longer offered (hidden, not replaced)', async () => {
+    mockApi(signedInAs(WAITER));
+    renderRoute('/waiter');
+    const nav = await screen.findByRole('navigation', { name: 'Waiter navigation' });
+    expect(within(nav).queryByRole('link', { name: 'Tables' })).not.toBeInTheDocument();
+    expect(navItems('WAITER').some((item) => item.to === '/waiter/tables')).toBe(false);
+    expect(screen.queryByText('Coming in F20')).not.toBeInTheDocument();
+  });
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Ingredients' })).toBeInTheDocument();
-    expect(screen.getByText('Coming in F07')).toBeInTheDocument();
-    expect(screen.getByText(/Ingredient inventory catalog/)).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: 'Owner navigation' });
-    expect(within(nav).getByRole('link', { name: 'Ingredients' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
+  it('F20: the narrow staff header shows a compact logo-only brand that keeps its accessible name', async () => {
+    mockApi(signedInAs(WAITER));
+    renderRoute('/waiter');
+    await screen.findByRole('navigation', { name: 'Waiter navigation' });
+    const compactNames = screen.getAllByText('Restonex', { selector: '.sr-only' });
+    expect(compactNames).toHaveLength(1);
+    const link = compactNames[0]?.closest('a');
+    expect(link).toHaveAttribute('href', '/waiter');
+    expect(link).toHaveAccessibleName(/^Restonex/);
+    // MP4: the visible wordmark is hidden below sm; only the mark (plus the sr-only name) shows there.
+    const wordmark = (link as HTMLElement).querySelector('span.hidden');
+    expect(wordmark).not.toBeNull();
+    expect(wordmark).toHaveTextContent('Restonex');
+  });
+
+  it('F20: /waiter/tables now shows the not-found page instead of a placeholder', async () => {
+    mockApi(signedInAs(WAITER));
+    renderRoute('/waiter/tables');
+    expect(await screen.findByRole('heading', { level: 1, name: /not found/i })).toBeInTheDocument();
+    expect(screen.queryByText('Coming in F20')).not.toBeInTheDocument();
   });
 
   it('My Profile shows the real signed-in account from /auth/me', async () => {
@@ -134,10 +155,13 @@ describe('customer guest shell (decision A2)', () => {
     renderRoute('/menu');
 
     const nav = await screen.findByRole('navigation', { name: 'Customer navigation' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Menu', 'Cart', 'My Orders']);
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Menu', 'Cart', 'My Orders']);
     expect(within(nav).getByRole('link', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: 'Menu' })).toBeInTheDocument();
-    expect(screen.getByText('Coming in F11')).toBeInTheDocument();
 
     expect(screen.queryByRole('link', { name: 'Staff sign in' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
@@ -147,14 +171,11 @@ describe('customer guest shell (decision A2)', () => {
     expect(fetchMock.mock.calls.some(([input]) => (input as string).includes('/auth/'))).toBe(false);
   });
 
-  it.each([
-    ['/cart', 'Cart', 'Coming in F11'],
-    ['/my-orders', 'My Orders', 'Coming in F15'],
-  ])('%s renders its placeholder', async (path, title, coming) => {
+  it('/my-orders renders the guest order page (F15)', async () => {
     mockApi({});
-    renderRoute(path);
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
-    expect(screen.getByText(coming)).toBeInTheDocument();
+    renderRoute('/my-orders');
+    expect(await screen.findByRole('heading', { level: 1, name: 'My Orders' })).toBeInTheDocument();
+    expect(screen.getByText('No orders on this phone')).toBeInTheDocument();
   });
 });
 
@@ -192,7 +213,6 @@ describe('navigation config', () => {
     ]);
     expect(linkNames('WAITER')).toEqual([
       'Waiter Overview',
-      'Tables',
       'Active Orders',
       'Ready to Serve',
       'Served Orders',

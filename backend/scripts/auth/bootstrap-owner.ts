@@ -14,6 +14,7 @@ import { createInterface } from 'node:readline/promises';
 import { parseEnv } from 'node:util';
 import pg from 'pg';
 import { hashPassword, newPasswordProblem, normalizeEmail } from '../../src/auth/password.ts';
+import { assertUtcSession, utcSessionConfig } from '../../src/prisma/utc-session.ts';
 import { BACKEND_ROOT } from '../db/migration-env.ts';
 import { describeCode, safeErrorCode } from '../db/safe-error.ts';
 import { uuidV7 } from './uuid-v7.ts';
@@ -87,12 +88,13 @@ async function main(): Promise<void> {
   const id = uuidV7();
 
   const client = new pg.Client({
-    connectionString: url,
+    ...utcSessionConfig(url),
     application_name: 'auth-bootstrap-owner',
     connectionTimeoutMillis: 5_000,
   });
   try {
     await client.connect();
+    await assertUtcSession(client);
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [BOOTSTRAP_LOCK_KEY]);
     const existing = await client.query<{ count: string }>(

@@ -16,6 +16,11 @@ const MIGRATIONS = [
   '20261116145432_init_schema',
   '20261116153418_name_key_builtin_lower',
   '20261120100000_staff_sessions',
+  '20261210120000_f08_stock_version_idempotency',
+  '20261224120000_f17_stock_alerts_outbox',
+  '20261225120000_mp2_drop_notification_outbox',
+  '20261225130000_mp3_image_management',
+  '20261225140000_mp5_privilege_hardening',
 ] as const;
 
 /**
@@ -29,7 +34,11 @@ const SORTED_ACL = (column: 'relacl' | 'datacl'): string =>
 
 function localChecksum(name: string): string {
   return createHash('sha256')
-    .update(readFileSync(join(BACKEND_ROOT, 'prisma', 'migrations', name, 'migration.sql')))
+    .update(
+      readFileSync(
+        join(BACKEND_ROOT, 'prisma', 'migrations', name, 'migration.sql'),
+      ),
+    )
     .digest('hex');
 }
 
@@ -57,7 +66,9 @@ describe('F02 migration history and Gate D state (read-only, restaurant_migrator
               logs IS NOT NULL AS has_logs, applied_steps_count
          FROM public._prisma_migrations ORDER BY migration_name`,
     );
-    expect(result.rows.map((row) => row.migration_name)).toEqual([...MIGRATIONS]);
+    expect(result.rows.map((row) => row.migration_name)).toEqual([
+      ...MIGRATIONS,
+    ]);
     for (const row of result.rows) {
       expect(row, row.migration_name).toMatchObject({
         checksum: localChecksum(row.migration_name),
@@ -112,7 +123,8 @@ describe('F02 migration history and Gate D state (read-only, restaurant_migrator
       app_temp: false,
       app_connect: true,
       relacl: '{restaurant_migrator=arwdDxtm/restaurant_migrator}',
-      datacl: '{restaurant_app=c/restaurant_migrator,restaurant_migrator=CTc/restaurant_migrator}',
+      datacl:
+        '{restaurant_app=c/restaurant_migrator,restaurant_migrator=CTc/restaurant_migrator}',
     });
   });
 
@@ -133,8 +145,11 @@ describe('F02 migration history and Gate D state (read-only, restaurant_migrator
               has_table_privilege('restaurant_migrator', 'public.payments', 'DELETE') AS mig_pay_del`,
     );
     expect(result.rows[0]).toEqual({
-      movements_acl: '{restaurant_app=ar/restaurant_migrator,restaurant_migrator=arwdDxtm/restaurant_migrator}',
-      payments_acl: '{restaurant_app=arw/restaurant_migrator,restaurant_migrator=arwdDxtm/restaurant_migrator}',
+      movements_acl:
+        '{restaurant_app=ar/restaurant_migrator,restaurant_migrator=arwdDxtm/restaurant_migrator}',
+      // Maintenance Phase 5 (S-F16-1): payments are insert-only for the runtime role.
+      payments_acl:
+        '{restaurant_app=ar/restaurant_migrator,restaurant_migrator=arwdDxtm/restaurant_migrator}',
       mov_sel: true,
       mov_ins: true,
       mov_upd: false,
@@ -142,7 +157,7 @@ describe('F02 migration history and Gate D state (read-only, restaurant_migrator
       mov_col_upd: false,
       pay_sel: true,
       pay_ins: true,
-      pay_upd: true,
+      pay_upd: false,
       pay_del: false,
       mig_mov_upd: true,
       mig_pay_del: true,
@@ -150,7 +165,9 @@ describe('F02 migration history and Gate D state (read-only, restaurant_migrator
   });
 
   it('this verification session is genuinely read-only (write attempt -> 25006)', async () => {
-    await expect(client.query('CREATE TABLE public.gate_d_ro_probe (x int)')).rejects.toMatchObject({
+    await expect(
+      client.query('CREATE TABLE public.gate_d_ro_probe (x int)'),
+    ).rejects.toMatchObject({
       code: '25006',
     });
   });

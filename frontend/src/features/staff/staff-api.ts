@@ -1,5 +1,6 @@
 import { ApiError, apiGet, apiPatch, apiPost } from '../../lib/api-client';
 import type { StaffRole } from '../auth/auth-api';
+import { parseImageView } from '../images/images-api';
 
 /** Roles the owner can assign (decision S3: never OWNER). */
 export type ManagedRole = Exclude<StaffRole, 'OWNER'>;
@@ -17,6 +18,8 @@ export interface StaffMember {
   createdAt: string;
   activatedAt: string | null;
   deactivatedAt: string | null;
+  /** Maintenance Phase 3 (D3): short-lived private picture URL in the staff list (view only), or null. */
+  avatarUrl: string | null;
 }
 
 /** One-time setup link. Shown to the owner once; never stored by the frontend. */
@@ -56,6 +59,7 @@ function parseStaff(value: unknown): StaffMember {
     createdAt,
     activatedAt,
     deactivatedAt,
+    avatarUrl: parseImageView((value as Record<string, unknown>)['avatar'])?.url ?? null,
   };
 }
 

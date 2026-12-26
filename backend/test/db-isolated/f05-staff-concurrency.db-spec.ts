@@ -116,6 +116,54 @@ describe('F05 concurrency (restaurant_app @ restaurant_test, committed throw-awa
     }
   });
 
+  // F21 closeout (F05 finding): a replacement that commits AFTER completeSetup read the link but BEFORE its claim must
+  // win. The account row is held by a second transaction until completeSetup is provably waiting on that lock (seen in
+  // pg_stat_activity, bounded poll), then the link's expiry is changed and committed. Deterministic, no fixed sleeps.
+  it.each(['replacement time', 'extended expiry'])(
+    'a link replaced while setup waits for the account lock is refused (%s)',
+    async (variant) => {
+      const { staff: view, setup } = await pending();
+      const token = tokenOf(setup.url);
+      let setupPromise: Promise<void> | undefined;
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM users WHERE id = ${view.id}::uuid FOR UPDATE`;
+          setupPromise = staff.completeSetup(token, PASSWORD);
+          setupPromise.catch(() => undefined);
+          let waiting = 0;
+          for (let i = 0; i < 250 && waiting === 0; i += 1) {
+            const rows = await prisma.$queryRaw<{ n: number }[]>`
+              SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active'`;
+            waiting = rows[0]?.n ?? 0;
+            if (waiting === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          expect(waiting).toBeGreaterThan(0);
+          if (variant === 'replacement time') {
+            await tx.$executeRaw`UPDATE staff_setup_tokens SET expires_at = clock_timestamp()
+              WHERE user_id = ${view.id}::uuid AND used_at IS NULL`;
+          } else {
+            await tx.$executeRaw`UPDATE staff_setup_tokens SET expires_at = clock_timestamp() + interval '1 hour'
+              WHERE user_id = ${view.id}::uuid AND used_at IS NULL`;
+          }
+        },
+        { timeout: 15_000 },
+      );
+      await expect(setupPromise).rejects.toThrow('This setup link is invalid or has expired.');
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: view.id } });
+      expect(user).toMatchObject({ isActive: false, passwordHash: null, activatedAt: null });
+      const old = await prisma.staffSetupToken.findUniqueOrThrow({ where: { tokenHash: hashSetupToken(token) } });
+      expect(old.usedAt).toBeNull();
+      // Existing functionality is preserved: a freshly issued link still completes the setup exactly once.
+      const fresh = await staff.regenerateSetupLink(view.id, owner);
+      await staff.completeSetup(tokenOf(fresh.url), PASSWORD);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: view.id } })).isActive).toBe(true);
+      await expect(staff.completeSetup(tokenOf(fresh.url), PASSWORD)).rejects.toThrow(
+        'This setup link is invalid or has expired.',
+      );
+    },
+  );
+
   it('deactivation racing with setup never leaves an active account', async () => {
     for (let round = 0; round < ROUNDS; round += 1) {
       const { staff: view, setup } = await pending();

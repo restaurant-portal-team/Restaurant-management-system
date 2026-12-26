@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isUtcSessionError } from '../prisma/utc-session.js';
 
 export interface HealthReport {
   status: 'ok' | 'error';
@@ -33,11 +34,21 @@ export class HealthService {
     });
 
     try {
-      // Parameterised tagged-template query; no user input involved.
-      await Promise.race([this.prisma.$queryRaw`SELECT 1`, timeout]);
-      return true;
+      // Parameterised tagged-template query; no user input involved. Readiness also requires the UTC session time
+      // zone (SM-TIME-01); the public response stays status/database/timestamp only.
+      const rows = await Promise.race([
+        this.prisma.$queryRaw<{ tz: string }[]>`SELECT current_setting('TimeZone') AS tz`,
+        timeout,
+      ]);
+      if (rows[0]?.tz === 'UTC') return true;
+      this.logger.error('Database health check failed (SESSION_TIMEZONE_NOT_UTC)');
+      return false;
     } catch (error: unknown) {
       // Log only a safe classification, never connection strings or driver messages.
+      if (isUtcSessionError(error)) {
+        this.logger.error('Database health check failed (SESSION_TIMEZONE_NOT_UTC)');
+        return false;
+      }
       this.logger.warn(`Database health check failed (${classify(error)})`);
       return false;
     } finally {

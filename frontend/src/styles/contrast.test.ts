@@ -53,8 +53,9 @@ function tokens(block: string): Record<string, Rgb> {
 }
 
 const theme = tokens(css.slice(css.indexOf('@theme'), css.indexOf('@layer base')));
-const light = { ...theme, ...tokens(css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)'))) };
-const dark = { ...theme, ...tokens(css.slice(css.indexOf('@media (prefers-color-scheme: dark)'), css.indexOf('html {'))) };
+const DARK = ":root[data-theme='dark'] {";
+const light = { ...theme, ...tokens(css.slice(css.indexOf(':root {'), css.indexOf(DARK))) };
+const dark = { ...theme, ...tokens(css.slice(css.indexOf(DARK), css.indexOf('html {'))) };
 const WHITE: Rgb = [1, 1, 1];
 
 function get(set: Record<string, Rgb>, name: string): Rgb {
@@ -64,6 +65,14 @@ function get(set: Record<string, Rgb>, name: string): Rgb {
 }
 
 describe('theme contrast (WCAG AA, 4.5:1 for normal text)', () => {
+  it('F20: dark tokens and dark: utilities follow the centralized theme attribute, with the same token set', () => {
+    expect(css.indexOf(DARK)).toBeGreaterThan(css.indexOf(':root {'));
+    expect(css).toContain("@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));");
+    expect(css).not.toContain('@media (prefers-color-scheme: dark)');
+    const own = (block: string) => Object.keys(tokens(block)).sort();
+    expect(own(css.slice(css.indexOf(DARK), css.indexOf('html {')))).toEqual(own(css.slice(css.indexOf(':root {'), css.indexOf(DARK))));
+  });
+
   it.each([
     ['light', light],
     ['dark', dark],
@@ -108,5 +117,29 @@ describe('theme contrast (WCAG AA, 4.5:1 for normal text)', () => {
       const color = get(t, status);
       expect(contrast(color, over(color, 0.12, raised)), status).toBeGreaterThanOrEqual(4.5);
     }
+  });
+it.each([
+    ['light', light],
+    ['dark', dark],
+  ] as const)('MP4 %s theme: info text, ink on the tooltip and muted text on hover rows', (_name, t) => {
+    const raised = get(t, 'surface-raised');
+    const info = get(t, 'info');
+    expect(contrast(info, raised), 'info').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(info, over(info, 0.12, raised)), 'info tint').toBeGreaterThanOrEqual(4.5);
+    // Collapsed-sidebar tooltip: surface-coloured text on an ink background.
+    expect(contrast(get(t, 'surface'), get(t, 'ink')), 'tooltip').toBeGreaterThanOrEqual(7);
+    const hoverRow = over(get(t, 'surface-sunken'), 0.5, raised);
+    expect(contrast(get(t, 'ink-muted'), hoverRow), 'muted on hover row').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('MP4: wordmark and brand accents (brand-600 light, brand-400 dark) and the active-tab text', () => {
+    expect(contrast(get(light, 'color-brand-600'), get(light, 'surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get(light, 'color-brand-600'), get(light, 'surface-raised'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get(dark, 'color-brand-400'), get(dark, 'surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get(dark, 'color-brand-400'), get(dark, 'surface-raised'))).toBeGreaterThanOrEqual(4.5);
+    // Empty-state icon chips: brand-700 on brand-50 (light), brand-200 on brand-900/40 (dark).
+    expect(contrast(get(light, 'color-brand-700'), get(light, 'color-brand-50'))).toBeGreaterThanOrEqual(4.5);
+    const darkChip = over(get(dark, 'color-brand-900'), 0.4, get(dark, 'surface-raised'));
+    expect(contrast(get(dark, 'color-brand-200'), darkChip)).toBeGreaterThanOrEqual(4.5);
   });
 });
