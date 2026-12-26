@@ -28,5 +28,9 @@ export function resolveApiBaseUrl(raw: string | undefined): string {
 }
 
 export const env = {
-  apiBaseUrl: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
+  apiBaseUrl: resolveApiBaseUrl(
+  import.meta.env.VITE_API_BASE_URL === '/api/v1'
+    ? new URL('/api/v1', window.location.origin).toString()
+    : import.meta.env.VITE_API_BASE_URL,
+  ),
 } as const;
