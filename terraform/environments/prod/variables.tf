@@ -49,5 +49,10 @@ variable "image_upload_allowed_origins" {
 variable "enable_ecr_vpc_endpoints" {
   description = "Enable private ECR interface endpoints"
   type        = bool
-  default     = false
+  default     = true
+}
+
+variable "eks_admin_cidrs" {
+  description = "Approved public IPv4 addresses for EKS administration"
+  type        = list(string)
 }

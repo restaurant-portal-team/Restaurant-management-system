@@ -88,3 +88,27 @@ output "ecr_repository_arns" {
 output "ecr_vpc_endpoint_ids" {
   value = module.ecr.vpc_endpoint_ids
 }
+
+output "eks_cluster_name" {
+  value = module.eks.cluster_name
+}
+
+output "eks_cluster_endpoint" {
+  value = module.eks.cluster_endpoint
+}
+
+output "eks_cluster_security_group_id" {
+  value = module.eks.cluster_security_group_id
+}
+
+output "eks_node_group_name" {
+  value = module.eks.node_group_name
+}
+
+output "eks_node_role_arn" {
+  value = module.eks.node_role_arn
+}
+
+output "eks_auth_endpoint_id" {
+  value = module.eks.eks_auth_endpoint_id
+}

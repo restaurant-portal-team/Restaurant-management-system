@@ -46,3 +46,22 @@ module "ecr" {
 
   enable_vpc_endpoints = var.enable_ecr_vpc_endpoints
 }
+
+module "eks" {
+  source = "../../modules/eks"
+
+  project_name       = var.project_name
+  environment        = var.environment
+  aws_region         = var.aws_region
+  vpc_id             = module.vpc.vpc_id
+  private_subnet_ids = module.vpc.private_subnet_ids
+
+  kubernetes_version = "1.37"
+  node_instance_type = "m7i-flex.large"
+  admin_user_name    = "aws-test-user"
+  admin_cidrs        = var.eks_admin_cidrs
+
+  depends_on = [
+    module.ecr
+  ]
+}
