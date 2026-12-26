@@ -72,3 +72,19 @@ output "rds_security_group_id" {
 output "rds_master_secret_arn" {
   value = module.rds.db_master_secret_arn
 }
+
+output "ecr_frontend_repository_url" {
+  value = module.ecr.repository_urls["frontend"]
+}
+
+output "ecr_backend_repository_url" {
+  value = module.ecr.repository_urls["backend"]
+}
+
+output "ecr_repository_arns" {
+  value = module.ecr.repository_arns
+}
+
+output "ecr_vpc_endpoint_ids" {
+  value = module.ecr.vpc_endpoint_ids
+}

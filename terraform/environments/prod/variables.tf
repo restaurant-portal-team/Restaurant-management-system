@@ -45,3 +45,9 @@ variable "image_upload_allowed_origins" {
   type        = set(string)
   default     = []
 }
+
+variable "enable_ecr_vpc_endpoints" {
+  description = "Enable private ECR interface endpoints"
+  type        = bool
+  default     = false
+}
