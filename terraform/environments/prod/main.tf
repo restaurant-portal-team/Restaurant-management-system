@@ -21,3 +21,15 @@ module "s3" {
   depends_on                   = [module.vpc]
   image_upload_allowed_origins = var.image_upload_allowed_origins
 }
+
+module "rds" {
+  source = "../../modules/rds"
+
+  project_name       = var.project_name
+  environment        = var.environment
+  vpc_id             = module.vpc.vpc_id
+  private_subnet_ids = module.vpc.private_subnet_ids
+
+  instance_class = "db.t4g.micro"
+  database_name  = "restaurant_prod"
+}
