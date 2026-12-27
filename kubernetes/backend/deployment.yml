@@ -63,10 +63,10 @@ spec:
               value: /tmp
 
             - name: CORS_ORIGIN
-              value: https://localhost
+              value: https://iwthnw77qj.execute-api.us-east-2.amazonaws.com
 
             - name: PUBLIC_WEB_ORIGIN
-              value: https://localhost
+              value: https://iwthnw77qj.execute-api.us-east-2.amazonaws.com
 
             - name: BUSINESS_TIMEZONE
               value: Asia/Karachi
