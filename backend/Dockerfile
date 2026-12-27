@@ -70,6 +70,15 @@ RUN node tools/prisma-lock/engine-verify.mjs \
     && node node_modules/prisma/build/index.js generate \
     && node tools/prisma-lock/verify-install.mjs
 
+# CI quality checks
+FROM prepared AS ci-check
+
+COPY . .
+
+RUN --network=none npm run lint \
+    && npm run typecheck \
+    && npm test \
+    && npm run build
 
 # Compile NestJS
 FROM prepared AS build

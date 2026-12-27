@@ -1,0 +1,112 @@
+name: Continuous Integration
+
+on:
+  push:
+    branches:
+      - main
+      - infra/terraform
+  pull_request:
+    branches:
+      - main
+      - infra/terraform
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend Quality Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Lint, typecheck, test and build
+        run: |
+          docker run --rm \
+            -e CI=true \
+            -v "$GITHUB_WORKSPACE/frontend:/app" \
+            -w /app \
+            node@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d \
+            sh -ec '
+              npm ci --ignore-scripts --no-audit --no-fund
+              npm run lint
+              npm run typecheck
+              npm test
+              VITE_API_BASE_URL=/api/v1 npm run build
+            '
+
+  backend:
+    name: Backend Quality Checks
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Download and verify pinned Prisma engine
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          engine_dir="$RUNNER_TEMP/prisma-engine"
+          mkdir -p "$engine_dir"
+
+          curl --fail --silent --show-error \
+            --location \
+            --proto '=https' \
+            --proto-redir '=https' \
+            --retry 3 \
+            "https://binaries.prisma.sh/all_commits/d1b3f377ca835d73fd50954a5e22128b9ebdd6b8/debian-openssl-3.0.x/schema-engine.gz" \
+            -o "$RUNNER_TEMP/schema-engine.gz"
+
+          gzip -dc "$RUNNER_TEMP/schema-engine.gz" \
+            > "$engine_dir/schema-engine"
+
+          printf '%s  %s\n' \
+            '7116e00278a793ee13db6f0a732c1aaec10f795a37bc02e3a7df3b06b2f1311f' \
+            "$engine_dir/schema-engine" \
+            | sha256sum --check --strict
+
+          chmod 0555 "$engine_dir/schema-engine"
+
+          rm -f "$RUNNER_TEMP/schema-engine.gz"
+
+      - name: Backend lint, typecheck, tests and build
+        shell: bash
+        env:
+          PRISMA_PACKAGES_READ_TOKEN: ${{ secrets.PRISMA_PACKAGES_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          test -n "$PRISMA_PACKAGES_READ_TOKEN"
+
+          printf -v RESTAURANT_NPM_BUILD_AUTH \
+            '@zainab-mujahid:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' \
+            "$PRISMA_PACKAGES_READ_TOKEN"
+
+          export RESTAURANT_NPM_BUILD_AUTH
+          unset PRISMA_PACKAGES_READ_TOKEN
+
+          docker buildx build \
+            --platform linux/amd64 \
+            --secret id=npmrc,env=RESTAURANT_NPM_BUILD_AUTH \
+            --build-context "prisma_engine=$RUNNER_TEMP/prisma-engine" \
+            --target ci-check \
+            --load \
+            -t restaurant-backend:ci \
+            ./backend
+
+          unset RESTAURANT_NPM_BUILD_AUTH
