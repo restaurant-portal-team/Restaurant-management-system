@@ -2,7 +2,6 @@ locals {
   cd_name       = "restaurant-${var.environment}-eks-deploy"
   cd_account_id = data.aws_caller_identity.github_publisher.account_id
 
-  cd_project_arn = "arn:aws:codebuild:${var.aws_region}:${local.cd_account_id}:project/${local.cd_name}"
 
   cd_tags = {
     Project     = var.project_name
@@ -40,12 +39,6 @@ resource "aws_vpc_security_group_ingress_rule" "eks_from_cd" {
   to_port     = 443
 }
 
-resource "aws_cloudwatch_log_group" "cd" {
-  name              = "/aws/codebuild/${local.cd_name}"
-  retention_in_days = 30
-
-  tags = local.cd_tags
-}
 
 resource "aws_iam_role" "cd" {
   name = "${local.cd_name}-role"
