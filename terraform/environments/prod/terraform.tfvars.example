@@ -1,0 +1,31 @@
+aws_region   = "us-east-2"
+project_name = "RestaurantManagementSystem"
+environment  = "prod"
+
+vpc_cidr = "10.0.0.0/16"
+
+public_subnets = {
+  az1 = {
+    cidr_block        = "10.0.1.0/24"
+    availability_zone = "us-east-2a"
+  }
+
+  az2 = {
+    cidr_block        = "10.0.2.0/24"
+    availability_zone = "us-east-2b"
+  }
+}
+
+private_subnets = {
+  az1 = {
+    cidr_block        = "10.0.11.0/24"
+    availability_zone = "us-east-2a"
+  }
+
+  az2 = {
+    cidr_block        = "10.0.12.0/24"
+    availability_zone = "us-east-2b"
+  }
+}
+
+enable_nat_gateway = true

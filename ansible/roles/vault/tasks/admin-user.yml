@@ -1,0 +1,80 @@
+---
+- name: Read existing Vault administrator account
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/auth/userpass/users/{{ vault_account_name }}"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code:
+      - 200
+      - 404
+    return_content: true
+    follow_redirects: none
+  register: vault_admin_user_current
+  no_log: true
+
+- name: Validate administrator password for initial creation
+  ansible.builtin.assert:
+    that:
+      - vault_account_password | length >= 24
+    fail_msg: "A strong administrator password is required."
+  when: vault_admin_user_current.status == 404
+  no_log: true
+
+- name: Create Vault administrator account
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/auth/userpass/users/{{ vault_account_name }}"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    body_format: json
+    body:
+      password: "{{ vault_account_password }}"
+      token_policies:
+        - "{{ vault_account_policy }}"
+      token_ttl: "{{ vault_account_ttl | int }}"
+      token_max_ttl: "{{ vault_account_max_ttl | int }}"
+      token_explicit_max_ttl: "{{ vault_account_max_ttl | int }}"
+      token_type: service
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 204
+    follow_redirects: none
+  when: vault_admin_user_current.status == 404
+  changed_when: true
+  no_log: true
+
+- name: Read configured administrator account
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/auth/userpass/users/{{ vault_account_name }}"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  register: vault_admin_user_verified
+  no_log: true
+
+- name: Verify administrator account configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        (vault_admin_user_verified.json.data.token_policies | sort)
+        == [vault_account_policy]
+      - >-
+        (vault_admin_user_verified.json.data.token_ttl | int)
+        == (vault_account_ttl | int)
+      - >-
+        (vault_admin_user_verified.json.data.token_max_ttl | int)
+        == (vault_account_max_ttl | int)
+      - >-
+        (vault_admin_user_verified.json.data.token_explicit_max_ttl | int)
+        == (vault_account_max_ttl | int)
+      - vault_admin_user_verified.json.data.token_type == 'service'
+    success_msg: "Account {{ vault_account_name }} verified successfully."
+    fail_msg: "Account {{ vault_account_name }} configuration mismatch."

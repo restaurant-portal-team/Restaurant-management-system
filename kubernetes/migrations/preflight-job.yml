@@ -1,0 +1,93 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: restaurant-db-preflight
+  namespace: restaurant-prod
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+
+  template:
+    spec:
+      serviceAccountName: restaurant-migrator
+      automountServiceAccountToken: false
+      restartPolicy: Never
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: preflight
+          image: 139172076745.dkr.ecr.us-east-2.amazonaws.com/restaurant-prod-backend@sha256:a471a4f09956ccaf01a3e304dffa6071a825e02688b904a04758b34c082a131a
+
+          args:
+            - /migration/migration-runner.cjs
+            - preflight
+
+          env:
+            - name: HOME
+              value: /tmp
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault-token
+              readOnly: true
+
+            - name: vault-ca
+              mountPath: /vault-ca
+              readOnly: true
+
+            - name: rds-ca
+              mountPath: /rds-ca
+              readOnly: true
+
+            - name: migration-runner
+              mountPath: /migration
+              readOnly: true
+
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: vault-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: restaurant-vault
+                  expirationSeconds: 600
+                  path: token
+
+        - name: vault-ca
+          configMap:
+            name: restaurant-vault-ca
+
+        - name: rds-ca
+          configMap:
+            name: restaurant-rds-ca
+
+        - name: migration-runner
+          configMap:
+            name: restaurant-migration-runner
+
+        - name: tmp
+          emptyDir: {}

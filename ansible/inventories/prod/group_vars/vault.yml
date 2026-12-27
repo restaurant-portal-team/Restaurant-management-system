@@ -1,0 +1,33 @@
+---
+ansible_connection: amazon.aws.aws_ssm
+ansible_aws_ssm_region: us-east-2
+
+ansible_python_interpreter: /usr/bin/python3
+
+ansible_become: true
+ansible_become_method: sudo
+ansible_become_user: root
+
+
+vault_api_port: 8200
+vault_cluster_port: 8201
+
+vault_node_id: "restaurant-prod-vault-01"
+
+vault_data_dir: "/opt/vault/data"
+vault_tls_dir: "/opt/vault/tls"
+vault_audit_dir: "/var/log/vault"
+
+vault_aws_region: "us-east-2"
+
+vault_package_version: "2.2.3-1"
+
+vault_tailscale_hostname: "restaurant-prod-vault"
+vault_tailscale_tag: "tag:restaurant-vault"
+vault_tailscale_auth_parameter: "/restaurant/prod/vault/tailscale-auth-key"
+
+awscli_package_version: "2.44.7"
+
+vault_tls_key_size: 3072
+vault_tls_cert_validity: "+365d"
+vault_tls_renew_before: "+30d"

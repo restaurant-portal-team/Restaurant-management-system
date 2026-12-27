@@ -1,0 +1,8 @@
+---
+vault_ca_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.restaurant-vault-pki"
+vault_ca_key_path: "{{ vault_ca_dir }}/ca.key"
+vault_ca_cert_path: "{{ vault_ca_dir }}/ca.crt"
+
+vault_ca_common_name: "Restaurant Vault Root CA"
+vault_ca_key_size: 4096
+vault_ca_validity: "+3650d"

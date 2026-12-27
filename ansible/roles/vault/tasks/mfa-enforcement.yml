@@ -1,0 +1,90 @@
+---
+- name: Read Vault authentication methods for MFA enforcement
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/sys/auth"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  register: vault_mfa_auth_methods
+  no_log: true
+
+- name: Verify Userpass authentication accessor exists
+  ansible.builtin.assert:
+    that:
+      - "'userpass/' in vault_mfa_auth_methods.json.data"
+      - vault_mfa_auth_methods.json.data['userpass/'].type == 'userpass'
+      - vault_mfa_auth_methods.json.data['userpass/'].accessor | length > 0
+    fail_msg: "Valid Userpass authentication accessor not found."
+
+- name: Set MFA enforcement identifiers
+  ansible.builtin.set_fact:
+    vault_mfa_userpass_accessor: "{{ vault_mfa_auth_methods.json.data['userpass/'].accessor }}"
+    vault_mfa_method_id: "{{ vault_totp_verified_matches[0].key }}"
+
+- name: Read existing administrator MFA enforcement
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/identity/mfa/login-enforcement/vault-admin-mfa"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code:
+      - 200
+      - 404
+    return_content: true
+    follow_redirects: none
+  register: vault_mfa_enforcement_current
+  no_log: true
+
+- name: Create administrator MFA enforcement
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/identity/mfa/login-enforcement/vault-admin-mfa"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    body_format: json
+    body:
+      mfa_method_ids:
+        - "{{ vault_mfa_method_id }}"
+      auth_method_accessors:
+        - "{{ vault_mfa_userpass_accessor }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code:
+      - 200
+      - 204
+    follow_redirects: none
+  when: vault_mfa_enforcement_current.status == 404
+  changed_when: true
+  no_log: true
+
+- name: Read deployed administrator MFA enforcement
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/identity/mfa/login-enforcement/vault-admin-mfa"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  register: vault_mfa_enforcement_verified
+  no_log: true
+
+- name: Verify administrator MFA enforcement configuration
+  ansible.builtin.assert:
+    that:
+      - vault_mfa_enforcement_verified.json.data.mfa_method_ids | sort == [vault_mfa_method_id]
+      - vault_mfa_enforcement_verified.json.data.auth_method_accessors | sort == [vault_mfa_userpass_accessor]
+      - (vault_mfa_enforcement_verified.json.data.auth_method_types | default([], true) | length) == 0
+      - (vault_mfa_enforcement_verified.json.data.identity_entity_ids | default([], true) | length) == 0
+      - (vault_mfa_enforcement_verified.json.data.identity_group_ids | default([], true) | length) == 0
+    success_msg: "Administrator MFA enforcement verified successfully."
+    fail_msg: "Administrator MFA enforcement configuration mismatch."

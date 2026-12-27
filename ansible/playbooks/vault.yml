@@ -1,0 +1,85 @@
+---
+- name: Validate Vault infrastructure
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Ensure exactly one Vault server is discovered
+      ansible.builtin.assert:
+        that:
+          - groups.get('vault', []) | length == 1
+        fail_msg: "Expected exactly one running Vault EC2 instance."
+        success_msg: "Exactly one Vault EC2 instance discovered."
+
+    - name: Load and validate Terraform outputs
+      ansible.builtin.import_tasks: tasks/terraform-outputs.yml
+
+- name: Configure Restaurant Vault Server
+  hosts: vault
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+
+  roles:
+    - common
+    - hardening
+    - tailscale
+    - vault
+
+- name: Configure local CA and sign Vault TLS certificate
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+  vars_files:
+    - vars/vault-ca.yml
+
+  vars_prompt:
+    - name: vault_ca_passphrase
+      prompt: "Enter Vault CA private key passphrase"
+      private: true
+      confirm: true
+
+  tasks:
+    - name: Validate CA passphrase length
+      ansible.builtin.assert:
+        that:
+          - vault_ca_passphrase | length >= 20
+        fail_msg: "CA passphrase must contain at least 20 characters."
+      no_log: true
+
+    - name: Configure Vault Certificate Authority
+      ansible.builtin.import_tasks: tasks/vault-ca.yml
+
+    - name: Sign Vault TLS certificate
+      ansible.builtin.import_tasks: tasks/vault-tls-sign.yml
+
+- name: Deploy TLS and configure Vault server
+  hosts: vault
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Deploy Vault TLS configuration
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: tls-deploy.yml
+
+    - name: Configure and start Vault server
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: configure.yml
+
+    - name: Configure Vault audit logging infrastructure
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: audit.yml

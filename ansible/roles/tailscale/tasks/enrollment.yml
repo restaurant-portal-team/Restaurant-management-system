@@ -1,0 +1,116 @@
+---
+- name: Read Tailscale connection status
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - status
+      - --json
+  register: tailscale_status_result
+  changed_when: false
+  failed_when: tailscale_status_result.stdout | trim | length == 0
+  no_log: true
+
+- name: Parse Tailscale connection status
+  ansible.builtin.set_fact:
+    tailscale_status: "{{ tailscale_status_result.stdout | from_json }}"
+  no_log: true
+
+- name: Securely enroll new Vault server
+  when: tailscale_status.BackendState == 'NeedsLogin'
+  block:
+    - name: Retrieve enrollment key and connect Tailscale
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+
+        key_file="$(mktemp /run/tailscale-auth.XXXXXX)"
+        trap 'rm -f -- "$key_file"' EXIT
+
+        aws ssm get-parameter \
+          --region "$AWS_REGION" \
+          --name "$TAILSCALE_AUTH_PARAMETER" \
+          --with-decryption \
+          --query 'Parameter.Value' \
+          --output text > "$key_file"
+
+        test -s "$key_file"
+        grep -q '^tskey-auth-' "$key_file"
+
+        tailscale up \
+          --auth-key="file:$key_file" \
+          --hostname="$TAILSCALE_HOSTNAME" \
+          --advertise-tags="$TAILSCALE_TAG" \
+          --accept-routes=false \
+          --accept-dns=false \
+          --ssh=false \
+          --timeout=60s
+      args:
+        executable: /bin/bash
+      environment:
+        AWS_REGION: "{{ vault_aws_region }}"
+        AWS_PAGER: ""
+        TAILSCALE_AUTH_PARAMETER: "{{ vault_tailscale_auth_parameter }}"
+        TAILSCALE_HOSTNAME: "{{ vault_tailscale_hostname }}"
+        TAILSCALE_TAG: "{{ vault_tailscale_tag }}"
+      no_log: true
+      changed_when: true
+
+  rescue:
+    - name: Report secure enrollment failure
+      ansible.builtin.fail:
+        msg: >-
+          Tailscale enrollment failed. Verify the SecureString
+          parameter, IAM permissions, key validity and network
+          connectivity.
+
+- name: Read final Tailscale connection status
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - status
+      - --json
+  register: tailscale_status_result
+  changed_when: false
+  no_log: true
+
+- name: Parse final Tailscale connection status
+  ansible.builtin.set_fact:
+    tailscale_status: "{{ tailscale_status_result.stdout | from_json }}"
+  no_log: true
+
+- name: Verify Tailscale enrollment
+  ansible.builtin.assert:
+    that:
+      - tailscale_status.BackendState == 'Running'
+    fail_msg: "Vault server is not connected to Tailscale."
+    success_msg: "Vault server is enrolled in Tailscale."
+
+- name: Verify Vault server identity tag
+  ansible.builtin.assert:
+    that:
+      - vault_tailscale_tag in (tailscale_status.Self.Tags | default([], true))
+    fail_msg: "Required Vault identity tag is missing."
+    success_msg: "Vault server identity tag verified."
+
+- name: Discover Tailscale IPv4 address
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - ip
+      - "-4"
+  register: tailscale_ipv4
+  changed_when: false
+
+- name: Validate discovered Tailscale IPv4 address
+  ansible.builtin.assert:
+    that:
+      - tailscale_ipv4.stdout | trim is match('^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$')
+    fail_msg: "Invalid Tailscale IPv4 address."
+
+- name: Set dynamic Vault Tailscale IP
+  ansible.builtin.set_fact:
+    vault_tailscale_ip: "{{ tailscale_ipv4.stdout | trim }}"
+
+- name: Display discovered Vault Tailscale IP
+  ansible.builtin.debug:
+    msg: "Vault Tailscale IP: {{ vault_tailscale_ip }}"

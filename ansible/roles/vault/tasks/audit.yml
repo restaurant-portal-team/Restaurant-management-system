@@ -1,0 +1,68 @@
+
+---
+- name: Install logrotate
+  ansible.builtin.apt:
+    name: logrotate
+    state: present
+
+- name: Ensure secure Vault audit directory exists
+  ansible.builtin.file:
+    path: /var/log/vault
+    state: directory
+    owner: vault
+    group: vault
+    mode: "0700"
+
+- name: Check existing Vault audit log
+  ansible.builtin.stat:
+    path: /var/log/vault/audit.log
+    follow: false
+  register: vault_audit_log
+
+- name: Reject unsafe audit log file
+  ansible.builtin.assert:
+    that:
+      - not vault_audit_log.stat.exists or vault_audit_log.stat.isreg
+      - not (vault_audit_log.stat.islnk | default(false))
+    fail_msg: "Vault audit log path is not a safe regular file."
+
+- name: Create Vault audit log if missing
+  ansible.builtin.file:
+    path: /var/log/vault/audit.log
+    state: touch
+    owner: vault
+    group: vault
+    mode: "0600"
+  when: not vault_audit_log.stat.exists
+
+- name: Enforce Vault audit log permissions
+  ansible.builtin.file:
+    path: /var/log/vault/audit.log
+    state: file
+    owner: vault
+    group: vault
+    mode: "0600"
+
+- name: Deploy Vault audit log rotation configuration
+  ansible.builtin.template:
+    src: vault-audit.logrotate.j2
+    dest: /etc/logrotate.d/vault-audit
+    owner: root
+    group: root
+    mode: "0644"
+    newline_sequence: "\n"
+    validate: "/usr/sbin/logrotate --debug %s"
+
+- name: Validate Vault audit log rotation configuration
+  ansible.builtin.command:
+    argv:
+      - logrotate
+      - --debug
+      - /etc/logrotate.d/vault-audit
+  changed_when: false
+
+- name: Enable and start logrotate timer
+  ansible.builtin.systemd_service:
+    name: logrotate.timer
+    enabled: true
+    state: started

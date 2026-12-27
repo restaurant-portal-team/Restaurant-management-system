@@ -1,0 +1,82 @@
+---
+- name: Identify Vault server for TLS signing
+  ansible.builtin.set_fact:
+    vault_tls_host: "{{ groups['vault'][0] }}"
+
+- name: Read and verify Vault CSR
+  community.crypto.openssl_csr_info:
+    content: >-
+      {{ hostvars[vault_tls_host].vault_tls_csr.content
+         | b64decode }}
+  register: vault_csr_info
+
+- name: Validate Vault certificate signing request
+  ansible.builtin.assert:
+    that:
+      - vault_csr_info.signature_valid
+      - vault_csr_info.public_key_type == 'RSA'
+      - vault_csr_info.public_key_data.size == 3072
+      - vault_csr_info.basic_constraints == ['CA:FALSE']
+      - >-
+        (vault_csr_info.subject_alt_name | sort)
+        ==
+        (hostvars[vault_tls_host].vault_tls_sans | sort)
+    fail_msg: "Vault CSR validation failed."
+    success_msg: "Vault CSR signature and IP addresses verified."
+
+- name: Check existing certificate validity
+  community.crypto.x509_certificate_info:
+    content: >-
+      {{ hostvars[vault_tls_host].vault_tls_existing_cert.content
+         | b64decode }}
+    valid_at:
+      now: "+0s"
+      renewal: "+30d"
+  register: vault_existing_cert_info
+  when: hostvars[vault_tls_host].vault_tls_cert_stat.stat.exists
+
+- name: Sign Vault server certificate using local CA
+  community.crypto.x509_certificate_pipe:
+    provider: ownca
+    csr_content: >-
+      {{ hostvars[vault_tls_host].vault_tls_csr.content
+         | b64decode }}
+    content: >-
+      {{ (hostvars[vault_tls_host].vault_tls_existing_cert.content
+          | b64decode)
+         if hostvars[vault_tls_host].vault_tls_cert_stat.stat.exists
+         else omit }}
+    ownca_path: "{{ vault_ca_cert_path }}"
+    ownca_privatekey_path: "{{ vault_ca_key_path }}"
+    ownca_privatekey_passphrase: "{{ vault_ca_passphrase }}"
+    ownca_not_before: "-5m"
+    ownca_not_after: "+365d"
+    force: >-
+      {{ not
+         (vault_existing_cert_info.valid_at
+          | default({})).get('renewal', false) }}
+  register: vault_tls_signed
+  no_log: true
+
+- name: Read signed Vault server certificate
+  community.crypto.x509_certificate_info:
+    content: "{{ vault_tls_signed.certificate }}"
+    valid_at:
+      now: "+0s"
+  register: vault_signed_cert_info
+
+- name: Verify signed Vault server certificate
+  ansible.builtin.assert:
+    that:
+      - vault_signed_cert_info.valid_at.now
+      - vault_signed_cert_info.public_key == vault_csr_info.public_key
+      - >-
+        (vault_signed_cert_info.subject_alt_name | sort)
+        ==
+        (hostvars[vault_tls_host].vault_tls_sans | sort)
+    success_msg: "Signed Vault TLS certificate verified."
+
+- name: Read public CA certificate for deployment
+  ansible.builtin.set_fact:
+    vault_public_ca_certificate: >-
+      {{ lookup('ansible.builtin.file', vault_ca_cert_path) }}

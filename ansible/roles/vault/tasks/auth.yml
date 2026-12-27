@@ -1,0 +1,66 @@
+---
+- name: Read existing Vault authentication methods
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/sys/auth"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  register: vault_auth_current
+  no_log: true
+
+- name: Validate existing Userpass authentication type
+  ansible.builtin.assert:
+    that:
+      - vault_auth_current.json.data['userpass/'].type == 'userpass'
+    fail_msg: "Existing authentication mount has an unexpected type."
+  when: "'userpass/' in vault_auth_current.json.data"
+
+- name: Enable Vault Userpass authentication
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/sys/auth/userpass"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    body_format: json
+    body:
+      type: userpass
+      description: "Vault administrator authentication"
+      config:
+        default_lease_ttl: "30m"
+        max_lease_ttl: "2h"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 204
+    follow_redirects: none
+  when: "'userpass/' not in vault_auth_current.json.data"
+  changed_when: true
+  no_log: true
+
+- name: Verify Vault Userpass authentication
+  ansible.builtin.uri:
+    url: "{{ vault_api_addr }}/v1/sys/auth"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_api_token }}"
+    validate_certs: true
+    ca_path: "{{ vault_ca_cert_path }}"
+    status_code: 200
+    return_content: true
+    follow_redirects: none
+  register: vault_auth_verified
+  no_log: true
+
+- name: Confirm Userpass authentication configuration
+  ansible.builtin.assert:
+    that:
+      - "'userpass/' in vault_auth_verified.json.data"
+      - vault_auth_verified.json.data['userpass/'].type == 'userpass'
+      - vault_auth_verified.json.data['userpass/'].config.default_lease_ttl == 1800
+      - vault_auth_verified.json.data['userpass/'].config.max_lease_ttl == 7200
+    success_msg: "Vault Userpass authentication verified successfully."
+    fail_msg: "Vault Userpass authentication verification failed."

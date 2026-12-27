@@ -1,0 +1,134 @@
+---
+- name: Check existing AWS CLI installation
+  ansible.builtin.stat:
+    path: /usr/local/bin/aws
+  register: awscli_binary
+
+- name: Install verified AWS CLI v2
+  when: not awscli_binary.stat.exists
+  block:
+    - name: Create temporary AWS CLI installation directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: awscli-
+      register: awscli_temp
+
+    - name: Create isolated GPG directory
+      ansible.builtin.file:
+        path: "{{ awscli_temp.path }}/gnupg"
+        state: directory
+        mode: "0700"
+
+    - name: Copy AWS CLI public signing key
+      ansible.builtin.copy:
+        src: aws-cli-public-key.asc
+        dest: "{{ awscli_temp.path }}/aws-cli-public-key.asc"
+        mode: "0600"
+
+    - name: Read AWS CLI signing key fingerprint
+      ansible.builtin.command:
+        argv:
+          - gpg
+          - --batch
+          - --homedir
+          - "{{ awscli_temp.path }}/gnupg"
+          - --with-colons
+          - --show-keys
+          - "{{ awscli_temp.path }}/aws-cli-public-key.asc"
+      register: awscli_key_info
+      changed_when: false
+
+    - name: Verify AWS CLI signing key fingerprint
+      ansible.builtin.assert:
+        that:
+          - >-
+            (awscli_key_info.stdout_lines
+            | select('match', '^fpr:')
+            | first).split(':')[9]
+            == 'FB5DB77FD5C118B80511ADA8A6310ACC4672475C'
+          - >-
+            awscli_key_info.stdout_lines
+            | select('match', '^pub:')
+            | list | length == 1
+        fail_msg: "AWS CLI signing key verification failed."
+
+    - name: Import verified AWS CLI signing key
+      ansible.builtin.command:
+        argv:
+          - gpg
+          - --batch
+          - --homedir
+          - "{{ awscli_temp.path }}/gnupg"
+          - --import
+          - "{{ awscli_temp.path }}/aws-cli-public-key.asc"
+
+    - name: Download pinned AWS CLI installer
+      ansible.builtin.get_url:
+        url: "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-{{ awscli_package_version }}.zip"
+        dest: "{{ awscli_temp.path }}/awscliv2.zip"
+        mode: "0600"
+        validate_certs: true
+
+    - name: Download AWS CLI installer signature
+      ansible.builtin.get_url:
+        url: "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-{{ awscli_package_version }}.zip.sig"
+        dest: "{{ awscli_temp.path }}/awscliv2.zip.sig"
+        mode: "0600"
+        validate_certs: true
+
+    - name: Verify AWS CLI installer signature
+      ansible.builtin.command:
+        argv:
+          - gpg
+          - --batch
+          - --homedir
+          - "{{ awscli_temp.path }}/gnupg"
+          - --verify
+          - "{{ awscli_temp.path }}/awscliv2.zip.sig"
+          - "{{ awscli_temp.path }}/awscliv2.zip"
+      changed_when: false
+
+    - name: Extract verified AWS CLI installer
+      ansible.builtin.unarchive:
+        src: "{{ awscli_temp.path }}/awscliv2.zip"
+        dest: "{{ awscli_temp.path }}"
+        remote_src: true
+
+    - name: Install verified AWS CLI binary
+      ansible.builtin.command:
+        argv:
+          - "{{ awscli_temp.path }}/aws/install"
+          - --install-dir
+          - /usr/local/aws-cli
+          - --bin-dir
+          - /usr/local/bin
+        creates: /usr/local/bin/aws
+
+  always:
+    - name: Remove temporary AWS CLI installation files
+      ansible.builtin.file:
+        path: "{{ awscli_temp.path }}"
+        state: absent
+      when:
+        - awscli_temp is defined
+        - awscli_temp.path is defined
+
+- name: Verify AWS CLI installation
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/aws
+      - --version
+  register: awscli_version
+  changed_when: false
+
+- name: Verify pinned AWS CLI version
+  ansible.builtin.assert:
+    that:
+      - >-
+        awscli_version.stdout.split()[0]
+        == 'aws-cli/' ~ awscli_package_version
+    fail_msg: "Installed AWS CLI version does not match the pinned version."
+
+- name: Display installed AWS CLI version
+  ansible.builtin.debug:
+    msg: "{{ awscli_version.stdout }}"

@@ -1,0 +1,45 @@
+---
+- name: Read Vault infrastructure Terraform outputs
+  ansible.builtin.command:
+    argv:
+      - terraform
+      - "-chdir={{ playbook_dir }}/../../terraform/environments/vault"
+      - output
+      - -json
+  environment:
+    TF_DATA_DIR: "{{ lookup('env', 'HOME') }}/.terraform-data/restaurant/vault"
+  register: vault_terraform_output
+  changed_when: false
+  no_log: true
+
+- name: Parse Terraform outputs
+  ansible.builtin.set_fact:
+    vault_tf: "{{ vault_terraform_output.stdout | from_json }}"
+  no_log: true
+
+- name: Validate required Terraform outputs
+  ansible.builtin.assert:
+    that:
+      - "'vault_instance_id' in vault_tf"
+      - "'vault_private_ip' in vault_tf"
+      - "'vault_kms_key_id' in vault_tf"
+      - "'ansible_transfer_bucket_name' in vault_tf"
+    fail_msg: "Required Vault Terraform outputs are missing."
+
+- name: Verify discovered EC2 matches Terraform state
+  ansible.builtin.assert:
+    that:
+      - groups['vault'][0] == vault_tf.vault_instance_id.value
+      - hostvars[groups['vault'][0]].vault_private_ip == vault_tf.vault_private_ip.value
+      - vault_tf.vault_kms_key_id.value | length > 0
+      - vault_tf.ansible_transfer_bucket_name.value | length > 0
+    fail_msg: "Vault inventory and Terraform state do not match."
+    success_msg: "Vault inventory matches Terraform state."
+
+- name: Assign dynamic Vault infrastructure variables
+  ansible.builtin.add_host:
+    name: "{{ groups['vault'][0] }}"
+    groups: vault
+    ansible_aws_ssm_bucket_name: "{{ vault_tf.ansible_transfer_bucket_name.value }}"
+    vault_kms_key_id: "{{ vault_tf.vault_kms_key_id.value }}"
+  changed_when: false

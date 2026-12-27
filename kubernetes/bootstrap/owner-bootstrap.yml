@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: restaurant-owner-bootstrap
+  namespace: restaurant-prod
+
+spec:
+  serviceAccountName: restaurant-backend
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 900
+
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+
+  containers:
+    - name: bootstrap
+      image: 139172076745.dkr.ecr.us-east-2.amazonaws.com/restaurant-prod-backend@sha256:a471a4f09956ccaf01a3e304dffa6071a825e02688b904a04758b34c082a131a
+      imagePullPolicy: IfNotPresent
+
+      args:
+        - "-e"
+        - "setTimeout(() => {}, 900000)"
+
+      env:
+        - name: NODE_ENV
+          value: production
+
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+
+      volumeMounts:
+        - name: bootstrap
+          mountPath: /bootstrap
+          readOnly: true
+
+        - name: vault-token
+          mountPath: /vault-token
+          readOnly: true
+
+        - name: vault-ca
+          mountPath: /vault-ca
+          readOnly: true
+
+        - name: rds-ca
+          mountPath: /rds-ca
+          readOnly: true
+
+  volumes:
+    - name: bootstrap
+      configMap:
+        name: restaurant-owner-bootstrap
+
+    - name: vault-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              audience: restaurant-vault
+              expirationSeconds: 600
+              path: token
+
+    - name: vault-ca
+      configMap:
+        name: restaurant-vault-ca
+
+    - name: rds-ca
+      configMap:
+        name: restaurant-rds-ca

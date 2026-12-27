@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Edit(/terraform/**)",
+      "Read(/terraform/**)",
+      "Edit(/.claude/**)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/.gitignore)",
+
+      "Read(~/.aws/**)",
+      "Read(//c/vault-config/**)",
+
+      "Bash(terraform *)",
+      "Bash(terraform.exe *)",
+      "Bash(terragrunt *)",
+      "Bash(aws *)",
+      "Bash(aws.exe *)",
+      "Bash(vault *)",
+      "Bash(vault.exe *)",
+      "Bash(kubectl *)",
+      "Bash(helm *)",
+      "Bash(ansible *)",
+      "Bash(ansible-playbook *)",
+      "Bash(eksctl *)",
+      "Bash(checkov *)",
+
+      "PowerShell(terraform *)",
+      "PowerShell(terraform.exe *)",
+      "PowerShell(terragrunt *)",
+      "PowerShell(aws *)",
+      "PowerShell(aws.exe *)",
+      "PowerShell(vault *)",
+      "PowerShell(vault.exe *)",
+      "PowerShell(kubectl *)",
+      "PowerShell(helm *)",
+      "PowerShell(ansible *)",
+      "PowerShell(ansible-playbook *)",
+      "PowerShell(eksctl *)",
+      "PowerShell(checkov *)"
+    ]
+  }
+}
