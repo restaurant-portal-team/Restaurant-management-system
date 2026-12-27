@@ -1,0 +1,165 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: restaurant-backend
+  namespace: restaurant-prod
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  selector:
+    matchLabels:
+      app: restaurant-backend
+
+  template:
+    metadata:
+      labels:
+        app: restaurant-backend
+
+    spec:
+      serviceAccountName: restaurant-backend
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: backend
+          image: 139172076745.dkr.ecr.us-east-2.amazonaws.com/restaurant-prod-backend@sha256:4c1272170be69a9ef0d74403c55befe667ca35a62851c457cf0ac6f029d6877d
+
+          imagePullPolicy: IfNotPresent
+
+          args:
+            - /supervisor/vault-supervisor.cjs
+
+          ports:
+            - name: http
+              containerPort: 3000
+
+          env:
+            - name: NODE_ENV
+              value: production
+
+            - name: HOST
+              value: "0.0.0.0"
+
+            - name: PORT
+              value: "3000"
+
+            - name: HOME
+              value: /tmp
+
+            - name: CORS_ORIGIN
+              value: https://localhost
+
+            - name: PUBLIC_WEB_ORIGIN
+              value: https://localhost
+
+            - name: BUSINESS_TIMEZONE
+              value: Asia/Karachi
+
+            - name: S3_IMAGE_MANAGEMENT_ENABLED
+              value: "true"
+
+            - name: AWS_REGION
+              value: us-east-2
+
+            - name: S3_PUBLIC_BUCKET_NAME
+              value: restaurant-prod-public-images-139172076745-us-east-2
+
+            - name: S3_PRIVATE_BUCKET_NAME
+              value: restaurant-prod-private-images-139172076745-us-east-2
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+            requests:
+              cpu: 150m
+              memory: 256Mi
+            limits:
+              cpu: 750m
+              memory: 768Mi
+
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 2
+
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+
+          volumeMounts:
+            - name: supervisor
+              mountPath: /supervisor
+              readOnly: true
+
+            - name: vault-token
+              mountPath: /vault-token
+              readOnly: true
+
+            - name: vault-ca
+              mountPath: /vault-ca
+              readOnly: true
+
+            - name: rds-ca
+              mountPath: /rds-ca
+              readOnly: true
+
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: supervisor
+          configMap:
+            name: restaurant-backend-supervisor
+
+        - name: vault-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: restaurant-vault
+                  expirationSeconds: 600
+                  path: token
+
+        - name: vault-ca
+          configMap:
+            name: restaurant-vault-ca
+
+        - name: rds-ca
+          configMap:
+            name: restaurant-rds-ca
+
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
