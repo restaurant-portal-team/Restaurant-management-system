@@ -35,10 +35,7 @@ resource "aws_iam_role" "github_ecr_publisher" {
           StringEquals = {
             "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
 
-            "token.actions.githubusercontent.com:sub" = [
-              "repo:restaurant-portal-team@358826678/Restaurant-management-system@1459806860:ref:refs/heads/infra/terraform",
-              "repo:restaurant-portal-team@358826678/Restaurant-management-system@1459806860:ref:refs/heads/main"
-            ]
+            "token.actions.githubusercontent.com:sub" = "repo:restaurant-portal-team@358826678/Restaurant-management-system@1459806860:ref:refs/heads/main"
           }
         }
       }
