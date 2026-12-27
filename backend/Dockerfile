@@ -71,7 +71,14 @@ RUN node tools/prisma-lock/engine-verify.mjs \
     && node tools/prisma-lock/verify-install.mjs
 
 # CI quality checks
+# CI quality checks
 FROM prepared AS ci-check
+
+WORKDIR /workspace
+
+RUN mv /app /workspace/backend
+
+WORKDIR /workspace/backend
 
 COPY . .
 
