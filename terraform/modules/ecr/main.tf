@@ -13,6 +13,7 @@ resource "aws_ecr_repository" "images" {
     scan_on_push = true
   }
 
+
   tags = {
     Name        = "restaurant-${var.environment}-${each.key}"
     Project     = var.project_name

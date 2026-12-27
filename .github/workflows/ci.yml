@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   frontend:
@@ -406,3 +406,131 @@ jobs:
 
           echo "Docker Hub Account 2: $remote" \
             >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to Production EKS
+
+    needs:
+      - publish
+
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/infra/terraform')
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    permissions:
+      contents: read
+      id-token: write
+
+    concurrency:
+      group: restaurant-production-deployment
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Verify migration safety baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+          tree="$(git rev-parse HEAD:backend/prisma/migrations)"
+
+          test "$tree" = "58c8a241c3eaa42e283bcea1c5a34b73b6840edf"
+
+          echo "Migration safety baseline verified"
+
+      - name: Authenticate AWS Deployment Role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e
+        with:
+          role-to-assume: arn:aws:iam::139172076745:role/restaurant-prod-github-deployer
+          aws-region: us-east-2
+          role-duration-seconds: 1800
+          allowed-account-ids: "139172076745"
+
+      - name: Deploy verified images through Lambda
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          export RELEASE_TAG="app-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export MIGRATION_TREE="$(git rev-parse HEAD:backend/prisma/migrations)"
+
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          payload = {
+              "mode": "deploy",
+              "release_tag": os.environ["RELEASE_TAG"],
+              "migration_tree": os.environ["MIGRATION_TREE"],
+              "run_number": int(os.environ["GITHUB_RUN_NUMBER"]),
+          }
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "cd-payload.json"
+          path.write_text(json.dumps(payload), encoding="utf-8")
+          PY
+
+          AWS_MAX_ATTEMPTS=1 aws lambda invoke \
+            --function-name restaurant-prod-eks-deploy \
+            --region us-east-2 \
+            --invocation-type RequestResponse \
+            --payload "fileb://$RUNNER_TEMP/cd-payload.json" \
+            --cli-connect-timeout 10 \
+            --cli-read-timeout 930 \
+            --output json \
+            "$RUNNER_TEMP/cd-response.json" \
+            > "$RUNNER_TEMP/cd-invoke.json"
+
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+
+          invocation = json.loads(
+              (temp / "cd-invoke.json").read_text()
+          )
+
+          result = json.loads(
+              (temp / "cd-response.json").read_text()
+          )
+
+          if invocation.get("StatusCode") != 200 or invocation.get("FunctionError"):
+              raise SystemExit("Lambda deployment failed. Check CloudWatch logs.")
+
+          if result.get("status") != "CD-DEPLOY-PASS":
+              raise SystemExit("Deployment verification failed")
+
+          if result.get("release") != os.environ["RELEASE_TAG"]:
+              raise SystemExit("Unexpected deployed release")
+
+          images = result.get("images", {})
+
+          for component in ("backend", "frontend"):
+              pattern = (
+                  rf"139172076745\.dkr\.ecr\.us-east-2\.amazonaws\.com/"
+                  rf"restaurant-prod-{component}@sha256:[a-f0-9]{{64}}"
+              )
+
+              if not re.fullmatch(pattern, images.get(component, "")):
+                  raise SystemExit("Invalid deployment image digest")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("## Production deployment successful\n\n")
+              summary.write(f"Release: `{result['release']}`\n\n")
+
+              for component, image in images.items():
+                  print(f"Deployed {component}: {image}")
+                  summary.write(f"- {component}: `{image}`\n")
+
+          print("CD-DEPLOY-PASS")
+          PY

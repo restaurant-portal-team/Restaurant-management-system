@@ -44,28 +44,52 @@ resource "aws_vpc_endpoint" "ecr" {
   policy = jsonencode({
     Version = "2012-10-17"
 
-    Statement = [
-      {
-        Sid       = "AllowAccountImagePull"
-        Effect    = "Allow"
-        Principal = "*"
+    Statement = concat(
+      [
+        {
+          Sid       = "AllowAccountImagePull"
+          Effect    = "Allow"
+          Principal = "*"
 
-        Action = [
-          "ecr:GetAuthorizationToken",
-          "ecr:BatchCheckLayerAvailability",
-          "ecr:BatchGetImage",
-          "ecr:GetDownloadUrlForLayer"
-        ]
+          Action = [
+            "ecr:GetAuthorizationToken",
+            "ecr:BatchCheckLayerAvailability",
+            "ecr:BatchGetImage",
+            "ecr:GetDownloadUrlForLayer"
+          ]
 
-        Resource = "*"
+          Resource = "*"
 
-        Condition = {
-          StringEquals = {
-            "aws:PrincipalAccount" = data.aws_caller_identity.current.account_id
+          Condition = {
+            StringEquals = {
+              "aws:PrincipalAccount" = data.aws_caller_identity.current.account_id
+            }
           }
         }
-      }
-    ]
+      ],
+      each.key == "ecr.api" && var.cd_image_reader_role_arn != null ? [
+        {
+          Sid       = "AllowCDImageVerification"
+          Effect    = "Allow"
+          Principal = "*"
+
+          Action = [
+            "ecr:DescribeImages"
+          ]
+
+          Resource = [
+            aws_ecr_repository.images["frontend"].arn,
+            aws_ecr_repository.images["backend"].arn
+          ]
+
+          Condition = {
+            ArnEquals = {
+              "aws:PrincipalArn" = var.cd_image_reader_role_arn
+            }
+          }
+        }
+      ] : []
+    )
   })
 
   tags = {

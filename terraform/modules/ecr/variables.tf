@@ -26,3 +26,9 @@ variable "enable_vpc_endpoints" {
   type    = bool
   default = false
 }
+
+variable "cd_image_reader_role_arn" {
+  description = "IAM role allowed to verify ECR image digests"
+  type        = string
+  default     = null
+}

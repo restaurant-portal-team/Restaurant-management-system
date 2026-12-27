@@ -115,7 +115,7 @@ describe('Owner dashboard (F18)', () => {
     expect(await main().findByRole('heading', { level: 1, name: 'Welcome, Ayesha' })).toBeInTheDocument();
     await loaded();
 
-    const live = within(main().getByRole('region', { name: 'Live Restaurant Overview' }));
+    const live = within(main().getByRole('region', { name: 'Right now' }));
     expect(live.getByRole('link', { name: /Waiting for kitchen\s*2/ })).toHaveAttribute('href', '/owner/orders');
     expect(live.getByRole('link', { name: /Served, not paid\s*3/ })).toHaveAttribute('href', '/owner/billing');
     expect(live.getByRole('link', { name: /Ingredients low or out\s*5/ })).toHaveAttribute(

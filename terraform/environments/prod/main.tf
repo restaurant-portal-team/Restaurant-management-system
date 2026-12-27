@@ -44,7 +44,8 @@ module "ecr" {
   vpc_cidr_block     = module.vpc.vpc_cidr_block
   private_subnet_ids = module.vpc.private_subnet_ids
 
-  enable_vpc_endpoints = var.enable_ecr_vpc_endpoints
+  enable_vpc_endpoints     = var.enable_ecr_vpc_endpoints
+  cd_image_reader_role_arn = aws_iam_role.cd.arn
 }
 
 module "eks" {
