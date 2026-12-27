@@ -95,7 +95,6 @@ function postToStorage(
   return new Promise((resolve, reject) => {
     const form = new FormData();
     for (const [k, v] of Object.entries(intent.upload.fields)) form.append(k, v);
-    form.append('Content-Type', file.type);
     form.append('file', file);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', intent.upload.url);

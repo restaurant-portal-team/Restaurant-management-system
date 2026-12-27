@@ -188,7 +188,8 @@ describe('My Profile page', () => {
     expect(sent[0]?.url).toBe('https://private.example.test/bucket');
     expect(sent[0]?.credentials).toBe(false);
     const keys = [...(sent[0]?.body.keys() ?? [])];
-    expect(keys).toEqual(['key', 'Policy', 'Content-Type', 'file']);
+    // Send only the signed form fields, followed by the file.
+    expect(keys).toEqual(['key', 'Policy', 'file']);
     expect(callsTo(calls, 'POST', '/confirm')).toHaveLength(1);
     await waitFor(() => {
       expect(container.querySelector(`img[src="${AVATAR_URL}"]`)).not.toBeNull();
