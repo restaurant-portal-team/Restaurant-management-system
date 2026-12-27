@@ -63,3 +63,24 @@ Reassess the risk before public production release.
 - Kubernetes security controls
 - End-to-end application testing
 - Automatic credential refresh
+
+## Temporary CI Publishing Exception
+
+Approved: 2026-12-27
+
+Scope: Private AWS ECR and private Docker Hub backend repositories.
+Images: Backend and migration only.
+
+Exception: CVE-2026-146838
+Package: libc6
+Installed version: 2.41-12+deb13u6
+Severity: HIGH
+Operating system: Debian 13
+Condition: No fixed version available.
+
+Expires: 2027-01-03 00:00 PKT.
+
+All other HIGH and CRITICAL findings remain blocking.
+Secret findings remain blocking.
+The accepted vulnerability remains visible in CI logs.
+Public backend publishing is prohibited.

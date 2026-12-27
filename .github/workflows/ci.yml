@@ -239,6 +239,8 @@ jobs:
 
       - name: Trivy vulnerability and secret scans
         shell: bash
+        env:
+          COMPONENT: ${{ matrix.component }}
         run: |
           set -euo pipefail
 
@@ -270,8 +272,11 @@ jobs:
             --offline-scan \
             --scanners vuln \
             --severity HIGH,CRITICAL \
-            --exit-code 1 \
-            --no-progress || vuln_exit=$?
+            --list-all-pkgs \
+            --format json \
+            --exit-code 0 \
+            --no-progress \
+            > "$scan_dir/vulnerabilities.json" || vuln_exit=$?
 
           docker run --rm \
             --cap-drop ALL \
@@ -286,15 +291,21 @@ jobs:
             --output /dev/null \
             --no-progress || secret_exit=$?
 
-          echo "Vulnerability scan exit code: $vuln_exit"
-          echo "Secret scan exit code: $secret_exit"
-
-          if [ "$vuln_exit" -ne 0 ] || [ "$secret_exit" -ne 0 ]; then
-            echo "Security gate failed. Image will not be published."
+          if [ "$vuln_exit" -ne 0 ]; then
+            echo "Vulnerability scanner execution failed."
             exit 1
           fi
 
-          echo "SECURITY-SCAN-PASS"
+          python3 .github/scripts/verify-trivy-report.py \
+            "$scan_dir/vulnerabilities.json" \
+            "$COMPONENT"
+
+          if [ "$secret_exit" -ne 0 ]; then
+            echo "Secret scan failed."
+            exit 1
+          fi
+
+          echo "SECRET-SCAN-PASS"
 
       - name: Authenticate to AWS using OIDC
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e
@@ -350,6 +361,7 @@ jobs:
 
           test -n "$HUB_USER"
           test -n "$HUB_TOKEN"
+          python3 .github/scripts/verify-dockerhub-repo.py
 
           export DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
@@ -377,6 +389,7 @@ jobs:
 
           test -n "$HUB_USER"
           test -n "$HUB_TOKEN"
+          python3 .github/scripts/verify-dockerhub-repo.py
 
           export DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
