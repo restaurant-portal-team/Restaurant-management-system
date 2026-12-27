@@ -111,40 +111,285 @@ jobs:
 
           unset RESTAURANT_NPM_BUILD_AUTH
 
-  oidc-probe:
-    name: Verify GitHub OIDC Identity
+  publish:
+    name: Publish ${{ matrix.component }}
+    needs:
+      - frontend
+      - backend
+
     if: github.event_name == 'push'
+
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 35
 
     permissions:
+      contents: read
       id-token: write
 
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - component: frontend
+            context: ./frontend
+            target: runtime
+            hub_repository: restaurant-frontend
+            ecr_repository: restaurant-prod-frontend
+            tag_prefix: app
+
+          - component: backend
+            context: ./backend
+            target: runtime-distroless
+            hub_repository: restaurant-backend
+            ecr_repository: restaurant-prod-backend
+            tag_prefix: app
+
+          - component: migration
+            context: ./backend
+            target: migration-distroless
+            hub_repository: restaurant-backend
+            ecr_repository: restaurant-prod-backend
+            tag_prefix: migration
+
+    env:
+      AWS_REGION: us-east-2
+      ECR_REGISTRY: 139172076745.dkr.ecr.us-east-2.amazonaws.com
+      ECR_REPOSITORY: ${{ matrix.ecr_repository }}
+      HUB_REPOSITORY: ${{ matrix.hub_repository }}
+      LOCAL_IMAGE: restaurant-ci:${{ matrix.component }}
+      IMAGE_TAG: ${{ matrix.tag_prefix }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
     steps:
-      - name: Inspect OIDC identity claims
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Download and verify Prisma engine
+        if: matrix.component != 'frontend'
+        shell: bash
         run: |
-          python3 - <<'PY'
-          import os
-          import json
-          import base64
-          import urllib.request
+          set -euo pipefail
 
-          request = urllib.request.Request(
-              os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
-              + "&audience=sts.amazonaws.com",
-              headers={
-                  "Authorization": "Bearer "
-                  + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
-              }
-          )
+          engine_dir="$RUNNER_TEMP/prisma-engine"
+          mkdir -p "$engine_dir"
 
-          with urllib.request.urlopen(request, timeout=20) as response:
-              token = json.load(response)["value"]
+          curl --fail --silent --show-error \
+            --location \
+            --proto '=https' \
+            --proto-redir '=https' \
+            --retry 3 \
+            "https://binaries.prisma.sh/all_commits/d1b3f377ca835d73fd50954a5e22128b9ebdd6b8/debian-openssl-3.0.x/schema-engine.gz" \
+            -o "$RUNNER_TEMP/schema-engine.gz"
 
-          payload = token.split(".")[1]
-          payload += "=" * (-len(payload) % 4)
-          claims = json.loads(base64.urlsafe_b64decode(payload))
+          gzip -dc "$RUNNER_TEMP/schema-engine.gz" \
+            > "$engine_dir/schema-engine"
 
-          for key in ["sub", "aud", "repository_id", "repository_owner_id", "ref"]:
-              print(f"{key}: {claims.get(key)}")
-          PY
+          printf '%s  %s\n' \
+            '7116e00278a793ee13db6f0a732c1aaec10f795a37bc02e3a7df3b06b2f1311f' \
+            "$engine_dir/schema-engine" \
+            | sha256sum --check --strict
+
+          chmod 0555 "$engine_dir/schema-engine"
+
+          rm -f "$RUNNER_TEMP/schema-engine.gz"
+
+      - name: Build frontend image
+        if: matrix.component == 'frontend'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker buildx build \
+            --platform linux/amd64 \
+            --target runtime \
+            --load \
+            -t "$LOCAL_IMAGE" \
+            ./frontend
+
+      - name: Build backend or migration image
+        if: matrix.component != 'frontend'
+        shell: bash
+        env:
+          PRISMA_PACKAGES_READ_TOKEN: ${{ secrets.PRISMA_PACKAGES_READ_TOKEN }}
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+
+          test -n "$PRISMA_PACKAGES_READ_TOKEN"
+
+          printf -v RESTAURANT_NPM_BUILD_AUTH \
+            '@zainab-mujahid:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' \
+            "$PRISMA_PACKAGES_READ_TOKEN"
+
+          export RESTAURANT_NPM_BUILD_AUTH
+          unset PRISMA_PACKAGES_READ_TOKEN
+
+          docker buildx build \
+            --platform linux/amd64 \
+            --secret id=npmrc,env=RESTAURANT_NPM_BUILD_AUTH \
+            --build-context "prisma_engine=$RUNNER_TEMP/prisma-engine" \
+            --target "$BUILD_TARGET" \
+            --load \
+            -t "$LOCAL_IMAGE" \
+            ./backend
+
+          unset RESTAURANT_NPM_BUILD_AUTH
+
+      - name: Trivy vulnerability and secret scans
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          scan_dir="$(mktemp -d "$RUNNER_TEMP/scan.XXXXXX")"
+          trap 'rm -rf "$scan_dir"' EXIT
+
+          chmod 0755 "$scan_dir"
+
+          docker image save \
+            -o "$scan_dir/image.tar" \
+            "$LOCAL_IMAGE"
+
+          chmod 0644 "$scan_dir/image.tar"
+
+          trivy="aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+
+          docker pull "$trivy"
+
+          vuln_exit=0
+          secret_exit=0
+
+          docker run --rm \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount "type=bind,source=$scan_dir,target=/scan,readonly" \
+            --mount "type=volume,source=restaurant-trivy-cache,target=/root/.cache/trivy" \
+            "$trivy" image \
+            --input /scan/image.tar \
+            --offline-scan \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --no-progress || vuln_exit=$?
+
+          docker run --rm \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount "type=bind,source=$scan_dir,target=/scan,readonly" \
+            --mount "type=volume,source=restaurant-trivy-cache,target=/root/.cache/trivy" \
+            "$trivy" image \
+            --input /scan/image.tar \
+            --scanners secret \
+            --exit-code 1 \
+            --format json \
+            --output /dev/null \
+            --no-progress || secret_exit=$?
+
+          echo "Vulnerability scan exit code: $vuln_exit"
+          echo "Secret scan exit code: $secret_exit"
+
+          if [ "$vuln_exit" -ne 0 ] || [ "$secret_exit" -ne 0 ]; then
+            echo "Security gate failed. Image will not be published."
+            exit 1
+          fi
+
+          echo "SECURITY-SCAN-PASS"
+
+      - name: Authenticate to AWS using OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e
+        with:
+          role-to-assume: arn:aws:iam::139172076745:role/restaurant-prod-github-ecr-publisher
+          aws-region: us-east-2
+          allowed-account-ids: "139172076745"
+          role-duration-seconds: 1800
+          role-session-name: rms-publish-${{ github.run_id }}-${{ matrix.component }}
+
+      - name: Push image to Amazon ECR
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          aws sts get-caller-identity
+
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+          aws ecr get-login-password \
+            --region "$AWS_REGION" \
+            | docker login \
+              --username AWS \
+              --password-stdin "$ECR_REGISTRY"
+
+          remote="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+          docker tag "$LOCAL_IMAGE" "$remote"
+          docker push "$remote"
+
+          digest="$(aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$IMAGE_TAG" \
+            --region "$AWS_REGION" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)"
+
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+
+          echo "ECR image: $ECR_REGISTRY/$ECR_REPOSITORY@$digest"
+
+          echo "ECR image: $ECR_REGISTRY/$ECR_REPOSITORY@$digest" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push image to Docker Hub Account 1
+        shell: bash
+        env:
+          HUB_USER: ${{ secrets.DOCKERHUB_USERNAME_1 }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN_1 }}
+        run: |
+          set -euo pipefail
+
+          test -n "$HUB_USER"
+          test -n "$HUB_TOKEN"
+
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+          printf '%s' "$HUB_TOKEN" \
+            | docker login \
+              --username "$HUB_USER" \
+              --password-stdin
+
+          remote="$HUB_USER/$HUB_REPOSITORY:$IMAGE_TAG"
+
+          docker tag "$LOCAL_IMAGE" "$remote"
+          docker push "$remote"
+
+          echo "Docker Hub Account 1: $remote" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push image to Docker Hub Account 2
+        shell: bash
+        env:
+          HUB_USER: ${{ secrets.DOCKERHUB_USERNAME_2 }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN_2 }}
+        run: |
+          set -euo pipefail
+
+          test -n "$HUB_USER"
+          test -n "$HUB_TOKEN"
+
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+          printf '%s' "$HUB_TOKEN" \
+            | docker login \
+              --username "$HUB_USER" \
+              --password-stdin
+
+          remote="$HUB_USER/$HUB_REPOSITORY:$IMAGE_TAG"
+
+          docker tag "$LOCAL_IMAGE" "$remote"
+          docker push "$remote"
+
+          echo "Docker Hub Account 2: $remote" \
+            >> "$GITHUB_STEP_SUMMARY"
