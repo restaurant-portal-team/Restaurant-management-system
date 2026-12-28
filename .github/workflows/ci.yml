@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - infra/terraform
+      - 'feature/**'
   pull_request:
     branches:
       - main
@@ -111,54 +112,63 @@ jobs:
 
           unset RESTAURANT_NPM_BUILD_AUTH
 
+  sast:
+    name: SAST - Semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+
+      - name: Scan frontend and backend source
+        shell: bash
+        env:
+          SEMGREP_IMAGE: semgrep/semgrep@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+        run: |
+          set -euo pipefail
+          [[ "$SEMGREP_IMAGE" =~ ^semgrep/semgrep@sha256:[a-f0-9]{64}$ ]]
+          docker run --rm \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/frontend/src,target=/src/frontend,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/backend/src,target=/src/backend,readonly" \
+            "$SEMGREP_IMAGE" semgrep scan \
+            --config p/owasp-top-ten \
+            --config p/typescript \
+            --exclude '**/generated/**' \
+            --metrics=off \
+            --jobs 2 \
+            --timeout 60 \
+            --error \
+            --strict \
+            /src/frontend /src/backend
+
+          echo "SAST-PASS"
+
   publish:
-    name: Publish ${{ matrix.component }}
+    name: Build, security gates and publish release
     needs:
       - frontend
       - backend
+      - sast
 
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    
+    # Trusted repository pushes can validate release candidates.
+    # Registry publication and AWS authentication are main-only below.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 55
 
     permissions:
       contents: read
       id-token: write
 
-    strategy:
-      fail-fast: false
-
-      matrix:
-        include:
-          - component: frontend
-            context: ./frontend
-            target: runtime
-            hub_repository: restaurant-frontend
-            ecr_repository: restaurant-prod-frontend
-            tag_prefix: app
-
-          - component: backend
-            context: ./backend
-            target: runtime-distroless
-            hub_repository: restaurant-backend
-            ecr_repository: restaurant-prod-backend
-            tag_prefix: app
-
-          - component: migration
-            context: ./backend
-            target: migration-distroless
-            hub_repository: restaurant-backend
-            ecr_repository: restaurant-prod-backend
-            tag_prefix: migration
-
     env:
       AWS_REGION: us-east-2
       ECR_REGISTRY: 139172076745.dkr.ecr.us-east-2.amazonaws.com
-      ECR_REPOSITORY: ${{ matrix.ecr_repository }}
-      HUB_REPOSITORY: ${{ matrix.hub_repository }}
-      LOCAL_IMAGE: restaurant-ci:${{ matrix.component }}
-      IMAGE_TAG: ${{ matrix.tag_prefix }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       - name: Checkout repository
@@ -167,7 +177,6 @@ jobs:
           persist-credentials: false
 
       - name: Download and verify Prisma engine
-        if: matrix.component != 'frontend'
         shell: bash
         run: |
           set -euo pipefail
@@ -196,7 +205,6 @@ jobs:
           rm -f "$RUNNER_TEMP/schema-engine.gz"
 
       - name: Build frontend image
-        if: matrix.component == 'frontend'
         shell: bash
         run: |
           set -euo pipefail
@@ -205,15 +213,13 @@ jobs:
             --platform linux/amd64 \
             --target runtime \
             --load \
-            -t "$LOCAL_IMAGE" \
+            -t restaurant-ci:frontend \
             ./frontend
 
-      - name: Build backend or migration image
-        if: matrix.component != 'frontend'
+      - name: Build backend and migration images
         shell: bash
         env:
           PRISMA_PACKAGES_READ_TOKEN: ${{ secrets.PRISMA_PACKAGES_READ_TOKEN }}
-          BUILD_TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
 
@@ -226,103 +232,117 @@ jobs:
           export RESTAURANT_NPM_BUILD_AUTH
           unset PRISMA_PACKAGES_READ_TOKEN
 
-          docker buildx build \
-            --platform linux/amd64 \
-            --secret id=npmrc,env=RESTAURANT_NPM_BUILD_AUTH \
-            --build-context "prisma_engine=$RUNNER_TEMP/prisma-engine" \
-            --target "$BUILD_TARGET" \
-            --load \
-            -t "$LOCAL_IMAGE" \
-            ./backend
+          for COMPONENT in backend migration; do
+            case "$COMPONENT" in
+              backend) BUILD_TARGET=runtime-distroless ;;
+              migration) BUILD_TARGET=migration-distroless ;;
+            esac
+            docker buildx build \
+              --platform linux/amd64 \
+              --secret id=npmrc,env=RESTAURANT_NPM_BUILD_AUTH \
+              --build-context "prisma_engine=$RUNNER_TEMP/prisma-engine" \
+              --target "$BUILD_TARGET" \
+              --load \
+              -t "restaurant-ci:$COMPONENT" \
+              ./backend
+          done
 
           unset RESTAURANT_NPM_BUILD_AUTH
 
-      - name: Trivy vulnerability and secret scans
+      - name: Trivy vulnerability and secret scans - all candidate images
         shell: bash
-        env:
-          COMPONENT: ${{ matrix.component }}
         run: |
           set -euo pipefail
 
-          scan_dir="$(mktemp -d "$RUNNER_TEMP/scan.XXXXXX")"
-          trap 'rm -rf "$scan_dir"' EXIT
-
-          chmod 0755 "$scan_dir"
-
-          docker image save \
-            -o "$scan_dir/image.tar" \
-            "$LOCAL_IMAGE"
-
-          chmod 0644 "$scan_dir/image.tar"
+          scan_root="$(mktemp -d "$RUNNER_TEMP/scan.XXXXXX")"
+          trap 'rm -rf "$scan_root"' EXIT
 
           trivy="aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
-
           docker pull "$trivy"
 
-          vuln_exit=0
-          secret_exit=0
+          for COMPONENT in frontend backend migration; do
+            LOCAL_IMAGE="restaurant-ci:$COMPONENT"
+            scan_dir="$scan_root/$COMPONENT"
+            mkdir -p "$scan_dir"
+            echo "Scanning $COMPONENT candidate"
+            chmod 0755 "$scan_dir"
 
-          docker run --rm \
-            --cap-drop ALL \
-            --security-opt no-new-privileges \
-            --mount "type=bind,source=$scan_dir,target=/scan,readonly" \
-            --mount "type=volume,source=restaurant-trivy-cache,target=/root/.cache/trivy" \
-            "$trivy" image \
-            --input /scan/image.tar \
-            --offline-scan \
-            --scanners vuln \
-            --severity HIGH,CRITICAL \
-            --list-all-pkgs \
-            --format json \
-            --exit-code 0 \
-            --no-progress \
-            > "$scan_dir/vulnerabilities.json" || vuln_exit=$?
+            docker image save \
+              -o "$scan_dir/image.tar" \
+              "$LOCAL_IMAGE"
 
-          docker run --rm \
-            --cap-drop ALL \
-            --security-opt no-new-privileges \
-            --mount "type=bind,source=$scan_dir,target=/scan,readonly" \
-            --mount "type=volume,source=restaurant-trivy-cache,target=/root/.cache/trivy" \
-            "$trivy" image \
-            --input /scan/image.tar \
-            --scanners secret \
-            --exit-code 1 \
-            --format json \
-            --output /dev/null \
-            --no-progress || secret_exit=$?
+            chmod 0644 "$scan_dir/image.tar"
 
-          if [ "$vuln_exit" -ne 0 ]; then
-            echo "Vulnerability scanner execution failed."
-            exit 1
-          fi
+            vuln_exit=0
+            secret_exit=0
 
-          python3 .github/scripts/verify-trivy-report.py \
-            "$scan_dir/vulnerabilities.json" \
-            "$COMPONENT"
+            docker run --rm \
+              --cap-drop ALL \
+              --security-opt no-new-privileges \
+              --mount "type=bind,source=$scan_dir,target=/scan,readonly" \
+              --mount "type=volume,source=restaurant-trivy-cache,target=/root/.cache/trivy" \
+              "$trivy" image \
+              --input /scan/image.tar \
+              --offline-scan \
+              --scanners vuln \
+              --severity HIGH,CRITICAL \
+              --list-all-pkgs \
+              --format json \
+              --exit-code 0 \
+              --no-progress \
+              > "$scan_dir/vulnerabilities.json" || vuln_exit=$?
 
-          if [ "$secret_exit" -ne 0 ]; then
-            echo "Secret scan failed."
-            exit 1
-          fi
+            docker run --rm \
+              --cap-drop ALL \
+              --security-opt no-new-privileges \
+              --mount "type=bind,source=$scan_dir,target=/scan,readonly" \
+              --mount "type=volume,source=restaurant-trivy-cache,target=/root/.cache/trivy" \
+              "$trivy" image \
+              --input /scan/image.tar \
+              --scanners secret \
+              --exit-code 1 \
+              --format json \
+              --output /dev/null \
+              --no-progress || secret_exit=$?
 
-          echo "SECRET-SCAN-PASS"
+            if [ "$vuln_exit" -ne 0 ]; then
+              echo "Vulnerability scanner execution failed."
+              exit 1
+            fi
+
+            python3 .github/scripts/verify-trivy-report.py \
+              "$scan_dir/vulnerabilities.json" \
+              "$COMPONENT"
+
+            if [ "$secret_exit" -ne 0 ]; then
+              echo "Secret scan failed."
+              exit 1
+            fi
+
+            echo "SECRET-SCAN-PASS"
+          done
+
+      - name: DAST - OWASP ZAP release candidate gate
+        shell: bash
+        run: bash security/dast/run-ci.sh
 
       - name: Authenticate to AWS using OIDC
+        if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e
         with:
           role-to-assume: arn:aws:iam::139172076745:role/restaurant-prod-github-ecr-publisher
           aws-region: us-east-2
           allowed-account-ids: "139172076745"
           role-duration-seconds: 1800
-          role-session-name: rms-publish-${{ github.run_id }}-${{ matrix.component }}
+          role-session-name: rms-publish-${{ github.run_id }}
 
-      - name: Push image to Amazon ECR
+      - name: Push verified images to Amazon ECR
+        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
 
           aws sts get-caller-identity
-
           export DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
 
@@ -332,36 +352,47 @@ jobs:
               --username AWS \
               --password-stdin "$ECR_REGISTRY"
 
-          remote="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          for COMPONENT in frontend backend migration; do
+            case "$COMPONENT" in
+              frontend) ECR_REPOSITORY=restaurant-prod-frontend; TAG_PREFIX=app ;;
+              backend) ECR_REPOSITORY=restaurant-prod-backend; TAG_PREFIX=app ;;
+              migration) ECR_REPOSITORY=restaurant-prod-backend; TAG_PREFIX=migration ;;
+            esac
 
-          docker tag "$LOCAL_IMAGE" "$remote"
-          docker push "$remote"
+            IMAGE_TAG="$TAG_PREFIX-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            LOCAL_IMAGE="restaurant-ci:$COMPONENT"
+            remote="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
 
-          digest="$(aws ecr describe-images \
-            --repository-name "$ECR_REPOSITORY" \
-            --image-ids "imageTag=$IMAGE_TAG" \
-            --region "$AWS_REGION" \
-            --query 'imageDetails[0].imageDigest' \
-            --output text)"
+            docker tag "$LOCAL_IMAGE" "$remote"
+            docker push "$remote"
 
-          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            digest="$(aws ecr describe-images \
+              --repository-name "$ECR_REPOSITORY" \
+              --image-ids "imageTag=$IMAGE_TAG" \
+              --region "$AWS_REGION" \
+              --query 'imageDetails[0].imageDigest' \
+              --output text)"
 
-          echo "ECR image: $ECR_REGISTRY/$ECR_REPOSITORY@$digest"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            echo "ECR image: $ECR_REGISTRY/$ECR_REPOSITORY@$digest"
+            echo "ECR image: $ECR_REGISTRY/$ECR_REPOSITORY@$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
 
-          echo "ECR image: $ECR_REGISTRY/$ECR_REPOSITORY@$digest" \
-            >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Push image to Docker Hub Account 1
+      - name: Push verified images to Docker Hub Account 1
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           HUB_USER: ${{ secrets.DOCKERHUB_USERNAME_1 }}
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN_1 }}
         run: |
           set -euo pipefail
-
           test -n "$HUB_USER"
           test -n "$HUB_TOKEN"
-          python3 .github/scripts/verify-dockerhub-repo.py
+
+          for HUB_REPOSITORY in restaurant-frontend restaurant-backend; do
+            export HUB_REPOSITORY
+            python3 .github/scripts/verify-dockerhub-repo.py
+          done
 
           export DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
@@ -371,25 +402,37 @@ jobs:
               --username "$HUB_USER" \
               --password-stdin
 
-          remote="$HUB_USER/$HUB_REPOSITORY:$IMAGE_TAG"
+          for COMPONENT in frontend backend migration; do
+            case "$COMPONENT" in
+              frontend) HUB_REPOSITORY=restaurant-frontend; TAG_PREFIX=app ;;
+              backend) HUB_REPOSITORY=restaurant-backend; TAG_PREFIX=app ;;
+              migration) HUB_REPOSITORY=restaurant-backend; TAG_PREFIX=migration ;;
+            esac
 
-          docker tag "$LOCAL_IMAGE" "$remote"
-          docker push "$remote"
+            IMAGE_TAG="$TAG_PREFIX-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            LOCAL_IMAGE="restaurant-ci:$COMPONENT"
+            remote="$HUB_USER/$HUB_REPOSITORY:$IMAGE_TAG"
 
-          echo "Docker Hub Account 1: $remote" \
-            >> "$GITHUB_STEP_SUMMARY"
+            docker tag "$LOCAL_IMAGE" "$remote"
+            docker push "$remote"
+            echo "Docker Hub Account 1: $remote" >> "$GITHUB_STEP_SUMMARY"
+          done
 
-      - name: Push image to Docker Hub Account 2
+      - name: Push verified images to Docker Hub Account 2
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           HUB_USER: ${{ secrets.DOCKERHUB_USERNAME_2 }}
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN_2 }}
         run: |
           set -euo pipefail
-
           test -n "$HUB_USER"
           test -n "$HUB_TOKEN"
-          python3 .github/scripts/verify-dockerhub-repo.py
+
+          for HUB_REPOSITORY in restaurant-frontend restaurant-backend; do
+            export HUB_REPOSITORY
+            python3 .github/scripts/verify-dockerhub-repo.py
+          done
 
           export DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
@@ -399,13 +442,21 @@ jobs:
               --username "$HUB_USER" \
               --password-stdin
 
-          remote="$HUB_USER/$HUB_REPOSITORY:$IMAGE_TAG"
+          for COMPONENT in frontend backend migration; do
+            case "$COMPONENT" in
+              frontend) HUB_REPOSITORY=restaurant-frontend; TAG_PREFIX=app ;;
+              backend) HUB_REPOSITORY=restaurant-backend; TAG_PREFIX=app ;;
+              migration) HUB_REPOSITORY=restaurant-backend; TAG_PREFIX=migration ;;
+            esac
 
-          docker tag "$LOCAL_IMAGE" "$remote"
-          docker push "$remote"
+            IMAGE_TAG="$TAG_PREFIX-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            LOCAL_IMAGE="restaurant-ci:$COMPONENT"
+            remote="$HUB_USER/$HUB_REPOSITORY:$IMAGE_TAG"
 
-          echo "Docker Hub Account 2: $remote" \
-            >> "$GITHUB_STEP_SUMMARY"
+            docker tag "$LOCAL_IMAGE" "$remote"
+            docker push "$remote"
+            echo "Docker Hub Account 2: $remote" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   deploy:
     name: Deploy to Production EKS
