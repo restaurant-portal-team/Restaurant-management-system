@@ -1,0 +1,654 @@
+{
+    "name":  "Restonex Security Incident Automation",
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "method":  "POST",
+                                         "url":  "https://sqs.us-east-2.amazonaws.com/",
+                                         "authentication":  "predefinedCredentialType",
+                                         "nodeCredentialType":  "aws",
+                                         "sendHeaders":  true,
+                                         "headerParameters":  {
+                                                                  "parameters":  [
+                                                                                     {
+                                                                                         "name":  "X-Amz-Target",
+                                                                                         "value":  "AmazonSQS.ReceiveMessage"
+                                                                                     }
+                                                                                 ]
+                                                              },
+                                         "sendBody":  true,
+                                         "contentType":  "raw",
+                                         "rawContentType":  "application/x-amz-json-1.0",
+                                         "body":  "{   \"QueueUrl\": \"https://sqs.us-east-2.amazonaws.com/139172076745/restaurant-prod-security-alerts\",   \"MaxNumberOfMessages\": 1,   \"WaitTimeSeconds\": 5 }",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       192,
+                                       -16
+                                   ],
+                      "id":  "4e7d6050-1322-4a98-9b39-7bda95677dd9",
+                      "name":  "Receive Security Events"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const input = $input.first().json;\n\nconst response = typeof input.data === \u0027string\u0027\n  ? JSON.parse(input.data)\n  : input.data ?? input;\n\nconst messages = response.Messages ?? [];\n\nreturn messages.map(message =\u003e ({\n  json: {\n    ...JSON.parse(message.Body),\n    receipt_handle: message.ReceiptHandle\n  }\n}));"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       448,
+                                       -16
+                                   ],
+                      "id":  "5f78f715-e004-4ca4-946c-5b4c9979f69c",
+                      "name":  "Parse Security Event"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "value":  "KsnpNZafqWpkBt1T",
+                                                             "mode":  "list",
+                                                             "cachedResultName":  "security_event_history",
+                                                             "cachedResultUrl":  "/projects/MdHMdnd5jD04wshL/datatables/KsnpNZafqWpkBt1T"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "event_id",
+                                                                                "keyValue":  "={{ $json.event_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "limit":  1
+                                     },
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       672,
+                                       -16
+                                   ],
+                      "id":  "3b215db3-0da8-4f6e-81e6-993f7505b261",
+                      "name":  "Check Event History",
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  4
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "97c40023-ff03-4e65-bc57-1e705ac1f854",
+                                                                                   "leftValue":  "={{ Boolean($json.event_id) }}",
+                                                                                   "rightValue":  "",
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       880,
+                                       -16
+                                   ],
+                      "id":  "e0385371-2864-4ce0-b52c-6569ad3a34a8",
+                      "name":  "Already Processed?"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "value":  "KsnpNZafqWpkBt1T",
+                                                             "mode":  "list",
+                                                             "cachedResultName":  "security_event_history",
+                                                             "cachedResultUrl":  "/projects/MdHMdnd5jD04wshL/datatables/KsnpNZafqWpkBt1T"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "event_type",
+                                                                                "keyValue":  "={{ $(\u0027Parse Security Event\u0027).first().json.event }}"
+                                                                            },
+                                                                            {
+                                                                                "keyName":  "processed_at",
+                                                                                "condition":  "gte",
+                                                                                "keyValue":  "={{ $now.minus({minutes: 5}).toISO() }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "returnAll":  true
+                                     },
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1120,
+                                       112
+                                   ],
+                      "id":  "aae84e8d-4aad-451b-a531-df6231ffb3d0",
+                      "name":  "Get Recent Events",
+                      "alwaysOutputData":  true
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const event = $(\u0027Parse Security Event\u0027).first().json;\nconst now = Date.now();\nconst windowMs = 5 * 60 * 1000;\n\nconst recent = $input.all()\n  .map(item =\u003e item.json)\n  .filter(row =\u003e row.event_id);\n\nfunction isFresh(timestamp) {\n  const age = now - Date.parse(timestamp);\n  return age \u003e= -60000 \u0026\u0026 age \u003c= windowMs;\n}\n\nconst recentEvents = recent.filter(row =\u003e\n  isFresh(row.occured_at ?? row.occurred_at)\n);\n\nconst count = new Set([\n  event.event_id,\n  ...recentEvents.map(row =\u003e row.event_id)\n]).size;\n\nconst cooldown = recent.some(row =\u003e\n  row.notification_sent === true \u0026\u0026\n  isFresh(row.processed_at)\n);\n\nconst threshold = event.status_code === 401 ? 3 : 1;\n\nreturn [{\n  json: {\n    ...event,\n    incident_count: count,\n    cooldown_active: cooldown,\n    should_notify:\n      isFresh(event.timestamp) \u0026\u0026\n      count \u003e= threshold \u0026\u0026\n      !cooldown\n  }\n}];"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1344,
+                                       0
+                                   ],
+                      "id":  "34defab3-87e6-490d-8c4a-31ec6d761c55",
+                      "name":  "Classify Security Incident"
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  4
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "33c6523d-777f-4fe5-b398-f658905c475e",
+                                                                                   "leftValue":  "={{ $json.should_notify }}",
+                                                                                   "rightValue":  "",
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1536,
+                                       0
+                                   ],
+                      "id":  "64d9f2f4-0ec3-442f-a5a2-17b24261a3ab",
+                      "name":  "Send Alert?"
+                  },
+                  {
+                      "parameters":  {
+                                         "fromEmail":  "sender@example.com",
+                                         "toEmail":  "recipient1@example.com, recipient2@example.com",
+                                         "subject":  "=[Restonex Security] {{ $json.event }} | Production",
+                                         "html":  "=\u003cdiv style=\"font-family:Arial,sans-serif;max-width:600px;border:1px solid #ddd;border-radius:10px;overflow:hidden\"\u003e\n  \u003cdiv style=\"background:#172033;color:white;padding:24px\"\u003e\n    \u003ch2 style=\"margin:0\"\u003eRESTONEX SECURITY\u003c/h2\u003e\n    \u003cp\u003eProduction Security Monitoring\u003c/p\u003e\n  \u003c/div\u003e\n\n  \u003cdiv style=\"padding:24px\"\u003e\n    \u003ch2 style=\"color:#b45309\"\u003eSecurity Alert\u003c/h2\u003e\n    \u003cp\u003eA security event notification threshold has been reached.\u003c/p\u003e\n\n    \u003ctable cellpadding=\"10\" style=\"width:100%;background:#f3f4f6;color:#172033\"\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eEvent\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e{{ $json.event }}\u003c/td\u003e\u003c/tr\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eSeverity\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e{{ $json.severity }}\u003c/td\u003e\u003c/tr\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eEnvironment\u003c/b\u003e\u003c/td\u003e\u003ctd\u003eProduction\u003c/td\u003e\u003c/tr\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eService\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e{{ $json.service }}\u003c/td\u003e\u003c/tr\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eHTTP Status\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e{{ $json.status_code }}\u003c/td\u003e\u003c/tr\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eEvent Count\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e{{ $json.incident_count }}\u003c/td\u003e\u003c/tr\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eTimestamp (UTC)\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e{{ $json.timestamp }}\u003c/td\u003e\u003c/tr\u003e\n      \u003ctr\u003e\u003ctd\u003e\u003cb\u003eRequest ID\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e{{ $json.request_id }}\u003c/td\u003e\u003c/tr\u003e\n    \u003c/table\u003e\n\n    \u003ch3\u003eRecommended Action\u003c/h3\u003e\n    \u003cp\u003eReview AWS CloudWatch security logs and investigate unusual request patterns. This alert does not confirm a security breach.\u003c/p\u003e\n\n    \u003chr\u003e\n    \u003cp style=\"font-size:12px;color:#64748b\"\u003e\n      Automated notification | Restonex DevSecOps\u003cbr\u003e\n      AWS CloudWatch Â· Lambda Â· SQS Â· n8n\n    \u003c/p\u003e\n  \u003c/div\u003e\n\u003c/div\u003e",
+                                         "options":  {
+                                                         "appendAttribution":  false
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.emailSend",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       1808,
+                                       -144
+                                   ],
+                      "id":  "3d65ba3b-31a2-4afa-af93-9b5aff024fd1",
+                      "name":  "Send Security Alert",
+                      "webhookId":  "7e6dc706-3353-438d-8540-256923e2bffb"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "upsert",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "value":  "KsnpNZafqWpkBt1T",
+                                                             "mode":  "list",
+                                                             "cachedResultName":  "security_event_history",
+                                                             "cachedResultUrl":  "/projects/MdHMdnd5jD04wshL/datatables/KsnpNZafqWpkBt1T"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "event_id",
+                                                                                "keyValue":  "={{ $(\u0027Parse Security Event\u0027).first().json.event_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "notification_sent":  false,
+                                                                       "event_id":  "={{ $(\u0027Parse Security Event\u0027).first().json.event_id }}",
+                                                                       "event_type":  "={{ $(\u0027Parse Security Event\u0027).first().json.event }}",
+                                                                       "occured_at":  "={{ $(\u0027Parse Security Event\u0027).first().json.timestamp }}",
+                                                                       "status_code":  "={{ $(\u0027Parse Security Event\u0027).first().json.status_code }}",
+                                                                       "processed_at":  "={{ $now.toISO() }}"
+                                                                   },
+                                                         "matchingColumns":  [
+
+                                                                             ],
+                                                         "schema":  [
+                                                                        {
+                                                                            "id":  "event_id",
+                                                                            "displayName":  "event_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "event_type",
+                                                                            "displayName":  "event_type",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "occured_at",
+                                                                            "displayName":  "occured_at",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "dateTime",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "status_code",
+                                                                            "displayName":  "status_code",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "notification_sent",
+                                                                            "displayName":  "notification_sent",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "processed_at",
+                                                                            "displayName":  "processed_at",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "dateTime",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        }
+                                                                    ],
+                                                         "attemptToConvertTypes":  false,
+                                                         "convertFieldsToString":  false
+                                                     },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1808,
+                                       112
+                                   ],
+                      "id":  "2c8b2209-657f-4a50-9064-978337330ab1",
+                      "name":  "Record Event"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "upsert",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "value":  "KsnpNZafqWpkBt1T",
+                                                             "mode":  "list",
+                                                             "cachedResultName":  "security_event_history",
+                                                             "cachedResultUrl":  "/projects/MdHMdnd5jD04wshL/datatables/KsnpNZafqWpkBt1T"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "event_id",
+                                                                                "keyValue":  "={{ $(\u0027Parse Security Event\u0027).first().json.event_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "columns":  {
+                                                         "mappingMode":  "defineBelow",
+                                                         "value":  {
+                                                                       "notification_sent":  true,
+                                                                       "event_id":  "={{ $(\u0027Parse Security Event\u0027).first().json.event_id }}",
+                                                                       "event_type":  "={{ $(\u0027Parse Security Event\u0027).first().json.event }}",
+                                                                       "occured_at":  "={{ $(\u0027Parse Security Event\u0027).first().json.timestamp }}",
+                                                                       "status_code":  "={{ $(\u0027Parse Security Event\u0027).first().json.status_code }}",
+                                                                       "processed_at":  "={{ $now.toISO() }}"
+                                                                   },
+                                                         "matchingColumns":  [
+
+                                                                             ],
+                                                         "schema":  [
+                                                                        {
+                                                                            "id":  "event_id",
+                                                                            "displayName":  "event_id",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "event_type",
+                                                                            "displayName":  "event_type",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "string",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "occured_at",
+                                                                            "displayName":  "occured_at",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "dateTime",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "status_code",
+                                                                            "displayName":  "status_code",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "number",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "notification_sent",
+                                                                            "displayName":  "notification_sent",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "boolean",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        },
+                                                                        {
+                                                                            "id":  "processed_at",
+                                                                            "displayName":  "processed_at",
+                                                                            "required":  false,
+                                                                            "defaultMatch":  false,
+                                                                            "display":  true,
+                                                                            "type":  "dateTime",
+                                                                            "readOnly":  false,
+                                                                            "removed":  false
+                                                                        }
+                                                                    ],
+                                                         "attemptToConvertTypes":  false,
+                                                         "convertFieldsToString":  false
+                                                     },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       2016,
+                                       -16
+                                   ],
+                      "id":  "81d8bf87-436d-4b53-ba27-d7912550aeef",
+                      "name":  "Record Alerted Event"
+                  },
+                  {
+                      "parameters":  {
+                                         "method":  "POST",
+                                         "url":  "https://sqs.us-east-2.amazonaws.com/",
+                                         "authentication":  "predefinedCredentialType",
+                                         "nodeCredentialType":  "aws",
+                                         "sendHeaders":  true,
+                                         "headerParameters":  {
+                                                                  "parameters":  [
+                                                                                     {
+                                                                                         "name":  "X-Amz-Target",
+                                                                                         "value":  "AmazonSQS.DeleteMessage"
+                                                                                     }
+                                                                                 ]
+                                                              },
+                                         "sendBody":  true,
+                                         "contentType":  "raw",
+                                         "rawContentType":  "application/x-amz-json-1.0",
+                                         "body":  "={{ JSON.stringify({\n  QueueUrl: \"https://sqs.us-east-2.amazonaws.com/139172076745/restaurant-prod-security-alerts\",\n  ReceiptHandle: $(\u0027Parse Security Event\u0027).first().json.receipt_handle\n}) }}",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       2176,
+                                       400
+                                   ],
+                      "id":  "22dddb18-2a69-4413-a124-da2f3f3bd67b",
+                      "name":  "Acknowledge SQS Message"
+                  },
+                  {
+                      "parameters":  {
+                                         "rule":  {
+                                                      "interval":  [
+                                                                       {
+                                                                           "field":  "seconds"
+                                                                       }
+                                                                   ]
+                                                  }
+                                     },
+                      "type":  "n8n-nodes-base.scheduleTrigger",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       -64,
+                                       -16
+                                   ],
+                      "id":  "3d3c1d8c-43a5-4108-ba50-8666acd28b82",
+                      "name":  "Security Monitoring Schedule"
+                  }
+              ],
+    "pinData":  {
+
+                },
+    "connections":  {
+                        "Receive Security Events":  {
+                                                        "main":  [
+                                                                     [
+                                                                         {
+                                                                             "node":  "Parse Security Event",
+                                                                             "type":  "main",
+                                                                             "index":  0
+                                                                         }
+                                                                     ]
+                                                                 ]
+                                                    },
+                        "Parse Security Event":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Check Event History",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "Check Event History":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Already Processed?",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Already Processed?":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Acknowledge SQS Message",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ],
+                                                                [
+                                                                    {
+                                                                        "node":  "Get Recent Events",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Get Recent Events":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Classify Security Incident",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "Classify Security Incident":  {
+                                                           "main":  [
+                                                                        [
+                                                                            {
+                                                                                "node":  "Send Alert?",
+                                                                                "type":  "main",
+                                                                                "index":  0
+                                                                            }
+                                                                        ]
+                                                                    ]
+                                                       },
+                        "Send Alert?":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Send Security Alert",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ],
+                                                         [
+                                                             {
+                                                                 "node":  "Record Event",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Send Security Alert":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Record Alerted Event",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Record Alerted Event":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Acknowledge SQS Message",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "Record Event":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Acknowledge SQS Message",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Security Monitoring Schedule":  {
+                                                             "main":  [
+                                                                          [
+                                                                              {
+                                                                                  "node":  "Receive Security Events",
+                                                                                  "type":  "main",
+                                                                                  "index":  0
+                                                                              }
+                                                                          ]
+                                                                      ]
+                                                         }
+                    },
+    "active":  false,
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate",
+                     "timeSavedMode":  "fixed",
+                     "callerPolicy":  "workflowsFromSameOwner",
+                     "executionTimeout":  90,
+                     "availableInMCP":  false
+                 },
+    "versionId":  "f2e66e34-8070-4a3c-a4a5-67ad52c81f93",
+    "meta":  {
+                 "templateCredsSetupCompleted":  true,
+                 "instanceId":  "a45c9bcbfc1f3036dab48be984e1722953ae97f0a684680d673113ddf02830aa"
+             },
+    "nodeGroups":  [
+
+                   ],
+    "id":  "7BFqdecv07R6EjE1",
+    "tags":  [
+
+             ]
+}
