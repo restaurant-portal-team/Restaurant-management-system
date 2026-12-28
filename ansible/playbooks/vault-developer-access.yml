@@ -1,0 +1,35 @@
+---
+- name: Configure Restaurant developer access
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+
+  vars_files:
+    - vars/vault-ca.yml
+
+  vars:
+    vault_api_addr: "https://100.123.123.63:8200"
+    vault_api_token: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') }}"
+    vault_developer_password: "{{ lookup('ansible.builtin.env', 'VAULT_DEVELOPER_PASSWORD') }}"
+
+  tasks:
+    - name: Deploy read-only developer policy
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: access.yml
+      vars:
+        vault_policy_name: restaurant-developer
+        vault_admin_policy_path: "{{ playbook_dir }}/../vault/policies/restaurant-developer.hcl"
+
+    - name: Configure Mahnoor developer account
+      ansible.builtin.import_role:
+        name: vault
+        tasks_from: admin-user.yml
+      vars:
+        vault_account_name: mahnoor
+        vault_account_policy: restaurant-developer
+        vault_account_password: "{{ vault_developer_password }}"
+        vault_account_ttl: 1800
+        vault_account_max_ttl: 7200

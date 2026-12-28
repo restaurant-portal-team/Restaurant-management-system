@@ -83,3 +83,22 @@ path "sys/generate-root/attempt" {
 path "sys/generate-root/update" {
   capabilities = ["create", "update", "sudo"]
 }
+
+# Manage developer identity enrollment
+path "identity/entity" {
+  capabilities = ["create", "update"]
+}
+
+path "identity/entity-alias" {
+  capabilities = ["create", "update"]
+}
+
+# View locked users
+path "sys/locked-users" {
+  capabilities = ["read", "sudo"]
+}
+
+# Unlock users
+path "sys/locked-users/+/unlock/+" {
+  capabilities = ["update", "sudo"]
+}
