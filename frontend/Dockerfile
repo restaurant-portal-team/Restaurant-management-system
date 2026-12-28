@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.10
 
 ARG NODE_BASE=node@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d
-ARG NGINX_BASE=nginxinc/nginx-unprivileged@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+ARG NGINX_BASE=nginx/nginx-unprivileged@sha256:91ef99031c8597c197829080207d8c44cf057ec0f9bbd3b1bfe5824281b4900c
 
 # ==============================
 # Stage 1: React build

@@ -1,0 +1,89 @@
+services:
+  dast-db:
+    image: postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DAST_POSTGRES_PASSWORD:?Required}
+      POSTGRES_DB: restaurant_dast
+      DAST_MIGRATOR_PASSWORD: ${DAST_MIGRATOR_PASSWORD:?Required}
+      DAST_APP_PASSWORD: ${DAST_APP_PASSWORD:?Required}
+
+    volumes:
+      - dast-db-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "restaurant_dast"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+    networks:
+      - scan
+
+  dast-migration:
+    image: ${DAST_MIGRATION_IMAGE:?Required}
+
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://restaurant_migrator:${DAST_MIGRATOR_PASSWORD}@dast-db:5432/restaurant_dast
+
+    depends_on:
+      dast-db:
+        condition: service_healthy
+
+    networks:
+      - scan
+
+  restaurant-backend:
+    image: ${DAST_BACKEND_IMAGE:?Required}
+
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+
+      DATABASE_URL: postgresql://restaurant_app:${DAST_APP_PASSWORD}@dast-db:5432/restaurant_dast
+
+      CORS_ORIGIN: http://localhost:18080,http://restaurant-frontend:8080
+      PUBLIC_WEB_ORIGIN: https://localhost:18080
+      BUSINESS_TIMEZONE: Asia/Karachi
+      S3_IMAGE_MANAGEMENT_ENABLED: "false"
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    depends_on:
+      dast-migration:
+        condition: service_completed_successfully
+
+    networks:
+      - scan
+
+  restaurant-frontend:
+    image: ${DAST_FRONTEND_IMAGE:?Required}
+
+    ports:
+      - "127.0.0.1:18080:8080"
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    depends_on:
+      - restaurant-backend
+
+    networks:
+      - scan
+
+networks:
+  scan:
+    internal: true
+
+volumes:
+  dast-db-data:

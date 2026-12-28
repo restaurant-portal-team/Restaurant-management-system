@@ -1,0 +1,25 @@
+services:
+  restaurant-backend:
+    environment:
+      CORS_ORIGIN: https://localhost:18443,https://dast-gateway:8443
+      PUBLIC_WEB_ORIGIN: https://localhost:18443
+
+  dast-gateway:
+    image: ${DAST_FRONTEND_IMAGE:?Required}
+
+    ports:
+      - "127.0.0.1:18443:8443"
+
+    volumes:
+      - ./gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${DAST_TLS_DIR:?Required}:/tls:ro
+
+    depends_on:
+      - restaurant-frontend
+
+    networks:
+      - scan
+      - browser-access
+
+networks:
+  browser-access:
