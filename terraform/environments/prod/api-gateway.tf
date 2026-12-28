@@ -1,18 +1,3 @@
-variable "preview_allowed_ipv4_addresses" {
-  description = "Public IPv4 addresses authorized for restricted preview"
-  type        = set(string)
-  default     = []
-
-  validation {
-    condition = alltrue([
-      for ip in var.preview_allowed_ipv4_addresses :
-      can(cidrnetmask("${ip}/32")) &&
-      try(cidrhost("${ip}/32", 0) == ip, false)
-    ])
-    error_message = "Provide valid IPv4 addresses without CIDR suffixes."
-  }
-}
-
 locals {
   gateway_tags = {
     Project     = var.project_name
@@ -115,122 +100,6 @@ resource "aws_cloudwatch_log_group" "preview_authorizer" {
   tags = local.gateway_tags
 }
 
-resource "aws_iam_role" "preview_authorizer" {
-  name = "restaurant-${var.environment}-preview-authorizer-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Principal = {
-        Service = "lambda.amazonaws.com"
-      }
-      Action = "sts:AssumeRole"
-    }]
-  })
-
-  tags = local.gateway_tags
-}
-
-resource "aws_iam_role_policy" "preview_authorizer_logs" {
-  name = "WriteAuthorizerLogs"
-  role = aws_iam_role.preview_authorizer.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-
-    Statement = [{
-      Effect = "Allow"
-
-      Action = [
-        "logs:CreateLogStream",
-        "logs:PutLogEvents"
-      ]
-
-      Resource = "${aws_cloudwatch_log_group.preview_authorizer.arn}:*"
-    }]
-  })
-}
-
-data "archive_file" "preview_authorizer" {
-  type                    = "zip"
-  output_path             = "${path.module}/.terraform/preview-authorizer.zip"
-  source_content_filename = "index.js"
-
-  source_content = <<-JS
-    const { isIP } = require('node:net');
-
-    exports.handler = async (event) => {
-      try {
-        const sourceIp = event?.requestContext?.http?.sourceIp;
-        const allowed = JSON.parse(
-          process.env.ALLOWED_IPV4_JSON || '[]'
-        );
-
-        const authorized =
-          event?.version === '2.0' &&
-          event?.type === 'REQUEST' &&
-          typeof sourceIp === 'string' &&
-          isIP(sourceIp) === 4 &&
-          Array.isArray(allowed) &&
-          allowed.includes(sourceIp);
-
-        return { isAuthorized: authorized };
-      } catch {
-        return { isAuthorized: false };
-      }
-    };
-  JS
-}
-
-resource "aws_lambda_function" "preview_authorizer" {
-  function_name = "restaurant-${var.environment}-preview-authorizer"
-
-  role    = aws_iam_role.preview_authorizer.arn
-  runtime = "nodejs24.x"
-  handler = "index.handler"
-
-  filename         = data.archive_file.preview_authorizer.output_path
-  source_code_hash = data.archive_file.preview_authorizer.output_base64sha256
-
-  memory_size = 128
-  timeout     = 3
-
-  environment {
-    variables = {
-      ALLOWED_IPV4_JSON = jsonencode(
-        sort(tolist(var.preview_allowed_ipv4_addresses))
-      )
-    }
-  }
-
-  depends_on = [
-    aws_iam_role_policy.preview_authorizer_logs
-  ]
-
-  tags = local.gateway_tags
-}
-
-resource "aws_apigatewayv2_authorizer" "preview" {
-  api_id = aws_apigatewayv2_api.restaurant.id
-  name   = "restricted-preview"
-
-  authorizer_type                   = "REQUEST"
-  authorizer_uri                    = aws_lambda_function.preview_authorizer.invoke_arn
-  authorizer_payload_format_version = "2.0"
-  authorizer_result_ttl_in_seconds  = 0
-  enable_simple_responses           = true
-}
-
-resource "aws_lambda_permission" "api_authorizer" {
-  statement_id  = "AllowRestaurantAPIGatewayAuthorizer"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.preview_authorizer.function_name
-  principal     = "apigateway.amazonaws.com"
-
-  source_arn = "${aws_apigatewayv2_api.restaurant.execution_arn}/authorizers/${aws_apigatewayv2_authorizer.preview.id}"
-}
-
 # All application paths require the authorizer.
 
 resource "aws_apigatewayv2_route" "restaurant" {
@@ -239,8 +108,7 @@ resource "aws_apigatewayv2_route" "restaurant" {
 
   target = "integrations/${aws_apigatewayv2_integration.restaurant.id}"
 
-  authorization_type = "CUSTOM"
-  authorizer_id      = aws_apigatewayv2_authorizer.preview.id
+  authorization_type = "NONE"
 }
 
 # Access logs without cookies, tokens or request bodies.
@@ -277,8 +145,7 @@ resource "aws_apigatewayv2_stage" "restaurant" {
   }
 
   depends_on = [
-    aws_apigatewayv2_route.restaurant,
-    aws_lambda_permission.api_authorizer
+    aws_apigatewayv2_route.restaurant
   ]
 
   tags = local.gateway_tags
