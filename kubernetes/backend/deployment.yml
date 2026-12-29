@@ -4,7 +4,7 @@ metadata:
   name: restaurant-backend
   namespace: restaurant-prod
 spec:
-  replicas: 1
+  replicas: 2
   revisionHistoryLimit: 3
 
   strategy:
@@ -23,6 +23,16 @@ spec:
         app: restaurant-backend
 
     spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app: restaurant-backend
+          matchLabelKeys:
+            - pod-template-hash
       serviceAccountName: restaurant-backend
       automountServiceAccountToken: false
       enableServiceLinks: false
