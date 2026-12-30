@@ -132,7 +132,7 @@ function Operational({ data }: { data: OwnerDashboard['operational'] }) {
     <section aria-labelledby="live-heading" className="space-y-3">
       <div>
         <h2 id="live-heading" className="text-base font-semibold">
-          Right Now
+          Live Restaurant Overview
         </h2>
         <p className="text-xs text-ink-muted">Live orders and stock, independent of the selected period.</p>
       </div>
