@@ -1360,6 +1360,59 @@ fresh schema-check deferred; live AWS email delivery not tested.
 
 ===================================================================================================
 
+INFRASTRUCTURE REPRODUCIBILITY PHASE: PROCESSING (not part of the 335 original or 29 maintenance tasks; record:
+implementation-plan.txt INFRASTRUCTURE REPRODUCIBILITY PHASE)
+Progress: 28 / 29 tasks VERIFIED ([-] = superseded by the human decision of 2027-01-02, not counted)
+[x] Increment 1 approved by the human (2027-01-01)
+[x] RefreshAdminIp, Drift, Verify and Down/Up/Recovery refusal code: offline tests 32/32 PASS (2027-01-01)
+[x] Offline backup worker and recovery-material mode: 12/12 tests PASS with fake external programs (2027-01-01)
+[x] Comparison SQL verified against a real PostgreSQL 17 server (temporary container, fake data, 28 checks equal,
+    15/15 deliberate damages detected, 2027-01-01)
+[x] Phase 0 live Terraform drift check (human-executed, 2027-01-01): four states, NO CHANGES
+[x] Phase 0 live Verify action (human-executed, 2027-01-01): 12/12 checks PASS
+[x] Hardcoded infrastructure identifier audit (read-only, 2027-01-01)
+[x] Phase 0.5 live Vault recovery material and n8n backup (human-executed, 2027-01-01): verified and restored
+[-] Phase 0 remaining live read-only verification: Vault configuration (a new Vault is built instead)
+[x] Phase 0.5 live encrypted backup and local restore test (human-executed, 2027-01-01; 27 files, 0 checksum
+    mismatches; attempt 1 was INCOMPLETE because of a script defect, fixed)
+[x] Phase 1 state separation (human-executed, 2027-01-01): 65 resources persistent; Drift zero changes in five roots;
+    Verify 12/12 PASS; API URL unchanged; offline tests 67/67 PASS
+[x] Phase 2 live Vault backup and isolated restore test (human-executed, 2027-01-01): PASS
+[x] Phase 2 live Vault root disk snapshot (human-executed, 2027-01-01): completed and encrypted
+[x] Phase 2 live persistent EBS volume (human-executed, 2027-01-01): created and attached, server unchanged
+[x] Phase 2 live migration precheck (human-executed, 2027-01-02): PASS, nothing migrated yet
+[-] Phase 2 Vault persistence: CANCELLED before the migration; code and offline tests done 2027-01-01 (87 Pester, 51 storage, network isolation,
+    127 Ansible tasks against the installed modules);
+    removed together with step B
+[-] Phases 3-8 of the old plan: replaced by steps A to E (implementation-plan.txt REVISED REQUIREMENTS)
+[x] A. Down and Inventory: code and 15 offline tests with a simulated AWS account (2027-01-02)
+[x] A. Live Inventory and Down -PlanOnly (human-executed, 2027-01-02): PASS after one fixed attempt; vault 19, prod 74,
+    persistent 66 planned deletions, nothing changed
+[x] B. Up: state bucket and infrastructure from zero, ownership check before every deletion: code and offline tests
+    (2027-01-02; Pester 98/98; Terraform references checked)
+[x] C. Up: new Vault, database roles, restore from backup: code and offline tests (2027-01-02; fake Vault 8/8 groups)
+[x] D. Up: application, CI/CD check, monitoring and n8n access without manual edits: code and offline tests
+    (2027-01-02; migration runner 6/6, 106 Ansible tasks); everything live is part of step E
+[x] Isolated database restore, Vault setup and n8n credential renewal with real PostgreSQL 17, Vault 2.2.3 and n8n 3.7.6
+    (2027-01-02; temporary containers, invented data): PASS
+[x] Terraform validate for bootstrap/remote-state and prod-addons (human-executed, 2027-01-02): PASS
+[x] Fresh offline backup before Down (human-executed, 2027-01-02): PASS, 20270102144834, 28 files, 0 mismatches
+[x] Up creates a new Vault certificate authority; no dependency on the old passphrase: code and offline tests
+    (2027-01-02; Pester 110/110, isolated Vault test PASS; playbook run is part of step E)
+[x] Down deletes log group RDSOSMetrics after an ownership check, also without Terraform states: code and offline tests
+    (2027-01-02; Pester 118/118)
+[x] E. Live Down (human-executed, 2027-01-02): final inventory of record 20270102163517-teardown has no billable project
+    resource; three KMS keys are deleted by AWS on 2027-02-01
+[x] E. Live cleanup of log group RDSOSMetrics (human-executed, 2027-01-02): RESTONEX-DOWN-PASS, nothing left to delete
+[x] Up keeps the cluster access when the public address changes, and continues an interrupted run: code and offline tests
+    (2027-01-02; Pester 127/127)
+[x] Up builds, tests, scans and pushes new images, applies pending migrations, checks the digest of every pod, always shows
+    the website address, and renews the n8n access in a UTF-8 terminal: code and offline tests (2027-01-02; Pester 144/144, migration runner 14/14, all gates
+    with real images, n8n 10/10)
+[ ] E. Live Up, Verify and second Down plan (separate approval): attempts 1 and 2 stopped on 2027-01-02, to be continued
+
+===================================================================================================
+
 VERIFICATION GAPS (recorded 2026-11-18)
 - The original detailed F01/F02 records were in a Git-ignored version of docs/implementation-plan.txt and are
   NOT recoverable. The F01/F02 records were rebuilt from code, Git history, README.md, docs/api-endpoints.txt and

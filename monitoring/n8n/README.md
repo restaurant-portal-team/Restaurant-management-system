@@ -38,7 +38,8 @@ API Gateway → CloudWatch Logs → Security Router Lambda
 - Polling interval: 30 seconds.
 - Production concurrency limit: 1.
 - Workflow timeout: 90 seconds.
-- Temporary AWS credentials expire after four hours.
+- Temporary AWS credentials expire after four hours. `scripts/restonex.ps1 -Action Up` renews them.
+- Up does not publish the workflow. Check in n8n that it is published, otherwise no alert is processed.
 - Docker must remain running for automated monitoring.
 - Unpublish the workflow when monitoring is not required.
 

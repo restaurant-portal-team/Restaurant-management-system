@@ -10,8 +10,15 @@ data "terraform_remote_state" "prod" {
 
 provider "helm" {
   kubernetes = {
-    config_path    = pathexpand("~/.kube/config")
-    config_context = "arn:aws:eks:us-east-2:139172076745:cluster/${data.terraform_remote_state.prod.outputs.eks_cluster_name}"
+    host                   = data.terraform_remote_state.prod.outputs.eks_cluster_endpoint
+    cluster_ca_certificate = base64decode(data.terraform_remote_state.prod.outputs.eks_cluster_ca_data)
+
+    # A short-lived token of the current AWS identity; no kubeconfig and no stored credential.
+    exec = {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--region", "us-east-2", "--cluster-name", data.terraform_remote_state.prod.outputs.eks_cluster_name]
+    }
   }
 }
 

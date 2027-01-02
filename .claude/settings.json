@@ -2,14 +2,30 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "deny": [
-      "Edit(/terraform/**)",
-      "Read(/terraform/**)",
+      "Edit(/terraform/environments/prod/security/**)",
+      "Edit(/terraform/**/*.tfstate*)",
+      "Edit(/terraform/**/*.tfvars*)",
+      "Edit(/terraform/**/*.tfplan)",
+      "Edit(/terraform/**/*.plan)",
+      "Edit(/terraform/**/.terraform/**)",
+      "Edit(/terraform/**/.terraform.lock.hcl)",
+      "Read(/terraform/**/*.tfstate*)",
+      "Read(/terraform/**/*.tfvars*)",
+      "Read(/terraform/**/*.tfplan)",
+      "Read(/terraform/**/*.plan)",
+      "Read(/terraform/**/.terraform/**)",
+      "Read(/vault-secrets/**)",
+      "Read(/**/.vault-token)",
+      "Read(/**/.env*)",
+      "Read(/**/*.pem)",
+      "Read(/**/*.key)",
       "Edit(/.claude/**)",
       "Edit(/CLAUDE.md)",
       "Edit(/.gitignore)",
 
       "Read(~/.aws/**)",
       "Read(//c/vault-config/**)",
+      
 
       "Bash(terraform *)",
       "Bash(terraform.exe *)",

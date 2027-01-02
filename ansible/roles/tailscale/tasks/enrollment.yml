@@ -8,6 +8,12 @@
   register: tailscale_status_result
   changed_when: false
   failed_when: tailscale_status_result.stdout | trim | length == 0
+  # A restored identity needs a moment to reconnect; enrollment must not start in between.
+  until: >-
+    (tailscale_status_result.stdout | default('{}', true) | from_json).BackendState
+    | default('') in ['Running', 'NeedsLogin']
+  retries: 20
+  delay: 3
   no_log: true
 
 - name: Parse Tailscale connection status

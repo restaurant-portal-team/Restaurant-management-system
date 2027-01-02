@@ -3,7 +3,8 @@
   ansible.builtin.assert:
     that:
       - vault_api_token | length > 0
-    fail_msg: "VAULT_TOKEN environment variable is required."
+      - vault_api_addr is match('^https://')
+    fail_msg: "The environment variables VAULT_TOKEN and VAULT_ADDR are required."
   no_log: true
 
 - name: Verify Vault CA certificate exists

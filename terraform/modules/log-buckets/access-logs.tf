@@ -13,6 +13,10 @@ resource "aws_s3_bucket" "access_logs" {
     ManagedBy   = "Terraform"
     Component   = "S3AccessLogs"
   }
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "access_logs" {

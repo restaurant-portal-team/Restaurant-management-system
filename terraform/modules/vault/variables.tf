@@ -14,8 +14,9 @@ variable "vpc_cidr" {
   type = string
 }
 
-variable "subnet_id" {
-  type = string
+variable "private_subnet_ids" {
+  description = "Private subnets; the one that contains private_ip is used"
+  type        = list(string)
 }
 
 variable "private_ip" {
@@ -30,4 +31,9 @@ variable "instance_type" {
 variable "root_volume_size" {
   type    = number
   default = 20
+}
+
+variable "kms_key_arn" {
+  description = "Auto-unseal key"
+  type        = string
 }

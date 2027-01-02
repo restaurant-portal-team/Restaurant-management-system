@@ -39,3 +39,8 @@ variable "private_subnets" {
     availability_zone = string
   }))
 }
+
+variable "flow_logs_bucket_arn" {
+  description = "Persistent S3 bucket that receives VPC flow logs"
+  type        = string
+}

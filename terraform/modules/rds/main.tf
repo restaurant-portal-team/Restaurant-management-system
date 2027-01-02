@@ -14,21 +14,6 @@ resource "aws_db_subnet_group" "database" {
   }
 }
 
-resource "aws_cloudwatch_log_group" "database" {
-  for_each = toset(["postgresql", "upgrade"])
-
-  name              = "/aws/rds/instance/${local.identifier}/${each.key}"
-  retention_in_days = 365
-  kms_key_id        = aws_kms_key.database_logs.arn
-
-  tags = {
-    Project     = var.project_name
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-    Component   = "DatabaseLogs"
-  }
-}
-
 resource "aws_db_instance" "postgres" {
   #checkov:skip=CKV_AWS_157:Initial cost-controlled Single-AZ deployment; Multi-AZ required when high availability is needed.
   #checkov:skip=CKV_AWS_161:Vault-managed database credentials are used; IAM authentication introduces additional memory overhead.
@@ -78,7 +63,7 @@ resource "aws_db_instance" "postgres" {
   database_insights_mode                = "standard"
   performance_insights_enabled          = true
   performance_insights_retention_period = 7
-  performance_insights_kms_key_id       = aws_kms_key.database_logs.arn
+  performance_insights_kms_key_id       = var.logs_kms_key_arn
 
   iam_database_authentication_enabled = false
 
@@ -88,7 +73,6 @@ resource "aws_db_instance" "postgres" {
   ]
 
   depends_on = [
-    aws_cloudwatch_log_group.database,
     aws_iam_role_policy_attachment.enhanced_monitoring
   ]
 

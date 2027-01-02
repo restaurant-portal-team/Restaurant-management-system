@@ -13,7 +13,7 @@ function vaultRequest(path, method, body, token) {
     if (token) headers['X-Vault-Token'] = token;
 
     const req = https.request(
-      `https://10.0.11.50:8200/v1/${path}`,
+      `${process.env.VAULT_ADDR}/v1/${path}`,
       {
         method,
         headers,
@@ -98,7 +98,7 @@ async function main() {
   }
 
   const client = new Client({
-    host: 'restaurant-prod-postgres.crs6844yiw68.us-east-2.rds.amazonaws.com',
+    host: process.env.DB_HOST,
     port: 5432,
     database: 'restaurant_prod',
     user: credentials.username,

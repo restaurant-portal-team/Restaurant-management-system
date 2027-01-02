@@ -1,6 +1,4 @@
 resource "aws_s3_bucket_cors_configuration" "private_images" {
-  count = length(var.image_upload_allowed_origins) > 0 ? 1 : 0
-
   bucket = aws_s3_bucket.images["private"].id
 
   cors_rule {

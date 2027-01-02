@@ -922,3 +922,75 @@ Requirements:
 - Independently verify both themes using browser automation.
 
 Do not perform an unrelated website-wide redesign inside a feature phase. Remaining existing theme inconsistencies are audited and corrected during the dedicated UI/UX modernization phase; record any inconsistency discovered meanwhile for that phase.
+
+## Infrastructure Reproducibility Phase — Human Approved Read-Only Exception
+
+The human infrastructure owner explicitly authorizes Claude to perform
+a read-only audit of non-sensitive Terraform, Ansible, Kubernetes,
+Docker, CI/CD, Vault configuration and monitoring source files for
+the Restonex infrastructure reproducibility phase.
+
+This exception overrides conflicting read-only inspection restrictions
+in previous phases only for this audit.
+
+Claude must:
+- Inspect non-sensitive infrastructure source code.
+- Identify hardcoded values and deployment dependencies.
+- Prepare an automated deployment and disaster recovery proposal.
+- Identify persistent and recreatable resources.
+- Wait for explicit human approval before implementation.
+
+Claude must not:
+- Modify infrastructure or deployment files during this audit.
+- Read credentials, secrets, sensitive variable files, Terraform
+  state, saved plans or private keys.
+- Execute Terraform, AWS, Vault, Kubernetes or Ansible commands.
+- Create, modify or delete live infrastructure.
+- Commit or push changes.
+- Bypass any security permission rule.
+
+All live infrastructure execution remains exclusively human-owned.
+
+## Phase 1 State Separation — Human Approved Edit Exception
+
+Only for Phase 1, Claude may create and edit `.tf` files in
+terraform/environments/{persistent,prod,vault}
+and terraform/modules.
+
+This overrides conflicting Terraform edit restrictions
+for this phase only.
+
+Claude must not run Terraform, AWS or Git commands,
+read or edit state, tfvars or plans, or migrate state.
+
+The human executes the migration after separate approval.
+This exception ends when Phase 1 is completed.
+
+## Phase 2 Vault Persistence — Human Approved Edit Exception
+
+Only for Phase 2, Claude may create and edit `.tf` files in
+terraform/environments/{persistent,vault} and terraform/modules/vault,
+and non-secret files in ansible/playbooks and ansible/roles.
+
+This overrides conflicting Terraform and Ansible edit restrictions
+for this phase only.
+
+Claude must not run Terraform, AWS, Vault, Ansible or Git commands,
+or read or edit state, tfvars, plans, keys or secrets.
+
+The human executes every live step after separate approval.
+This exception ends when Phase 2 is completed.
+
+## Rebuild Phase — Human Approved Edit Exception
+
+Only for the Rebuild Phase, Claude may create and edit non-secret files in
+terraform/, ansible/, kubernetes/, monitoring/n8n/, database/provisioning/
+and .github/workflows/ci.yml.
+
+This overrides conflicting edit restrictions for this phase only.
+
+Claude must not run Terraform, AWS, Vault, Kubernetes, Helm, Ansible or Git
+commands, or read or edit state, tfvars, plans, keys or secrets.
+
+The human executes every live step after separate approval.
+This exception ends when the Rebuild Phase is completed.

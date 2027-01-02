@@ -36,7 +36,7 @@ resource "aws_iam_role" "load_balancer_controller" {
           StringEquals = {
             "aws:RequestTag/kubernetes-namespace"       = "kube-system"
             "aws:RequestTag/kubernetes-service-account" = "aws-load-balancer-controller"
-            "aws:RequestTag/eks-cluster-arn"            = data.aws_eks_cluster.workload.arn
+            "aws:RequestTag/eks-cluster-arn"            = module.eks.cluster_arn
           }
         }
       }

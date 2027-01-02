@@ -5,7 +5,18 @@ const { createRequire } = require('node:module');
 
 const { Client } = createRequire('/app/package.json')('pg');
 
-const host = 'restaurant-prod-postgres.crs6844yiw68.us-east-2.rds.amazonaws.com';
+// Set by scripts/restonex.ps1 from Terraform outputs through the ConfigMap restaurant-runtime.
+const VAULT_ADDR = process.env.VAULT_ADDR ?? '';
+const DB_HOST = process.env.DB_HOST ?? '';
+
+if (
+  !/^https:\/\/[0-9.]+:8200$/.test(VAULT_ADDR) ||
+  !/^[a-z0-9.-]+\.rds\.amazonaws\.com$/.test(DB_HOST)
+) {
+  console.error('FAIL: INVALID_RUNTIME_ADDRESSES');
+  process.exit(1);
+}
+const host = DB_HOST;
 const database = 'restaurant_prod';
 const username = 'restaurant_migrator';
 
@@ -18,7 +29,7 @@ function vaultRequest(path, method, body, token) {
     if (token) headers['X-Vault-Token'] = token;
 
     const req = https.request(
-      `https://10.0.11.50:8200/v1/${path}`,
+      `${VAULT_ADDR}/v1/${path}`,
       {
         method,
         headers,
@@ -59,6 +70,37 @@ function vaultRequest(path, method, body, token) {
   });
 }
 
+function prisma(operation, env) {
+  const result = spawnSync(
+    process.execPath,
+    ['/app/node_modules/prisma/build/index.js', 'migrate', operation],
+    { cwd: '/app', env, encoding: 'utf8', ...(operation === 'status' && { timeout: 90000 }) },
+  );
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+
+  return { ok: !result.error && result.status === 0, status: result.status, output };
+}
+
+// Only the error code is reported: Prisma output can contain the database address.
+function failure(text, { status, output }) {
+  const code = output.match(/\bP\d{4}\b/)?.[0] ?? 'unknown';
+  return new Error(`${text}: exit=${status}, code=${code}`);
+}
+
+// Returns the names of the applied migrations. A failed or rolled back migration always stops.
+async function readHistory(client) {
+  const { rows } = await client.query(`
+    SELECT migration_name, finished_at, rolled_back_at
+    FROM public._prisma_migrations
+  `);
+
+  if (rows.some((row) => !row.finished_at || row.rolled_back_at)) {
+    throw new Error('The migration history contains an unfinished migration');
+  }
+
+  return rows.map((row) => row.migration_name).sort();
+}
+
 async function main() {
   if (fs.existsSync('/app/.env.migrate')) {
     throw new Error('Unexpected migration environment file');
@@ -66,9 +108,27 @@ async function main() {
 
   const mode = process.argv[2];
 
-  if (!['preflight', 'deploy'].includes(mode)) {
+  // restored: the database must already contain tables, so lost data is never mistaken for a new database.
+  const source = process.argv[3];
+
+  if (
+    !['preflight', 'deploy'].includes(mode) ||
+    !['restored', 'empty'].includes(source)
+  ) {
     throw new Error('Invalid migration mode');
   }
+
+  const names = fs
+    .readdirSync('/app/prisma/migrations', { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
+  if (names.length === 0) {
+    throw new Error('The image contains no migrations');
+  }
+
+  let pending = names;
 
   // Vault authentication
 
@@ -162,35 +222,41 @@ async function main() {
     console.log('Database timezone:', identity.timezone);
 
     const objects = await client.query(`
-      SELECT count(*)::integer AS total
+      SELECT
+        count(*)::integer AS total,
+        count(*) FILTER (WHERE c.relname = '_prisma_migrations')::integer AS history
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public'
         AND c.relkind IN ('r', 'p', 'S', 'v', 'm', 'f')
     `);
 
-    if (objects.rows[0].total !== 0) {
-      throw new Error('Production schema is not empty');
+    const { total, history } = objects.rows[0];
+
+    if (total === 0 && source === 'restored') {
+      throw new Error('Production schema is empty');
     }
 
-    console.log('PASS: Production schema is empty');
+    if (total > 0 && history !== 1) {
+      throw new Error('The database has tables but no migration history');
+    }
+
+    if (total > 0) {
+      const applied = await readHistory(client);
+
+      // The history must be the beginning of the list in this image: an older image is never used on a newer database.
+      if (JSON.stringify(applied) !== JSON.stringify(names.slice(0, applied.length))) {
+        throw new Error('The database history does not belong to this image');
+      }
+
+      pending = names.slice(applied.length);
+    }
+
+    console.log(`PASS: ${names.length - pending.length} migration(s) applied, ${pending.length} pending`);
+    for (const name of pending) console.log(`  pending: ${name}`);
   } finally {
     await client.end();
   }
-
-  // Verify migration files
-
-  const migrations = fs
-    .readdirSync('/app/prisma/migrations', {
-      withFileTypes: true,
-    })
-    .filter((entry) => entry.isDirectory());
-
-  if (migrations.length !== 8) {
-    throw new Error('Unexpected migration count');
-  }
-
-  console.log('PASS: Eight migration directories found');
 
   // Configure Prisma migration credentials in memory
 
@@ -210,95 +276,35 @@ async function main() {
   delete env.SHADOW_DATABASE_URL;
   delete env.DATABASE_URL;
 
-  // Read-only Prisma migration status check
-
-  const status = spawnSync(
-    process.execPath,
-    [
-      '/app/node_modules/prisma/build/index.js',
-      'migrate',
-      'status',
-    ],
-    {
-      cwd: '/app',
-      env,
-      encoding: 'utf8',
-      timeout: 90000,
-    },
-  );
-
-  const output = `${status.stdout ?? ''}\n${status.stderr ?? ''}`;
+  const before = prisma('status', env);
 
   if (
-    !status.error &&
-    status.status === 1 &&
-    /8 migrations found/i.test(output) &&
-    /not yet been applied|not been applied|not managed by Prisma Migrate/i.test(output)
+    pending.length === 0
+      ? !before.ok
+      : before.status !== 1 ||
+        !/not yet been applied|not been applied|not managed by Prisma Migrate/i.test(before.output)
   ) {
-    console.log('PASS: Prisma confirms pending initial migrations');
-  } else {
-    const code = output.match(/\bP\d{4}\b/)?.[0] ?? 'unknown';
-
-    throw new Error(
-      `Unexpected Prisma status: exit=${status.status}, code=${code}`,
-    );
+    throw failure('Unexpected Prisma status', before);
   }
 
-  console.log('PRODUCTION-MIGRATION-PREFLIGHT-PASS');
+  console.log('PASS: Prisma confirms the migration status');
 
-  // Stop here when running in preflight mode
-
-  if (mode === 'preflight') return;
-
-  // Apply production migrations
-
-  console.log('Applying production migrations...');
-
-  const deploy = spawnSync(
-    process.execPath,
-    [
-      '/app/node_modules/prisma/build/index.js',
-      'migrate',
-      'deploy',
-    ],
-    {
-      cwd: '/app',
-      env,
-      encoding: 'utf8',
-    },
-  );
-
-  if (deploy.error || deploy.status !== 0) {
-    const output = `${deploy.stdout ?? ''}\n${deploy.stderr ?? ''}`;
-    const code = output.match(/\bP\d{4}\b/)?.[0] ?? 'unknown';
-
-    throw new Error(
-      `Migration deployment failed: exit=${deploy.status}, code=${code}`,
-    );
+  if (mode === 'preflight') {
+    console.log('PRODUCTION-MIGRATION-PREFLIGHT-PASS');
+    return;
   }
 
-  console.log('PASS: Prisma migrate deploy');
+  if (pending.length > 0) {
+    console.log(`Applying ${pending.length} migration(s)...`);
 
-  // Verify Prisma migration status after deployment
+    const deploy = prisma('deploy', env);
+    if (!deploy.ok) throw failure('Migration deployment failed', deploy);
 
-  const finalStatus = spawnSync(
-    process.execPath,
-    [
-      '/app/node_modules/prisma/build/index.js',
-      'migrate',
-      'status',
-    ],
-    {
-      cwd: '/app',
-      env,
-      encoding: 'utf8',
-      timeout: 90000,
-    },
-  );
-
-  if (finalStatus.error || finalStatus.status !== 0) {
-    throw new Error('Post-migration status verification failed');
+    console.log('PASS: Prisma migrate deploy');
   }
+
+  const after = prisma('status', env);
+  if (!after.ok) throw failure('Post-migration status verification failed', after);
 
   console.log('PASS: Prisma migration status is up to date');
 
@@ -320,30 +326,11 @@ async function main() {
   try {
     await verifier.connect();
 
-    const applied = await verifier.query(`
-      SELECT migration_name, finished_at, rolled_back_at
-      FROM public._prisma_migrations
-    `);
-
-    const expectedNames = migrations
-      .map((entry) => entry.name)
-      .sort();
-
-    const appliedNames = applied.rows
-      .map((row) => row.migration_name)
-      .sort();
-
-    if (
-      applied.rows.length !== 8 ||
-      JSON.stringify(expectedNames) !== JSON.stringify(appliedNames) ||
-      applied.rows.some(
-        (row) => !row.finished_at || row.rolled_back_at
-      )
-    ) {
+    if (JSON.stringify(await readHistory(verifier)) !== JSON.stringify(names)) {
       throw new Error('Migration history verification failed');
     }
 
-    console.log('PASS: All eight migrations successfully applied');
+    console.log(`PASS: All ${names.length} migrations successfully applied`);
   } finally {
     await verifier.end();
   }

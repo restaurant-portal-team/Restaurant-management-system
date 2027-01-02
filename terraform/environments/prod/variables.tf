@@ -40,12 +40,6 @@ variable "enable_nat_gateway" {
   default     = false
 }
 
-variable "image_upload_allowed_origins" {
-  description = "Approved frontend origins for image uploads"
-  type        = set(string)
-  default     = []
-}
-
 variable "enable_ecr_vpc_endpoints" {
   description = "Enable private ECR interface endpoints"
   type        = bool

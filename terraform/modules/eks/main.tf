@@ -9,14 +9,6 @@ locals {
   }
 }
 
-resource "aws_cloudwatch_log_group" "cluster" {
-  name              = "/aws/eks/${local.cluster_name}/cluster"
-  retention_in_days = 365
-  kms_key_id        = aws_kms_key.cluster.arn
-
-  tags = local.tags
-}
-
 resource "aws_eks_cluster" "main" {
   #checkov:skip=CKV_AWS_39:Public API endpoint required for administrator access from approved IPv4 /32 addresses; private endpoint is also enabled.
   #checkov:skip=CKV_AWS_339:Kubernetes 1.37 verified through AWS EKS API as STANDARD_SUPPORT until 2027-12-01. Installed Checkov policy does not accept this version.
@@ -41,7 +33,7 @@ resource "aws_eks_cluster" "main" {
 
   encryption_config {
     provider {
-      key_arn = aws_kms_key.cluster.arn
+      key_arn = var.kms_key_arn
     }
 
     resources = ["secrets"]
@@ -60,8 +52,7 @@ resource "aws_eks_cluster" "main" {
   ]
 
   depends_on = [
-    aws_iam_role_policy_attachment.cluster,
-    aws_cloudwatch_log_group.cluster
+    aws_iam_role_policy_attachment.cluster
   ]
 
   tags = local.tags

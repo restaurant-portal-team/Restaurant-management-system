@@ -35,7 +35,7 @@ resource "aws_iam_role_policy" "vault_kms" {
           "kms:Decrypt",
           "kms:DescribeKey"
         ]
-        Resource = aws_kms_key.vault.arn
+        Resource = var.kms_key_arn
       }
     ]
   })

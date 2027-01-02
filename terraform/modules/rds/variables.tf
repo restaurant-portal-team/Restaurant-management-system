@@ -23,3 +23,8 @@ variable "database_name" {
   type    = string
   default = "restaurant_prod"
 }
+
+variable "logs_kms_key_arn" {
+  description = "Persistent KMS key for PostgreSQL logs and Performance Insights"
+  type        = string
+}

@@ -1,6 +1,6 @@
 locals {
   cd_name       = "restaurant-${var.environment}-eks-deploy"
-  cd_account_id = data.aws_caller_identity.github_publisher.account_id
+  cd_account_id = data.aws_caller_identity.current.account_id
 
 
   cd_tags = {
@@ -95,7 +95,7 @@ resource "aws_iam_role_policy" "cd" {
           "logs:PutLogEvents"
         ]
 
-        Resource = "${aws_cloudwatch_log_group.cd_lambda.arn}:*"
+        Resource = "${local.persistent.cd_log_group_arn}:*"
       },
       {
         Sid    = "LambdaVpcNetworkAccess"

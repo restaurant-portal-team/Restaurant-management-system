@@ -1,4 +1,17 @@
 ---
+# The Linux controller keeps its own Terraform metadata; this refreshes it after module changes.
+- name: Prepare Terraform for reading outputs
+  ansible.builtin.command:
+    argv:
+      - terraform
+      - "-chdir={{ playbook_dir }}/../../terraform/environments/vault"
+      - init
+      - -input=false
+      - -lockfile=readonly
+  environment:
+    TF_DATA_DIR: "{{ lookup('env', 'HOME') }}/.terraform-data/restaurant/vault"
+  changed_when: false
+
 - name: Read Vault infrastructure Terraform outputs
   ansible.builtin.command:
     argv:

@@ -34,15 +34,15 @@ output "s3_vpc_endpoint_id" {
 }
 
 output "public_images_bucket_name" {
-  value = module.s3.public_bucket_name
+  value = local.persistent.public_images_bucket_name
 }
 
 output "private_images_bucket_name" {
-  value = module.s3.private_bucket_name
+  value = local.persistent.private_images_bucket_name
 }
 
 output "application_images_policy_arn" {
-  value = module.s3.application_images_policy_arn
+  value = local.persistent.application_images_policy_arn
 }
 
 output "rds_identifier" {
@@ -74,15 +74,15 @@ output "rds_master_secret_arn" {
 }
 
 output "ecr_frontend_repository_url" {
-  value = module.ecr.repository_urls["frontend"]
+  value = local.persistent.ecr_repository_urls["frontend"]
 }
 
 output "ecr_backend_repository_url" {
-  value = module.ecr.repository_urls["backend"]
+  value = local.persistent.ecr_repository_urls["backend"]
 }
 
 output "ecr_repository_arns" {
-  value = module.ecr.repository_arns
+  value = local.persistent.ecr_repository_arns
 }
 
 output "ecr_vpc_endpoint_ids" {
@@ -95,6 +95,14 @@ output "eks_cluster_name" {
 
 output "eks_cluster_endpoint" {
   value = module.eks.cluster_endpoint
+}
+
+output "eks_cluster_ca_data" {
+  value = module.eks.cluster_ca_data
+}
+
+output "eks_oidc_issuer" {
+  value = module.eks.oidc_issuer
 }
 
 output "eks_cluster_security_group_id" {
@@ -121,4 +129,12 @@ output "backend_iam_role_arn" {
 output "backend_pod_identity_association_id" {
   description = "Backend EKS Pod Identity association ID"
   value       = aws_eks_pod_identity_association.backend.association_id
+}
+
+output "security_alerts_queue_url" {
+  value = local.persistent.security_alerts_queue_url
+}
+
+output "github_ecr_publisher_role_arn" {
+  value = local.persistent.github_ecr_publisher_role_arn
 }

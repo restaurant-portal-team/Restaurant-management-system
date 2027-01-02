@@ -1,7 +1,3 @@
-data "aws_eks_cluster" "workload" {
-  name = module.eks.cluster_name
-}
-
 resource "aws_iam_role" "backend" {
   name = "restaurant-${var.environment}-backend-role"
 
@@ -26,7 +22,7 @@ resource "aws_iam_role" "backend" {
           StringEquals = {
             "aws:RequestTag/kubernetes-namespace"       = "restaurant-prod"
             "aws:RequestTag/kubernetes-service-account" = "restaurant-backend"
-            "aws:RequestTag/eks-cluster-arn"            = data.aws_eks_cluster.workload.arn
+            "aws:RequestTag/eks-cluster-arn"            = module.eks.cluster_arn
           }
         }
       }
@@ -43,7 +39,7 @@ resource "aws_iam_role" "backend" {
 
 resource "aws_iam_role_policy_attachment" "backend_images" {
   role       = aws_iam_role.backend.name
-  policy_arn = module.s3.application_images_policy_arn
+  policy_arn = local.persistent.application_images_policy_arn
 }
 
 resource "aws_eks_pod_identity_association" "backend" {

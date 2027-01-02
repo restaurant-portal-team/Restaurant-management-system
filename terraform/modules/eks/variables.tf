@@ -44,3 +44,8 @@ variable "node_instance_type" {
   type    = string
   default = "m7i-flex.large"
 }
+
+variable "kms_key_arn" {
+  description = "Persistent KMS key for Kubernetes secrets and control plane logs"
+  type        = string
+}

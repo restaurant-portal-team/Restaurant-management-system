@@ -19,10 +19,23 @@ spec:
 
   containers:
     - name: privilege-check
-      image: 139172076745.dkr.ecr.us-east-2.amazonaws.com/restaurant-prod-backend@sha256:a471a4f09956ccaf01a3e304dffa6071a825e02688b904a04758b34c082a131a
+      image: RESTONEX_MIGRATION_IMAGE
 
       args:
         - /test/prod-privilege-check.cjs
+
+      env:
+        - name: VAULT_ADDR
+          valueFrom:
+            configMapKeyRef:
+              name: restaurant-runtime
+              key: VAULT_ADDR
+
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: restaurant-runtime
+              key: DB_HOST
 
       securityContext:
         allowPrivilegeEscalation: false

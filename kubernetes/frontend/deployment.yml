@@ -48,7 +48,7 @@ spec:
 
       containers:
         - name: frontend
-          image: 139172076745.dkr.ecr.us-east-2.amazonaws.com/restaurant-prod-frontend@sha256:8e371655e60a9280c5f1844f617de864c85416211f12801c3b0becbfcea27f3e
+          image: RESTONEX_FRONTEND_IMAGE
 
           imagePullPolicy: IfNotPresent
 

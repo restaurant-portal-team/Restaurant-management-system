@@ -21,4 +21,8 @@ resource "aws_ecr_repository" "images" {
     ManagedBy   = "Terraform"
     Component   = each.key
   }
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }

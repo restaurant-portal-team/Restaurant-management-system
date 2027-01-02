@@ -10,7 +10,7 @@ resource "aws_iam_role" "github_deployer" {
         Effect = "Allow"
 
         Principal = {
-          Federated = aws_iam_openid_connect_provider.github.arn
+          Federated = local.persistent.github_oidc_provider_arn
         }
 
         Action = "sts:AssumeRoleWithWebIdentity"

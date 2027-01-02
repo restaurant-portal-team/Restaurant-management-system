@@ -3670,6 +3670,306 @@ GATE 6 CLOSEOUT (2026-12-26; documentation only - no application code, database,
   STATUS: COMPLETED 2026-12-26 (application-side scope). Next: human Git integration and final roadmap acceptance.
 COMMIT RECOMMENDATION: docs(mp6): close final integration and security verification
 
+INFRASTRUCTURE REPRODUCIBILITY PHASE | One-command teardown and recreation (human-owned execution)
+STATUS: PROCESSING. Plan v3 approved for read-only Phase 0; code increment 1 approved 2027-01-01.
+INCREMENT 1 SCOPE: new files scripts/restonex.ps1, scripts/lib/offline-backup.sh, scripts/tests/restonex.Tests.ps1 and
+  the two tracking documents only. No application, Terraform, Kubernetes, Ansible or CI file changed. No API change.
+BEHAVIOR: Verify (read-only checks and credit report); Drift (plans every root with locking on, never applies, gives
+  prod the current administrator address, prints actions and addresses only); RefreshAdminIp (two agreeing HTTPS sources, /32 only, no plan
+  when unchanged, saved plan may change only the EKS public_access_cidrs, typed confirmation, live check, state locking
+  on); Backup -OfflineOnly (AES-256 encrypted database, S3, release images and Terraform states, local restore
+  comparison, INCOMPLETE manifest until everything passes). Down, Up and Recovery refuse to run.
+VERIFICATION (Claude, 2027-01-01, Windows PowerShell 5.1, offline): Pester 44/44 PASS (32 mocked unit tests; 12 worker
+  tests with real Git Bash and GPG and fake aws/terraform/docker/PostgreSQL programs); PowerShell parse and bash -n
+  PASS; Down/Up/Recovery refusal exit 1.
+SECURITY: secrets pass only through the child process environment and never appear on a command line (tested);
+  0.0.0.0/0, private and non-/32 addresses, unrelated plan changes and backups inside the repository are rejected.
+BLOCKED (2027-01-01): the approved temporary PostgreSQL 17 test server was not created, because a Windows Application
+  Control policy blocks initdb.exe. The policy was not bypassed; no server was started.
+ISOLATED DATABASE TEST (human-approved, 2027-01-01): temporary postgres:17 container (17.12, 127.0.0.1 only, in-memory
+  data, fake data, production role model, 8 migrations). Real pg_dump, pg_restore, TLS verify-full and GPG: 28 checks
+  equal after restore, also with a write committed during the backup; wrong TLS host name rejected; 15/15 deliberate
+  damages detected. Finding fixed: schema and default privileges were missing from the comparison. Container removed;
+  other containers, volumes and images unchanged.
+FIX (2027-01-01): the first live Drift run stopped before Terraform because api.ipify.org closes connections from the
+  .NET client of Windows PowerShell 5.1. Both sources are now read with the Windows curl.exe (HTTPS only, certificates
+  verified, no redirects); live IP discovery PASS.
+LIVE DRIFT (human-executed, 2027-01-01): PASS - bootstrap/remote-state, prod, vault and prod-addons all NO CHANGES; the
+  old tfvars address did not revert the EKS administrator CIDR.
+RESTORE TEST LOCATION (2027-01-01): moved from the local PostgreSQL service to a temporary in-memory postgres:17
+  container on 127.0.0.1, removed right after the comparison; the isolated test above was repeated with it (PASS).
+  Verify also checks snapshots, the Vault disk, failed security alerts and unused billable resources.
+LIVE VERIFY (human-executed, 2027-01-01): PASS 12/12. Live offline backup approved by the human the same day.
+LIVE BACKUP ATTEMPT 1 (human-executed, 2027-01-01): INCOMPLETE. Database dump, encryption, restore comparison and 13 S3
+  objects PASS; stopped at the prod Terraform state. Cause: script defect - "grep -q" closed the pipe early, so GPG
+  failed on a large state. The old check also accepted a truncated state. Fixed: the complete decrypted state is parsed
+  as JSON (version, serial, lineage, non-empty resources) with a fixed error message that never quotes state content;
+  the image archive check reads to the end too. Regression tests failed on the old code and pass on the new code.
+LIVE BACKUP ATTEMPT 2 (human-executed, 2027-01-01): COMPLETE, restore test PASS (folder 20270101104935). Manifest checked
+  independently: 27 encrypted files, 0 checksum mismatches, no unencrypted file (2 database, 14 S3 incl. index, 8
+  Terraform, 3 images). A second copy on another device is still the human's task.
+RECOVERY MATERIAL BACKUP (code ready, live run pending): Backup -RecoveryMaterial encrypts the given Vault recovery files
+  and the n8n volume; n8n stops briefly because its SQLite database uses a write-ahead log, always restarts, and the
+  copy is restored into an isolated in-memory container (file digest, integrity, encryption key, row counts).
+REVISED REQUIREMENTS (human decision, 2027-01-02): SUPERSEDE the persistence goals of the records below.
+  Nothing in AWS has to survive a teardown: not the API URL, resource IDs, Vault identity, demo data or the state bucket.
+  The Vault storage migration is CANCELLED and was never executed. Verified offline backups are kept.
+  Phases 2 to 8 below are replaced by:
+  A. Down (scripts/lib/teardown.ps1): code and offline tests done. Order: database, cluster nodes, load balancer, Terraform
+     roots vault, prod, persistent, leftovers, state bucket. prevent_destroy stays in the repository; only a private copy
+     without it is used after the typed confirmation. An interrupted run continues with the same command. It needs a
+     restored offline backup from the last 24 hours, or -DiscardData. It stops when another project uses the state
+     bucket or the GitHub identity provider, and deletes only resources with the project tag or name prefix.
+     States are saved encrypted before the first deletion. -Action Inventory lists billable, free, pending (KMS keys wait
+     30 days without charge) and unclear resources.
+  B. Up, infrastructure: state bucket created first with a name that is unique for the account; root "persistent" stays as the
+     first layer (API, images, registry, keys, logs) but without prevent_destroy, EBS volume and removed blocks; the private
+     load balancer is managed by Terraform, because prod cannot be planned today without an existing one.
+  C. Up, Vault and database: new CA, Vault initialisation, recovery keys encrypted locally, root token revoked, login
+     methods, policies, database engine, new database roles; restore from backup or migrations plus first owner.
+  D. Up, application: manifests, Vault supervisor and jobs receive endpoint, addresses, subnets and URL from Terraform
+     outputs; images from the verified backup or a new build; CI/CD, security monitoring and n8n.
+  E. Live Down, live Up, Verify and a second Down plan, each with a separate approval.
+  Names, account ID, repository addresses, queue URL and role ARNs stay equal in the same account. New values: API URL,
+  database address, subnet IDs, cluster endpoint and issuer, KMS key IDs, Vault CA and all credentials.
+  Human input that cannot be generated: AWS credentials, backup passphrase, a Tailscale key, and Vault MFA enrolment.
+  LIVE (2027-01-02, run by the human): Down -PlanOnly attempt 1 listed the inventory and planned vault, then stopped at prod:
+     eks_admin_cidrs had no value. Nothing was changed. Fix: the destroy plan uses New-ProdPlan with the live /32 list of the
+     cluster, or the own discovered address after the cluster is gone. Every saved plan now checks first that all required
+     variables of its root have a value and names the missing ones; values are never shown.
+  REBUILD PHASE CODE (2027-01-02, human-approved edit exception; code and offline tests only, nothing live):
+  Command: scripts/restonex.ps1 -Action Up [-BackupName NAME] [-EmptyDatabase]; code in scripts/lib/rebuild.ps1. One typed
+     confirmation, then it runs to the end. An interrupted run continues with the same command. It refuses AWS resources
+     that it did not create, every plan that removes or replaces a resource, and a damaged or missing backup.
+  Order: state bucket; Terraform bootstrap (adopts the bucket through import blocks), persistent, prod, vault, prod-addons;
+     Vault server (Ansible in WSL); database roles and data; Vault; pictures and container images; application; CI/CD
+     check (Lambda preflight, changes nothing); n8n access; Verify; new website address.
+  Dynamic values: Terraform outputs only, each checked against a pattern, then ConfigMap restaurant-runtime and private
+     rendered manifests. kubernetes/ and ansible/ have no generated address any more. The API is found by its name.
+  Load balancer: Terraform resource (prod/private-alb.tf); the cluster registers pods through a TargetGroupBinding.
+     frontend/ingress.yml was removed.
+  Vault (scripts/lib/vault-setup.mjs, TLS verified, through Session Manager): 5 recovery keys, 3 needed; audit log first;
+     MFA enforcement before the first account; policies, KV, database engine, workload login for the new cluster issuer.
+     The root token is revoked and removed. Recovery keys, account passwords and MFA keys exist only in an AES-256 file
+     next to the backups; -Action VaultAccess shows them in the local console after a confirmation.
+  Database: new random passwords for restaurant_vault_rotator and restaurant_migrator, sent to PostgreSQL only as SCRAM
+     verifiers; restaurant_app is known only to Vault, which also replaces its own login. The restored data must equal the
+     fingerprint in the backup. Rotation period 24 hours (the previous live value was not recorded in the repository).
+  Ownership before every deletion (Down): tags are read from the AWS service before the confirmation and again directly
+     before each direct deletion. A foreign Project tag or a missing proof stops the teardown. Terraform destroy plans
+     with a foreign Project tag are refused. RDS snapshots and log groups need the exact project name.
+  Removed: SplitState, VaultPersistence, Vault data volume, their playbooks, role and tests (never used for a migration).
+  RefreshAdminIp plans only the cluster (-target), because this code differs from the running environment. The guard still
+     requires exactly one address change; only new outputs and the "incomplete" flag of a limited plan are accepted.
+  Human input: AWS login, backup passphrase, one Tailscale key; first owner for an empty database.
+  SECURITY (STRIDE): spoofing - new issuer, exact service accounts, MFA; tampering - saved plans, digests, hashes;
+     repudiation - Vault audit before any change; disclosure - no secret on command lines, in normal output or Terraform;
+     denial - bounded waits; elevation - root token revoked, no default policy for workloads.
+  TESTS (offline): Pester 98/98; fake Vault with real TLS 8/8 groups (6 interruptions); migration runner 6/6; Ansible 106
+     tasks against the installed modules; 43 YAML files; Terraform references, module inputs and outputs of five roots.
+  LIVE (2027-01-02, run by the human): Down -PlanOnly PASS: vault 19, prod 74, persistent 66 planned deletions; nothing
+     was changed.
+  VALIDATE (2027-01-02, run by the human, without backend): bootstrap/remote-state PASS, prod-addons PASS.
+  ISOLATED INTEGRATION TESTS (2027-01-02, temporary containers, invented data, all removed afterwards):
+     scripts/tests/isolated-restore.test.sh PASS: real PostgreSQL 17 with TLS and an administrator without superuser
+     rights, real provisioning SQL, 8 real migrations, encrypted backup, restore into an empty database, equal
+     fingerprints, repeated run, changed data refused; real Vault 2.2.3 setup (transit seal instead of KMS, public GitHub
+     issuer instead of EKS), MFA login, recovery keys, rotated application login, DELETE on payments refused.
+     scripts/tests/n8n-credential.test.ps1 PASS: real n8n 3.7.6 without network; only the AWS access changes.
+  EXIT CODE 2 of the full test run: the last command listed temporary folders that did not exist (ls). All tests had
+     passed; no test or product defect.
+  NOT RUN: every create plan, ansible-playbook, AWS KMS
+     unseal, RDS, EKS, pod login to Vault, the real backup restored with the new step, live Down and Up.
+  ADDRESS SOURCES (2027-01-02): a live RefreshAdminIp stopped because api.ipify.org reset the connection; nothing was
+     changed. Amazon stays mandatory; the second source is ipify, then icanhazip, then ipinfo. The next one is asked only
+     when a source cannot be reached. Two equal public addresses are still required; HTTPS verification, the /32 rule and
+     the plan guard are unchanged. RefreshAdminIp, Drift and Up use this discovery. Up checks it before the confirmation
+     and again for the cluster plan; the address is never stored. Down keeps the live list while the cluster exists and
+     discovers the address only when the cluster is already gone. Offline tests added (Pester now 105).
+  BACKUP BEFORE DOWN (2027-01-02, run by the human): RESTONEX-OFFLINE-BACKUP-PASS, folder 20270102144834. Checked again on
+     disk: COMPLETE, restore test PASS, 28 files, 0 checksum mismatches. Down accepts it until 2027-01-03 14:48.
+  NEW CERTIFICATE AUTHORITY (2027-01-02, human request: the passphrase of the old one cannot be located): every server setup
+     creates its own authority in ~/.restonex-vault-pki/<number> (WSL) with a generated passphrase. The old folder is not
+     read or changed and its passphrase is not asked for. Passphrase and encrypted key are kept in vault-ca.txt.gpg in the
+     rebuild folder; -Action VaultAccess shows the passphrase. The new public certificate goes to the Vault server,
+     the setup client, ConfigMap restaurant-vault-ca and %LOCALAPPDATA%\Restonex\vault-ca-<number>.crt; the user
+     variables VAULT_ADDR and VAULT_CACERT then point to the new server. An interrupted setup creates another authority.
+     TESTS (offline): Pester 110, fake Vault 8/8, isolated PostgreSQL and Vault PASS, Ansible arguments and CA path PASS.
+     NOT RUN: the playbook itself, which creates the authority and signs the server certificate.
+  LIVE DOWN (2027-01-02, run by the human; evidence read from the records on disk): two runs. The first one, record
+     20270102154503-teardown, has no final inventory. The second one, 20270102163517-teardown, continued it and deleted the
+     state bucket. Its inventory-after.json lists no billable project resource: only log group RDSOSMetrics (owner unclear)
+     and three KMS keys that AWS deletes on 2027-02-01.
+  MONITORING LOG GROUP (2027-01-02, human request): RDS Enhanced Monitoring writes all databases of the region into the
+     untagged log group RDSOSMetrics. Down now deletes it after the database, but only when it has no tag of another project,
+     no other database instance or cluster uses monitoring, and in every log stream an entry names restaurant-prod-postgres
+     and the resource ID equals the stream name. Otherwise it is kept and the reason is shown under "Owner unclear". The check
+     runs again directly before the deletion. It needs no Terraform state: when the state bucket is gone and this group is
+     the only remaining resource, Down asks for DELETE-RDSOSMETRICS-<account>, deletes it and checks the inventory. With any
+     other remaining resource it still stops. Up treats a proven leftover group like other leftovers and asks for Down first.
+     TESTS (offline, simulated account): Pester 118/118, 8 of them new.
+     LIVE (run by the human, 2027-01-02): RESTONEX-DOWN-PASS: nothing is left to delete. The human reports no billable,
+     free or unclear project resource.
+  LIVE UP ATTEMPT 1 (2027-01-02, run by the human): STOPPED; the public address changed during provisioning (reported by the
+     human, output not recorded). The rebuild record 20270102174556 exists, the Vault server setup had not finished, and no
+     errored.tfstate exists. The same command continues it.
+  ADDRESS CHANGE DURING UP (2027-01-02, human request): before the load balancer controller, the application, the first owner
+     account and Verify, Up discovers the address again (two agreeing sources, at most 6 attempts), compares it with the live
+     cluster and, when it differs, applies a Terraform plan limited to the cluster. The guard of RefreshAdminIp rejects every
+     other change; only /32 addresses are accepted, private access must stay on and locking stays on. Up continues only when
+     the cluster API answers (at most 4 rounds of 12 checks). A kubectl call or the controller installation that fails is
+     repeated at most twice; the access is repaired first when the API is unreachable. This automatic update works only
+     inside Up after BUILD-RESTONEX-<account>; RefreshAdminIp still asks. Continuing an interrupted controller installation:
+     Terraform may replace only helm_release.load_balancer_controller and only when it is marked as tainted; a Helm record
+     unknown to Terraform is removed first. Up stops when a file errored.tfstate exists.
+     TESTS (offline, simulated): Pester 127/127, 9 of them new, with address changes at five moments. One older test had a
+     hidden timing defect (its pause was mocked) and was fixed. NOT RUN: the live continuation.
+  LIVE UP ATTEMPT 2 (2027-01-02, run by the human): STOPPED at the n8n AWS access (reported by the human; output not recorded).
+     The record on disk shows a finished Vault server.
+  N8N RENEWAL DEFECT (2027-01-02): in a terminal with code page 65001 Windows PowerShell 5.1 puts three bytes (BOM) before text
+     for a program, and n8n rejects the JSON file. Reproduced with real n8n 3.7.6 in a temporary container. Fixed: the value is
+     sent as base64 text and everything else is removed in the container. The workflow in n8n is not published at this time:
+     the human must publish it, otherwise no alert is processed.
+  NEW IMAGES IN UP (2027-01-02, human request): Up builds the newest commit of main on GitHub (scripts/lib/release.ps1 and
+     build-release.sh). Order: build, Trivy vulnerability and secret scans, backend and frontend checks, Semgrep, OWASP ZAP; all
+     on this computer and before any change in AWS; the same pinned tools and rules as ci.yml (compared by a test). Then push to
+     ECR with the unique tag app-/migration-<commit>-<time>-1, migration check, pending migrations, rollout by digest, and a
+     check of image and digest of every running pod (also in Verify). Any failure stops; no older image is used instead. Only
+     -UseBackupImages deploys the images of the backup, after DEPLOY-BACKUP-IMAGES-<account>. Uncommitted or unpushed application
+     files are not built and are named before the confirmation. Interrupted runs reuse the tested images of the same commit:
+     local images are scanned again, pushed images are used as they are.
+     The migration job now accepts a restored database with pending migrations. It stops for an empty restored database, tables
+     without history, an unfinished migration, or a history that does not belong to the image.
+     End of Up: release, digests, state and website address, also after a later failure. CI/CD check, n8n and Verify all run
+     even when one of them fails; Up then ends with an error and no RESTONEX-UP-PASS.
+     Needs a GitHub token with read:packages (hidden prompt) when a build is necessary.
+     TESTS (2027-01-02): Pester 144/144, 17 of them new; migration runner 14/14; n8n 10/10 with real n8n 3.7.6. All gates ran
+     with real tools on the local application files: three images built, Trivy, Semgrep, ZAP, frontend and backend checks PASS
+     (older build layers were used, because the private package needs the token; without a valid token the build stops).
+     A Windows path defect of the ZAP step was found this way and fixed.
+     NOT RUN: reading main from GitHub, a build with a real token, push to ECR, migrations on RDS, rollout and pod check.
+  BLOCKER FROM 2027-01-03 00:00 PKT: the temporary exception for CVE-2026-146838 ends and Debian 13 has no fix yet. The
+     backend and migration images are then blocked, in CI and in Up. The exception was not extended; this is a human decision.
+  LIMIT: until Down has finished, do not apply this Terraform code and do not use Drift on the running environment: it
+     reports the rebuild changes. n8n AWS access lasts 4 hours; Up renews it. A new backup is needed after Up.
+
+  END-TO-END PROCEDURE (each step needs its own approval; prefix: powershell -NoProfile -ExecutionPolicy Bypass -File):
+     0. DONE 2027-01-02: terraform validate for bootstrap/remote-state and prod-addons. Keep the current release until Up passed.
+     1. Docker Desktop and Tailscale run. -Action RefreshAdminIp if the address changed. -Action Backup -OfflineOnly;
+        type START-OFFLINE-BACKUP. Expected: RESTONEX-OFFLINE-BACKUP-PASS. Valid for Down for 24 hours.
+     2. Copy the backup to a second private device. Check that the backup passphrase is available.
+     3. DONE 2027-01-02, including the monitoring log group. -Action Down -PlanOnly again, then -Action Down; type DESTROY-RESTONEX-<account>. Expected: RESTONEX-DOWN-PASS.
+        After an error: the same command again. KMS keys that wait for deletion are listed separately.
+     4a. DONE 2027-01-02 (run by the human): PASS, cancelled at the prompt, nothing changed. Check without changes: -Action Up and only Enter at BUILD-RESTONEX-<account>. Everything before this prompt only
+        reads: programs, the same AWS account in Windows and WSL, no leftovers, backup hashes, own public address. Expected:
+        "Cancelled. Nothing was changed." The backup passphrase is checked after the prompt, before AWS changes.
+     4b. Start restaurant-n8n. Create a one-time Tailscale key with tag:restaurant-vault. -Action Up; type
+        BUILD-RESTONEX-<account>. Expected: RESTONEX-UP-PASS and the new address. After an error: the same command again.
+     5. Copy the new <stamp>-rebuild folder to the second device. -Action VaultAccess; one Vault MFA login.
+     6. Browser: Owner, Kitchen and Waiter login, one order until billing, pictures.
+     7. -Action Backup -OfflineOnly, then -Action Down -PlanOnly against the new environment.
+
+PHASE 1 DESIGN (state separation): new root environments/persistent receives 65 existing
+  resources: prod 63 (image buckets and policy 18, access/flow log buckets 15, ECR repositories 4, API, stage and access
+  log 3, security monitoring 11, GitHub OIDC and publisher 3, EKS log group and key 3, RDS log groups and key 4, CD and
+  authorizer log groups 2) and vault 2 (auto-unseal key and alias). VPC Link, route, integration, ECR endpoints, network,
+  EKS, RDS and EC2 stay recreatable. Method changed from import blocks to state moves on private local copies, because
+  imports can plan in-place updates for attributes AWS does not return (for example force_destroy); moved entries keep
+  every attribute. All affected roots must plan zero changes on the copies before any real state is written.
+LIVE RECOVERY MATERIAL BACKUP (human-executed, 2027-01-01): PASS - Vault CA key, certificate and recovery file verified;
+  n8n restored identically (1 workflow, 2 credentials) and restarted.
+PHASE 1 CODE (2027-01-01, human-approved .tf edit exception; code only):
+  New: terraform/environments/persistent, modules/log-buckets, modules/ecr-endpoints, scripts/lib/state-split.ps1,
+    scripts/lib/state-moves.json. Changed: environments/prod, environments/vault, modules vpc, ecr, eks, rds, vault.
+  prod and vault read persistent values through remote state; "removed" blocks with destroy = false mean these roots can
+    only forget the moved resources. prod cannot be planned before the persistent state exists (fails closed).
+  SplitState rehearses everything on private copies and writes nothing; -Execute repeats the rehearsal, then needs typed
+    confirmation to create the persistent state and for each reviewed forget-only plan. Safe to resume.
+  Static check: 140 resource definitions compared with the previous source; 122 identical, 18 differ only in
+    references, names taken from equal locals, or dependencies. Tests: Pester 67/67 PASS (mocked).
+  REHEARSAL ATTEMPT 1 (human-executed, 2027-01-01): FAILED, "Module source has changed". Nothing was written. Cause:
+    "terraform state pull" loaded the real prod root, whose installed modules predate the split. Fix: states are
+    downloaded as S3 objects (read-only), every rehearsal command runs in the private copy, each copy gets a fresh
+    init with the existing provider lock and a local backend. The new regression test fails on the old code.
+  REHEARSAL ATTEMPT 2 (human-executed, 2027-01-01): PASS - 65 of 157 resources move; persistent, prod and vault plan
+    0 create, 0 change, 0 replace, 0 destroy.
+  MIGRATION SAFETY (code, mocked tests only): the rehearsal now also plans and applies the forget step on private copies.
+    -Execute writes nothing until these pass: bucket versioning, lock settings, no active lock, complete undamaged
+    offline backup newer than both states, readable S3 rollback versions (recorded in
+    %LOCALAPPDATA%\Restonex\state-split.json, no state content), and init of all three roots.
+    -Rollback pushes the recorded prod and vault states with the next serial, locked and without -force. It refuses when
+    prod or vault changed after the split. S3 keeps the old versions for the configured retention (default 30 days).
+    Backup -OfflineOnly reads states as S3 objects and works before and after the split.
+PHASE 1 RESULT (human-executed and human-reported, 2027-01-01): COMPLETED. The split finished; Drift shows zero planned
+  changes in all five Terraform roots; Verify 12/12 PASS; website, database, Vault and API URL intact.
+PHASE 2 CODE (2027-01-01, human-approved .tf and Ansible edit exception; code and offline tests only):
+  Volume: encrypted 10 GB EBS volume in environments/persistent (prevent_destroy), zone taken from private_subnets.
+    The Vault root selects the private subnet in the zone of the volume; preconditions reject no match, several matches
+    or a fixed address outside that subnet.
+  Data: Raft, TLS, audit logs and Tailscale state are bind mounts from the volume. systemd guards stop Vault and
+    Tailscale when a mount is missing. Only a blank volume is formatted.
+  Migration (ansible/playbooks/vault-storage-migrate.yml): requires a root disk snapshot from the last 24 hours, checks
+    capacity, compares content, owner, mode and time, requires the same cluster ID, Tailscale address and certificate,
+    and rolls back automatically. A rollback copies the newest data back first, because Vault may have rotated the
+    database password. Also: vault-storage-verify.yml, vault-storage-rollback.yml, vault-rebuild.yml (no input needed).
+  Backup (restonex.ps1 -Action VaultPersistence -Stage Backup|RootSnapshot|Disk): encrypted Raft snapshot, restored in
+    an in-memory container. Its network has no route except a gateway to KMS; this is checked before any data enters.
+    KMS access uses 15 minute STS federation credentials for Encrypt, Decrypt and DescribeKey on the Vault key. The
+    Vault token is limited to policy vault-backup for 15 minutes.
+  Tests: Pester 87/87 PASS (mocked); storage script 51/51 PASS (39 earlier in a container,
+    51 in an isolated WSL namespace without owner changes) with real bind mounts, fake data and
+    simulated block device tools; network isolation PASS with real Docker networks and a public web server in place of
+    KMS. Playbooks: YAML, templates and references checked only.
+  NOT RUN: Terraform validate/plan, ansible-playbook, ext4 on a real volume,
+    every live step.
+  VAULT BACKUP ATTEMPT 1 (human-executed, 2027-01-01): FAILED at the comparison; backup 20270101131709-vault is
+    INCOMPLETE. Snapshot encryption, network isolation, restore and KMS unseal worked: every query on the restored
+    server succeeded with the production backup token (Docker exit codes). Cause, from the Vault 2.2.3 source: Vault
+    reports the cluster name of its own configuration, and the test server had none, so it generated one. Fix: the test
+    server is configured with the production cluster name. All comparisons are unchanged; the cluster ID still comes from
+    the restored data. A mismatch now names the item and field, never the value. New tests fail on the old code.
+  VAULT BACKUP ATTEMPT 2 (human-executed, 2027-01-01): PASS - isolated restore, KMS auto-unseal, cluster ID, mounts,
+    login methods, policies, audit devices and network isolation.
+  RootSnapshot now reuses a snapshot from an interrupted run and waits up to 30 minutes.
+  ROOT SNAPSHOT (human-executed, 2027-01-01): PASS - snap-096842aa008ad4284, completed and encrypted.
+  The Disk stage compares the planned zone, encryption and server with the live server before creating anything.
+  DISK (human-executed, 2027-01-01): PASS - volume created and attached to the unchanged server; not used yet.
+  Migration review: a copy that was interrupted before its first use stayed marked ready and could have been attached
+    later with outdated data. A volume is now ready only after Vault used it; an unused copy is replaced, an abandoned
+    volume is not used again. The new test fails on the old script.
+  Maintenance window: the backend stops after 5 minutes without Vault (polls every minute), so about 4 minutes are safe.
+    No deployment during the window.
+  MIGRATION PRECHECK 1 (human-executed, 2027-01-02): FAILED at the snapshot search; nothing was changed. amazon.aws
+    12.1.0 rejects owner_ids together with filters. The owner is now the owner-id filter with the current account.
+    Owner, completion, encryption (not checked before) and the 24 hour limit are also checked in the answer.
+    scripts/tests/ansible-tasks.test.py validates 127 tasks against the installed modules and evaluates the snapshot
+    rule offline: PASS; it reports the same error for the old playbook.
+  MIGRATION PRECHECK 2 (human-executed, 2027-01-02): PASS - 65108921 bytes in 42 files, capacity sufficient.
+  Migration job: stop, copy, attach, start, checks and rollback now run as one systemd job on the server, independent of
+    the SSM connection (60 second limit per command). It starts only when the backend read its password from Vault in the
+    last 3 minutes, and succeeds only when the backend does so again after the migration. Otherwise it rolls back.
+    vault-storage-result.yml shows the result after a lost connection.
+  LIMIT: vault.yml stops on the current server until the migration is done.
+NOT RUN: a live split rollback (not needed); a live RefreshAdminIp; an offline backup that includes the new persistent
+  state.
+MANDATORY REQUIREMENT (human, 2027-01-01): ZERO MANUAL RESOURCE RECONFIGURATION AFTER REBUILD. Up must discover every
+  regenerated identifier (network, EKS, RDS, Vault, ALB, API integration, images, Lambda, monitoring, CI/CD) from
+  Terraform outputs, AWS discovery or runtime configuration and propagate it. After initial setup, normal Down/Up needs
+  no manual edit of files, variables, console settings or manifests. Persistent resources and the API URL stay. No
+  backend secret or AWS credential reaches frontend code. Acceptance: isolated destroy-and-rebuild test (Phase 7).
+HARDCODED IDENTIFIER AUDIT (read-only, 2027-01-01; secrets, state and tfvars excluded):
+  Must become discovered values: Vault address and RDS host (vault-supervisor.cjs, owner-bootstrap.mjs,
+    migration-runner.cjs, prod-privilege-check.cjs; Vault address also vault-auth-test.cjs); subnet IDs
+    (kubernetes/frontend/ingress.yml); image digests (backend, frontend, migration, bootstrap and test manifests);
+    Tailscale address (ansible vault-access.yml and vault-developer-access.yml).
+  Persistent names, to come from one source: account ID, region, role ARNs and ECR registry (ci.yml, prod-addons
+    main.tf, manifests), bucket names (backend/deployment.yml, frontend/nginx.conf CSP), API URL (backend/deployment.yml,
+    restonex.ps1), SQS URL (n8n workflow), cluster name and migration tree (lambda_deploy.py, ci.yml).
+  Already dynamic: vault and prod-addons read prod outputs through remote state; backend application source has no
+    infrastructure identifier. Pinned public base-image digests are intentional.
+REMAINING: Phase 0 live verification, Phase 0.5 backup run, then Phases 1-8, each with separate human approval. No
+  teardown before backups, state separation and recovery are verified.
+
 FEATURE CLOSEOUT TEMPLATE (fill within each feature record)
 - Implementation summary: actual behavior and business rules
 - Files created/modified: exact paths

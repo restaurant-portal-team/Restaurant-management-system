@@ -3,3 +3,4 @@ ansible/**/*.yml text eol=lf
 ansible/**/*.yaml text eol=lf
 ansible/**/*.j2 text eol=lf
 ansible/**/*.sh text eol=lf
+*.sh text eol=lf

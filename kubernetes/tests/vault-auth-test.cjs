@@ -16,7 +16,7 @@ function request(path, method = 'GET', body, token) {
     if (token) headers['X-Vault-Token'] = token;
 
     const req = https.request(
-      `https://10.0.11.50:8200/v1/${path}`,
+      `${process.env.VAULT_ADDR}/v1/${path}`,
       {
         method,
         headers,

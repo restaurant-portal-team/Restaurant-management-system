@@ -1,0 +1,12 @@
+# Registers the frontend pods in the load balancer that Terraform manages.
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: restaurant-frontend
+  namespace: restaurant-prod
+spec:
+  targetGroupARN: RESTONEX_TARGET_GROUP_ARN
+  targetType: ip
+  serviceRef:
+    name: restaurant-frontend
+    port: 8080

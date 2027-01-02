@@ -48,7 +48,7 @@ spec:
 
       containers:
         - name: backend
-          image: 139172076745.dkr.ecr.us-east-2.amazonaws.com/restaurant-prod-backend@sha256:4c1272170be69a9ef0d74403c55befe667ca35a62851c457cf0ac6f029d6877d
+          image: RESTONEX_BACKEND_IMAGE
 
           imagePullPolicy: IfNotPresent
 
@@ -73,10 +73,28 @@ spec:
               value: /tmp
 
             - name: CORS_ORIGIN
-              value: https://iwthnw77qj.execute-api.us-east-2.amazonaws.com
+              valueFrom:
+                configMapKeyRef:
+                  name: restaurant-runtime
+                  key: PUBLIC_ORIGIN
 
             - name: PUBLIC_WEB_ORIGIN
-              value: https://iwthnw77qj.execute-api.us-east-2.amazonaws.com
+              valueFrom:
+                configMapKeyRef:
+                  name: restaurant-runtime
+                  key: PUBLIC_ORIGIN
+
+            - name: VAULT_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: restaurant-runtime
+                  key: VAULT_ADDR
+
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: restaurant-runtime
+                  key: DB_HOST
 
             - name: BUSINESS_TIMEZONE
               value: Asia/Karachi
@@ -85,13 +103,22 @@ spec:
               value: "true"
 
             - name: AWS_REGION
-              value: us-east-2
+              valueFrom:
+                configMapKeyRef:
+                  name: restaurant-runtime
+                  key: AWS_REGION
 
             - name: S3_PUBLIC_BUCKET_NAME
-              value: restaurant-prod-public-images-139172076745-us-east-2
+              valueFrom:
+                configMapKeyRef:
+                  name: restaurant-runtime
+                  key: PUBLIC_BUCKET
 
             - name: S3_PRIVATE_BUCKET_NAME
-              value: restaurant-prod-private-images-139172076745-us-east-2
+              valueFrom:
+                configMapKeyRef:
+                  name: restaurant-runtime
+                  key: PRIVATE_BUCKET
 
           securityContext:
             allowPrivilegeEscalation: false

@@ -36,25 +36,28 @@
   become: false
   any_errors_fatal: true
 
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-
   vars_files:
     - vars/vault-ca.yml
 
-  vars_prompt:
-    - name: vault_ca_passphrase
-      prompt: "Enter Vault CA private key passphrase"
-      private: true
-      confirm: true
+  # Environment variables, so that scripts/restonex.ps1 can run this playbook without a prompt.
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    vault_ca_passphrase: "{{ lookup('ansible.builtin.env', 'VAULT_CA_PASSPHRASE') }}"
+    vault_ca_bootstrap: "{{ lookup('ansible.builtin.env', 'VAULT_CA_BOOTSTRAP') == 'true' }}"
 
   tasks:
     - name: Validate CA passphrase length
       ansible.builtin.assert:
         that:
           - vault_ca_passphrase | length >= 20
-        fail_msg: "CA passphrase must contain at least 20 characters."
+        fail_msg: "VAULT_CA_PASSPHRASE must contain at least 20 characters."
       no_log: true
+
+    - name: Require the folder of the certificate authority
+      ansible.builtin.assert:
+        that:
+          - vault_ca_dir is match('^/[^ ]+$')
+        fail_msg: "VAULT_CA_DIR must be an absolute path."
 
     - name: Configure Vault Certificate Authority
       ansible.builtin.import_tasks: tasks/vault-ca.yml

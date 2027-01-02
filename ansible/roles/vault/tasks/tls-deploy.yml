@@ -17,49 +17,14 @@
     mode: "0644"
   notify: Restart Vault
 
-- name: Verify certificate trust and IP addresses
-  ansible.builtin.command:
-    argv:
-      - openssl
-      - verify
-      - -CAfile
-      - /opt/vault/tls/ca.crt
-      - -purpose
-      - sslserver
-      - -verify_ip
-      - "{{ item }}"
-      - /opt/vault/tls/vault.crt
-  loop:
-    - "{{ vault_private_ip }}"
-    - "{{ vault_tailscale_ip }}"
-    - "127.0.0.1"
-  changed_when: false
+# Public certificates with which Vault verifies the database server.
+- name: Download the RDS certificate authorities
+  ansible.builtin.get_url:
+    url: "https://truststore.pki.rds.amazonaws.com/{{ vault_aws_region }}/{{ vault_aws_region }}-bundle.pem"
+    dest: /opt/vault/tls/rds-ca.pem
+    owner: root
+    group: vault
+    mode: "0644"
 
-- name: Read TLS private key public component
-  ansible.builtin.command:
-    argv:
-      - openssl
-      - pkey
-      - -in
-      - /opt/vault/tls/vault.key
-      - -pubout
-  register: vault_key_public
-  changed_when: false
-
-- name: Read server certificate public key
-  ansible.builtin.command:
-    argv:
-      - openssl
-      - x509
-      - -in
-      - /opt/vault/tls/vault.crt
-      - -pubkey
-      - -noout
-  register: vault_cert_public
-  changed_when: false
-
-- name: Verify certificate matches server private key
-  ansible.builtin.assert:
-    that:
-      - vault_key_public.stdout == vault_cert_public.stdout
-    success_msg: "Vault TLS certificate and private key match."
+- name: Verify the deployed certificate
+  ansible.builtin.import_tasks: tls-verify.yml

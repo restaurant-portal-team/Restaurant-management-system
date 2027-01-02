@@ -1,15 +1,13 @@
-data "aws_caller_identity" "security_alerts" {}
+resource "aws_cloudwatch_log_group" "application_security" {
+  name              = "/restaurant/${var.environment}/application-security"
+  retention_in_days = 14
 
-resource "aws_sqs_queue" "security_dlq" {
-  name                      = "restaurant-${var.environment}-security-dlq"
-  message_retention_seconds = 1209600
-  sqs_managed_sse_enabled   = true
-}
-
-resource "aws_sqs_queue" "security_ingest_dlq" {
-  name                      = "restaurant-${var.environment}-security-ingest-dlq"
-  message_retention_seconds = 345600
-  sqs_managed_sse_enabled   = true
+  tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "Terraform"
+    Component   = "SecurityLogging"
+  }
 }
 
 resource "aws_sqs_queue" "security_alerts" {
@@ -23,6 +21,24 @@ resource "aws_sqs_queue" "security_alerts" {
     deadLetterTargetArn = aws_sqs_queue.security_dlq.arn
     maxReceiveCount     = 5
   })
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+data "aws_caller_identity" "security_alerts" {}
+
+resource "aws_sqs_queue" "security_dlq" {
+  name                      = "restaurant-${var.environment}-security-dlq"
+  message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
+}
+
+resource "aws_sqs_queue" "security_ingest_dlq" {
+  name                      = "restaurant-${var.environment}-security-ingest-dlq"
+  message_retention_seconds = 345600
+  sqs_managed_sse_enabled   = true
 }
 
 resource "aws_iam_role" "security_router" {
@@ -76,7 +92,7 @@ resource "aws_iam_role_policy" "security_router" {
 
 data "archive_file" "security_router" {
   type        = "zip"
-  source_file = "${path.module}/security/security_router.py"
+  source_file = "${path.module}/../prod/security/security_router.py"
   output_path = "${path.module}/security/security-router.zip"
 }
 

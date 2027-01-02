@@ -78,8 +78,8 @@ resource "aws_vpc_endpoint" "ecr" {
           ]
 
           Resource = [
-            aws_ecr_repository.images["frontend"].arn,
-            aws_ecr_repository.images["backend"].arn
+            var.repository_arns["frontend"],
+            var.repository_arns["backend"]
           ]
 
           Condition = {

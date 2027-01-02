@@ -4,13 +4,6 @@ data "archive_file" "cd_lambda" {
   output_path = "${path.module}/cd/lambda-deploy.zip"
 }
 
-resource "aws_cloudwatch_log_group" "cd_lambda" {
-  name              = "/aws/lambda/${local.cd_name}"
-  retention_in_days = 30
-
-  tags = local.cd_tags
-}
-
 resource "aws_lambda_function" "cd" {
   function_name = local.cd_name
   description   = "Controlled EKS continuous deployment"
@@ -35,7 +28,6 @@ resource "aws_lambda_function" "cd" {
 
   depends_on = [
     aws_iam_role_policy.cd,
-    aws_cloudwatch_log_group.cd_lambda,
     aws_eks_access_entry.cd,
     aws_vpc_security_group_ingress_rule.eks_from_cd,
     aws_vpc_security_group_egress_rule.cd_https

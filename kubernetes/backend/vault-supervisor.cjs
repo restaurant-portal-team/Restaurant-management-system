@@ -5,9 +5,17 @@ const { createRequire } = require('node:module');
 
 const { Client } = createRequire('/app/package.json')('pg');
 
-const VAULT_ADDR = 'https://10.0.11.50:8200';
-const DB_HOST =
-  'restaurant-prod-postgres.crs6844yiw68.us-east-2.rds.amazonaws.com';
+// Set by scripts/restonex.ps1 from Terraform outputs through the ConfigMap restaurant-runtime.
+const VAULT_ADDR = process.env.VAULT_ADDR ?? '';
+const DB_HOST = process.env.DB_HOST ?? '';
+
+if (
+  !/^https:\/\/[0-9.]+:8200$/.test(VAULT_ADDR) ||
+  !/^[a-z0-9.-]+\.rds\.amazonaws\.com$/.test(DB_HOST)
+) {
+  console.error('FAIL: INVALID_RUNTIME_ADDRESSES');
+  process.exit(1);
+}
 
 const DB_NAME = 'restaurant_prod';
 const DB_USER = 'restaurant_app';
@@ -211,6 +219,9 @@ function startBackend(url) {
     ...process.env,
     DATABASE_URL: url,
   };
+
+  delete env.VAULT_ADDR;
+  delete env.DB_HOST;
 
   const child = spawn(
     process.execPath,

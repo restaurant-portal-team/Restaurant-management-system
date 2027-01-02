@@ -8,18 +8,8 @@ module "vpc" {
   public_subnets     = var.public_subnets
   private_subnets    = var.private_subnets
   enable_nat_gateway = var.enable_nat_gateway
-}
 
-module "s3" {
-  source = "../../modules/s3"
-
-  project_name            = var.project_name
-  environment             = var.environment
-  aws_region              = var.aws_region
-  access_logs_bucket_name = module.vpc.access_logs_bucket_name
-
-  depends_on                   = [module.vpc]
-  image_upload_allowed_origins = var.image_upload_allowed_origins
+  flow_logs_bucket_arn = local.persistent.flow_logs_bucket_arn
 }
 
 module "rds" {
@@ -32,10 +22,12 @@ module "rds" {
 
   instance_class = "db.t4g.micro"
   database_name  = "restaurant_prod"
+
+  logs_kms_key_arn = local.persistent.rds_logs_kms_key_arn
 }
 
 module "ecr" {
-  source = "../../modules/ecr"
+  source = "../../modules/ecr-endpoints"
 
   project_name       = var.project_name
   environment        = var.environment
@@ -46,6 +38,7 @@ module "ecr" {
 
   enable_vpc_endpoints     = var.enable_ecr_vpc_endpoints
   cd_image_reader_role_arn = aws_iam_role.cd.arn
+  repository_arns          = local.persistent.ecr_repository_arns
 }
 
 module "eks" {
@@ -61,8 +54,11 @@ module "eks" {
   node_instance_type = "m7i-flex.large"
   admin_user_name    = "aws-test-user"
   admin_cidrs        = var.eks_admin_cidrs
+  kms_key_arn        = local.persistent.eks_kms_key_arn
 
+  # Nodes need the NAT route and the registry endpoints before they can join the cluster.
   depends_on = [
+    module.vpc,
     module.ecr
   ]
 }

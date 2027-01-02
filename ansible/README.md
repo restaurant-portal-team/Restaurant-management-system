@@ -17,6 +17,14 @@ python -m pip install -r requirements.txt
 ansible-galaxy collection install -r requirements.yml
 ```
 
+## Vault Server
+
+`scripts/restonex.ps1 -Action Up` runs `playbooks/vault.yml` and supplies `VAULT_CA_DIR`, `VAULT_CA_PASSPHRASE`
+and `VAULT_CA_BOOTSTRAP`. Every rebuild creates its own certificate authority in
+`~/.restonex-vault-pki/<number>`; existing ones are never changed. Up initializes and configures Vault afterwards.
+
+`vault-access.yml` and `vault-developer-access.yml` need `VAULT_ADDR`, `VAULT_TOKEN` and `VAULT_CA_DIR`.
+
 ## Verify Connectivity
 
 ```bash

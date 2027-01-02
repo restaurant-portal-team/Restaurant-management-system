@@ -1,3 +1,16 @@
+data "aws_subnet" "private" {
+  for_each = toset(var.private_subnet_ids)
+
+  id = each.value
+}
+
+locals {
+  matching_subnet_ids = [
+    for subnet in data.aws_subnet.private : subnet.id
+    if cidrhost(subnet.cidr_block, 0) == cidrhost("${var.private_ip}/${split("/", subnet.cidr_block)[1]}", 0)
+  ]
+}
+
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"]
@@ -21,7 +34,7 @@ data "aws_ami" "ubuntu" {
 resource "aws_instance" "vault" {
   ami                         = data.aws_ami.ubuntu.id
   instance_type               = var.instance_type
-  subnet_id                   = var.subnet_id
+  subnet_id                   = one(local.matching_subnet_ids)
   private_ip                  = var.private_ip
   associate_public_ip_address = false
 
@@ -45,10 +58,11 @@ resource "aws_instance" "vault" {
     volume_type           = "gp3"
     volume_size           = var.root_volume_size
     encrypted             = true
-    delete_on_termination = false
+    delete_on_termination = true
 
     tags = {
       Name      = "restaurant-${var.environment}-vault-root"
+      Project   = var.project_name
       ManagedBy = "Terraform"
     }
   }
@@ -56,6 +70,11 @@ resource "aws_instance" "vault" {
   lifecycle {
     prevent_destroy = true
     ignore_changes  = [ami]
+
+    precondition {
+      condition     = length(local.matching_subnet_ids) == 1
+      error_message = "Exactly one private subnet must contain the Vault address."
+    }
   }
 
   depends_on = [

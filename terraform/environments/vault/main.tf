@@ -15,8 +15,10 @@ module "vault" {
   environment      = var.environment
   vpc_id           = data.terraform_remote_state.network.outputs.vpc_id
   vpc_cidr         = data.terraform_remote_state.network.outputs.vpc_cidr_block
-  subnet_id        = data.terraform_remote_state.network.outputs.private_subnet_ids[0]
   private_ip       = var.private_ip
   instance_type    = var.instance_type
   root_volume_size = var.root_volume_size
+  kms_key_arn      = local.persistent.vault_kms_key_arn
+
+  private_subnet_ids = data.terraform_remote_state.network.outputs.private_subnet_ids
 }

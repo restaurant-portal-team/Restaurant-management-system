@@ -10,7 +10,7 @@
     - vars/vault-ca.yml
 
   vars:
-    vault_api_addr: "https://100.123.123.63:8200"
+    vault_api_addr: "{{ lookup('ansible.builtin.env', 'VAULT_ADDR') }}"
     vault_api_token: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') }}"
     vault_developer_password: "{{ lookup('ansible.builtin.env', 'VAULT_DEVELOPER_PASSWORD') }}"
 

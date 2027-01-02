@@ -21,7 +21,6 @@ variable "access_logs_bucket_name" {
 variable "image_upload_allowed_origins" {
   description = "Approved frontend origins for presigned image uploads"
   type        = set(string)
-  default     = []
 
   validation {
     condition = alltrue([
